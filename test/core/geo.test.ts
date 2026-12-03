@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { distanceM, initialBearingRad, intermediatePoint } from '../../src/core/geo';
+import { destinationPoint, distanceM, initialBearingRad, intermediatePoint } from '../../src/core/geo';
+import { degToRad, radToDeg } from '../../src/core/units';
 
 describe('distanceM', () => {
   it('gives about 111 195 m for one degree of latitude', () => {
@@ -57,5 +58,25 @@ describe('intermediatePoint', () => {
   it('splits a distance in proportion to the fraction', () => {
     const q = intermediatePoint(a, b, 0.25);
     expect(distanceM(a, q)).toBeCloseTo(0.25 * distanceM(a, b), 3);
+  });
+});
+
+describe('destinationPoint', () => {
+  const start = { lat: 48.1, lon: -123.4 };
+
+  it('lands the given distance away on the given initial bearing', () => {
+    for (const deg of [0, 45, 90, 200, 315]) {
+      const p = destinationPoint(start, degToRad(deg), 926);
+      expect(distanceM(start, p)).toBeCloseTo(926, 6);
+      expect(radToDeg(initialBearingRad(start, p))).toBeCloseTo(deg, 6);
+    }
+  });
+
+  it('goes nowhere for 0 m', () => {
+    expect(destinationPoint(start, 1, 0)).toEqual(start);
+  });
+
+  it('wraps across the antimeridian', () => {
+    expect(destinationPoint({ lat: 0, lon: 179.999 }, degToRad(90), 1000).lon).toBeLessThan(-179.99);
   });
 });

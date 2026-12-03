@@ -1,5 +1,5 @@
 /** Great-circle helpers on a spherical Earth. Positions are degrees; results are SI. */
-import { wrap2Pi } from './angles';
+import { wrap2Pi, wrapPi } from './angles';
 import type { LatLon } from './types';
 import { degToRad, radToDeg } from './units';
 
@@ -44,4 +44,16 @@ export function intermediatePoint(a: LatLon, b: LatLon, fraction: number): LatLo
   const y = wa * Math.cos(φ1) * Math.sin(λ1) + wb * Math.cos(φ2) * Math.sin(λ2);
   const z = wa * Math.sin(φ1) + wb * Math.sin(φ2);
   return { lat: radToDeg(Math.atan2(z, Math.hypot(x, y))), lon: radToDeg(Math.atan2(y, x)) };
+}
+
+/** The point reached by going distanceM from p on the initial great-circle bearing bearingRad. */
+export function destinationPoint(p: LatLon, bearingRad: number, distM: number): LatLon {
+  if (distM === 0) return { lat: p.lat, lon: p.lon };
+  const δ = distM / EARTH_RADIUS_M;
+  const φ1 = degToRad(p.lat);
+  const λ1 = degToRad(p.lon);
+  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(bearingRad));
+  const λ2 =
+    λ1 + Math.atan2(Math.sin(bearingRad) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+  return { lat: radToDeg(φ2), lon: radToDeg(wrapPi(λ2)) };
 }
