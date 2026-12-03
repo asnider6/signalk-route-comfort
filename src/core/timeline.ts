@@ -91,7 +91,7 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
   const bearing = segment.bearingRad;
   const fixed = kn(params.fallbackSpeedMps);
   const { twsMps, twdRad } = c;
-  if (twsMps === null || twdRad === null || !Number.isFinite(twsMps) || !Number.isFinite(twdRad)) {
+  if (!hasWind(c) || twsMps === null || twdRad === null) {
     return motoring(bearing, 0, params, `No wind data: motoring at ${fixed} assumed`);
   }
   const twa = wrapPi(twdRad - bearing);
@@ -139,12 +139,22 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
   };
 }
 
+const hasWind = (c: PointConditions): boolean =>
+  c.twsMps !== null && c.twdRad !== null && Number.isFinite(c.twsMps) && Number.isFinite(c.twdRad);
+
+/** §15.19: no usable wind and no wave data at all is what the end of a model's horizon looks like. */
+const hasData = (c: PointConditions): boolean => hasWind(c) || c.waves !== null || c.combinedHsM !== null;
+
 export function buildTimeline(
   segments: Segment[],
   departureMs: number,
-  lookup: ConditionsLookup,
+  rawLookup: ConditionsLookup,
   params: SailingParams,
 ): TimedSegment[] {
+  const lookup: ConditionsLookup = (pos, timeMs) => {
+    const c = rawLookup(pos, timeMs);
+    return c !== undefined && hasData(c) ? c : undefined;
+  };
   if (!(params.fallbackSpeedMps > 0) || !Number.isFinite(params.fallbackSpeedMps)) {
     throw new RangeError(`fallback speed must be a positive number, got ${params.fallbackSpeedMps}`);
   }

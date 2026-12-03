@@ -86,8 +86,14 @@ export function resolveThresholds(preset: Preset, overrides: Partial<Thresholds>
   const t: Thresholds = { ...MODERATE };
   for (const key of SCALED_KEYS) t[key] = MODERATE[key] * factor;
   for (const key of Object.keys(overrides) as (keyof Thresholds)[]) {
+    if (!(key in MODERATE)) throw new RangeError(`unknown threshold "${key}"`);
     const value = overrides[key];
-    if (value !== undefined) t[key] = value;
+    if (value === undefined) continue;
+    // A NaN or negative limit would silently switch its rule off.
+    if (!Number.isFinite(value) || value < 0) {
+      throw new RangeError(`threshold ${key} must be a finite number ≥ 0, got ${value}`);
+    }
+    t[key] = value;
   }
   if (!(t.ridingWithWavesEpsilon > 0) || !Number.isFinite(t.ridingWithWavesEpsilon)) {
     throw new RangeError(`ridingWithWavesEpsilon must be a positive number, got ${t.ridingWithWavesEpsilon}`);

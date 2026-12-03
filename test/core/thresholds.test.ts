@@ -92,6 +92,16 @@ describe('resolveThresholds', () => {
     expect(() => resolveThresholds('moderate', { ridingWithWavesEpsilon: eps })).toThrow(RangeError);
   });
 
+  it.each([NaN, -1, Infinity])('rejects a %s override of any threshold (M4 review)', (v) => {
+    expect(() => resolveThresholds('moderate', { windCautionMps: v })).toThrow(RangeError);
+    expect(() => resolveThresholds('moderate', { minSystemHsM: v })).toThrow(RangeError);
+  });
+
+  it('rejects an unknown threshold name', () => {
+    const typo = { windCuationMps: 5 } as unknown as Partial<Thresholds>;
+    expect(() => resolveThresholds('moderate', typo)).toThrow(/windCuationMps/);
+  });
+
   it('ignores an override explicitly set to undefined', () => {
     const overrides: Partial<Record<keyof Thresholds, number | undefined>> = { windCautionMps: undefined };
     expect(resolveThresholds('moderate', overrides as Partial<Thresholds>).windCautionMps).toBe(MODERATE.windCautionMps);

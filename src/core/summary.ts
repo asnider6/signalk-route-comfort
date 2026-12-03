@@ -131,30 +131,31 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
 export interface RankedDeparture {
   departure: string;
   rank: number;
-  /** Hours longer than the fastest complete departure (the fastest of all if none is complete). */
-  timeCostHours: number;
+  /** Hours longer than the fastest complete departure; null for an incomplete one, whose time is partly a guess. */
+  timeCostHours: number | null;
 }
 
 /**
  * Negative when a is the better departure. Complete before incomplete (§15.9: an unknown is never good),
- * then the worst safety level, then hours rough or severe, then total time (§8.4).
+ * then the worst safety level, then hours rough or severe (to the half hour, §15.18), then total time (§8.4).
  */
+/** §15.18: differences below half an hour are below forecast precision. */
+const roundRough = (hours: number): number => Math.round(hours * 2) / 2;
+
 function compareSummaries(a: DepartureSummary, b: DepartureSummary): number {
   return (
     Number(b.complete) - Number(a.complete) ||
     SAFETY_RANK[a.worstSafety] - SAFETY_RANK[b.worstSafety] ||
-    a.roughHours - b.roughHours ||
+    roundRough(a.roughHours) - roundRough(b.roughHours) ||
     a.totalHours - b.totalHours
   );
 }
 
 export function compareDepartures(summaries: readonly DepartureSummary[]): RankedDeparture[] {
-  const complete = summaries.filter((s) => s.complete);
-  const pool = complete.length > 0 ? complete : summaries;
-  const fastest = Math.min(...pool.map((s) => s.totalHours));
+  const fastest = Math.min(...summaries.filter((s) => s.complete).map((s) => s.totalHours));
   return [...summaries].sort(compareSummaries).map((s, i) => ({
     departure: s.departure,
     rank: i + 1,
-    timeCostHours: s.totalHours - fastest,
+    timeCostHours: s.complete ? s.totalHours - fastest : null,
   }));
 }

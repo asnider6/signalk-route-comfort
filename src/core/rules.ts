@@ -3,7 +3,7 @@
  * Thresholds come from config (thresholds.ts), never from here.
  */
 import { angleDiffRad } from './angles';
-import { fmtDeg, fmtHz, fmtKn, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from './format';
+import { fmtDeg, fmtHz, fmtKn, fmtKnPrecise, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from './format';
 import type { Thresholds } from './thresholds';
 import type { Category, Finding, PointConditions, RuleId, Severity, WaveKind, WaveSystem } from './types';
 import { ANGLE_TOL_RAD, isValidWaveSystem, type WaveAnalysis } from './waves';
@@ -43,13 +43,13 @@ export function evaluateWind(c: PointConditions, t: Thresholds): Finding[] {
   const out: Finding[] = [];
   if (isFiniteNumber(c.twsMps)) {
     if (c.twsMps > t.windWarningMps) {
-      out.push(finding('wind', 'warning', 'safety', `Wind ${fmtKn(c.twsMps)} (warning above ${fmtKn(t.windWarningMps)})`));
+      out.push(finding('wind', 'warning', 'safety', `Wind ${fmtKnPrecise(c.twsMps)} (warning above ${fmtKnPrecise(t.windWarningMps)})`));
     } else if (c.twsMps > t.windCautionMps) {
-      out.push(finding('wind', 'caution', 'safety', `Wind ${fmtKn(c.twsMps)} (caution above ${fmtKn(t.windCautionMps)})`));
+      out.push(finding('wind', 'caution', 'safety', `Wind ${fmtKnPrecise(c.twsMps)} (caution above ${fmtKnPrecise(t.windCautionMps)})`));
     }
   }
   if (isFiniteNumber(c.gustMps) && c.gustMps > t.gustWarningMps) {
-    out.push(finding('gust', 'warning', 'safety', `Gusts ${fmtKn(c.gustMps)} (warning above ${fmtKn(t.gustWarningMps)})`));
+    out.push(finding('gust', 'warning', 'safety', `Gusts ${fmtKnPrecise(c.gustMps)} (warning above ${fmtKnPrecise(t.gustWarningMps)})`));
   }
   return out;
 }
@@ -84,7 +84,12 @@ function followingSeas(w: WaveAnalysis, speedMps: number, t: Thresholds): Candid
     finding: finding('followingSeas', severity, 'safety', reason, w.kind),
     weight: w.heightM,
   });
-  if (w.ridingWithWaves) return make('warning', `${withSteepness(w)}: riding with the waves: surfing risk`);
+  // §15.17: riding with a gentle sea is not a surfing risk; use the surfing caution's steepness gate.
+  if (w.ridingWithWaves) {
+    return w.steepness > t.surfCautionSteepness
+      ? make('warning', `${withSteepness(w)}: riding with the waves: surfing risk`)
+      : undefined;
+  }
   if (w.heightM > t.followingWarningHsM && w.steepness > t.followingWarningSteepness) {
     return make('warning', `${withSteepness(w)}: broaching risk`);
   }
@@ -172,10 +177,23 @@ export function evaluateOption(
   all: WaveSystem[] | null,
   boat: { speedMps: number; rollPeriodS: number | null },
   t: Thresholds,
+  combinedHsM: number | null = null,
 ): Finding[] {
-  if (waves === null) return [finding('noWaveData', 'info', 'comfort', NO_WAVE_DATA_REASON)];
+  // §15.19: a combined height with no usable breakdown by system must not read as a calm sea.
+  const combined = combinedHsM !== null && Number.isFinite(combinedHsM) && combinedHsM >= t.minSystemHsM;
+  const combinedNote = (): Finding[] => [
+    finding(
+      'noWaveData',
+      'info',
+      'comfort',
+      `${fmtM(combinedHsM ?? 0)} combined sea with no breakdown by wave system: wave rules not applied`,
+    ),
+  ];
+  if (waves === null) return combined ? combinedNote() : [finding('noWaveData', 'info', 'comfort', NO_WAVE_DATA_REASON)];
+  const valid = waves.filter(isValidWaveSystem);
+  if (valid.length === 0 && combined) return combinedNote();
   const counts = (s: WaveSystem): boolean => isValidWaveSystem(s) && s.heightM >= t.minSystemHsM;
-  const used = waves.filter(counts);
+  const used = valid.filter(counts);
 
   const rules: ((w: WaveAnalysis) => Candidate | undefined)[] = [
     (w) => headSeas(w, t),

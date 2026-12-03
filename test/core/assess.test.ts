@@ -88,6 +88,28 @@ describe('assessRoute', () => {
     expect(s?.comfort).toBe(100);
   });
 
+  it('never calls a point with no wind and no wave data easy (M4 review, design §15.19)', () => {
+    const nothing: ConditionsLookup = () => ({
+      twsMps: null,
+      twdRad: null,
+      gustMps: null,
+      combinedHsM: null,
+      waves: null,
+    });
+    const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, nothing);
+    for (const s of r.departures[0]?.segments ?? []) {
+      expect(s.mode).toBe('noForecast');
+      expect(s.band).toBeNull();
+    }
+    expect(r.departures[0]?.summary.complete).toBe(false);
+  });
+
+  it('does not call a sea calm when only the combined height is known (design §15.19)', () => {
+    const combinedOnly: ConditionsLookup = () => ({ ...westerly, combinedHsM: 2.8, waves: [] });
+    const s = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, combinedOnly).departures[0]?.segments[0];
+    expect(s?.options[s.recommended]?.findings[0]?.reason).toContain('2.8 m combined sea');
+  });
+
   it('assesses a 200 nm route × 4 departures in under a second (§4)', () => {
     const start: LatLon = { lat: 45, lon: -125 };
     const route: LatLon[] = [0, 50, 100, 150, 200].map((nm) => ({ lat: start.lat - nmToM(nm) / 111195.08, lon: start.lon }));

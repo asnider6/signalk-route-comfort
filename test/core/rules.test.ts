@@ -3,7 +3,7 @@ import { evaluateOption, evaluateWind } from '../../src/core/rules';
 import { MODERATE } from '../../src/core/thresholds';
 import type { Finding, PointConditions, RuleId, WaveKind, WaveSystem } from '../../src/core/types';
 import { degToRad, knToMps } from '../../src/core/units';
-import { analyzeWave, celerityMps } from '../../src/core/waves';
+import { analyzeWave, celerityMps, type WaveAnalysis } from '../../src/core/waves';
 
 const t = MODERATE;
 const seen: Finding[] = [];
@@ -110,6 +110,11 @@ describe('quarter and following seas', () => {
     expect(f?.reason).toContain('riding with the waves: surfing risk');
   });
 
+  it('does not warn when riding with a gentle sea (design §15.17)', () => {
+    // 0.35 m at 3 s: steepness 0.025, below surfCautionSteepness.
+    expect(byRule(option([sys('windSea', 0.35, 3, 180)], 0.92 * celerityMps(3)), 'followingSeas')).toEqual([]);
+  });
+
   it('warns on big steep following seas', () => {
     expect(one(option([sys('primarySwell', 3.5, 6, 180)], 1), 'followingSeas')?.severity).toBe('warning');
   });
@@ -188,11 +193,38 @@ describe('no wave data (Review Focus 2)', () => {
   });
 });
 
+describe('combined wave height without a breakdown (design §15.19)', () => {
+  const boat = { speedMps: 3, rollPeriodS: null };
+
+  it('notes a combined height when no wave system is usable', () => {
+    const bad = [{ kind: 'swell', heightM: 2, periodS: NaN, fromRad: 0 } as unknown as WaveSystem];
+    const cases: [WaveAnalysis[] | null, WaveSystem[] | null][] = [
+      [[], []],
+      [null, null],
+      [null, bad],
+    ];
+    for (const [waves, all] of cases) {
+      const fs = evaluateOption(waves, all, boat, t, 2.8);
+      seen.push(...fs);
+      expect(fs.map((f) => f.rule)).toEqual(['noWaveData']);
+      expect(fs[0]?.reason).toContain('2.8 m combined sea');
+    }
+  });
+
+  it('stays quiet when the systems are just small', () => {
+    expect(option([sys('windSea', 0.1, 2, 0)])).toEqual([]);
+  });
+});
+
 describe('evaluateWind', () => {
   it('cautions (safety) at 27 kn', () => {
     const f = one(wind({ twsMps: knToMps(27) }), 'wind');
     expect(f).toMatchObject({ severity: 'caution', category: 'safety' });
-    expect(f?.reason).toContain('27 kn');
+    expect(f?.reason).toContain('27.0 kn');
+  });
+
+  it('shows enough precision that a reason never contradicts its threshold (M4 review)', () => {
+    expect(one(wind({ twsMps: knToMps(25.4) }), 'wind')?.reason).toBe('Wind 25.4 kn (caution above 25.0 kn)');
   });
 
   it('warns at 31 kn', () => {

@@ -178,6 +178,21 @@ describe('compareDepartures (design §8.4, §15.9)', () => {
     expect(ranked.map((r) => r.departure)).toEqual(['A', 'X']);
   });
 
+  it('treats rough hours within half an hour as a tie, so total time decides (design §15.18)', () => {
+    const ranked = compareDepartures([summary('A', 'none', 2.1, 30), summary('B', 'none', 2.2, 24)]);
+    expect(ranked.map((r) => r.departure)).toEqual(['B', 'A']);
+  });
+
+  it('still prefers a clearly smoother departure', () => {
+    const ranked = compareDepartures([summary('A', 'none', 1, 30), summary('B', 'none', 2, 24)]);
+    expect(ranked.map((r) => r.departure)).toEqual(['A', 'B']);
+  });
+
+  it('gives no time cost for an incomplete departure (M4 review)', () => {
+    const ranked = compareDepartures([summary('X', 'none', 0, 5, false), summary('A', 'none', 0, 10)]);
+    expect(ranked.find((r) => r.departure === 'X')?.timeCostHours).toBeNull();
+  });
+
   it('measures the time cost against the fastest complete departure', () => {
     const ranked = compareDepartures([summary('X', 'none', 0, 5, false), summary('A', 'none', 0, 30), summary('B', 'none', 0, 32)]);
     expect(ranked.find((r) => r.departure === 'B')?.timeCostHours).toBeCloseTo(2, 9);
