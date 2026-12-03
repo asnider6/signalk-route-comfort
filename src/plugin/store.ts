@@ -1,0 +1,103 @@
+/**
+ * Saved assessments: one JSON file per assessment, named by its UUID, newest `maxKept` kept (design §10).
+ * Small enough for a Raspberry Pi: at most a few dozen files, read on demand.
+ */
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { RouteAssessment } from '../core/assess';
+import type { Preset, Thresholds } from '../core/thresholds';
+import type { ForecastMeta } from '../sources/SeaStateSource';
+import type { PluginSettings } from './settings';
+
+export interface Assessment {
+  id: string;
+  routeId: string;
+  routeName: string | null;
+  createdAt: string;
+  inputs: {
+    departures: string[];
+    preset: Preset;
+    /** SI, as the rules used them. */
+    overrides: Partial<Thresholds>;
+    boat: PluginSettings['boat'];
+  };
+  forecast: ForecastMeta;
+  advisory: string;
+  warnings: string[];
+  departures: RouteAssessment['departures'];
+  ranking: RouteAssessment['ranking'];
+}
+
+export interface AssessmentStore {
+  /** Saves, then drops the oldest beyond maxKept. */
+  save(a: Assessment): Promise<void>;
+  get(id: string): Promise<Assessment | undefined>;
+  /** Newest first. */
+  list(filter?: { routeId?: string }): Promise<Assessment[]>;
+  /** False when there was nothing to delete. */
+  delete(id: string): Promise<boolean>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Only a UUID ever becomes a file name, so an id can't reach outside the directory. */
+export const isAssessmentId = (id: string): boolean => UUID.test(id);
+
+const isMissing = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT';
+
+export function createStore(dir: string, maxKept = 50): AssessmentStore {
+  const file = (id: string): string => join(dir, `${id}.json`);
+
+  async function read(id: string): Promise<Assessment | undefined> {
+    try {
+      return JSON.parse(await readFile(file(id), 'utf8')) as Assessment;
+    } catch (e) {
+      if (isMissing(e) || e instanceof SyntaxError) return undefined;
+      throw e;
+    }
+  }
+
+  async function ids(): Promise<string[]> {
+    try {
+      return (await readdir(dir)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter(isAssessmentId);
+    } catch (e) {
+      if (isMissing(e)) return [];
+      throw e;
+    }
+  }
+
+  async function list(filter: { routeId?: string } = {}): Promise<Assessment[]> {
+    const all = (await Promise.all((await ids()).map(read))).filter((a): a is Assessment => a !== undefined);
+    return all
+      .filter((a) => filter.routeId === undefined || a.routeId === filter.routeId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  }
+
+  async function remove(id: string): Promise<boolean> {
+    if (!isAssessmentId(id)) return false;
+    try {
+      await unlink(file(id));
+      return true;
+    } catch (e) {
+      if (isMissing(e)) return false;
+      throw e;
+    }
+  }
+
+  return {
+    async save(a) {
+      if (!isAssessmentId(a.id)) throw new Error(`"${a.id}" is not a valid assessment id`);
+      await mkdir(dir, { recursive: true });
+      // Write then rename, so a power cut never leaves a half-written assessment.
+      const tmp = `${file(a.id)}.tmp`;
+      await writeFile(tmp, JSON.stringify(a));
+      await rename(tmp, file(a.id));
+      const kept = await list();
+      for (const old of kept.slice(maxKept)) await remove(old.id);
+    },
+    get: (id) => (isAssessmentId(id) ? read(id) : Promise.resolve(undefined)),
+    list,
+    delete: remove,
+  };
+}
