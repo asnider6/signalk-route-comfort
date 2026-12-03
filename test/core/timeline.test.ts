@@ -159,6 +159,22 @@ describe('buildTimeline: never an infinite ETA (M3 review, Review Focus 5)', () 
   });
 });
 
+describe('buildTimeline: motoring check on made-good speed (design §15.14)', () => {
+  const truncated = parsePolar('twa/tws;6;10;15\n45;4.5;5.8;6.4\n60;5;6.4;7\n100;5.4;6.6;7.4\n');
+
+  it('motors dead downwind when gybing at 100° makes under 3 kn toward the mark', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 180)), { ...params, polar: truncated });
+    expect(s?.mode).toBe('motoring');
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(5, 9);
+    expect(s?.notes.join(' ')).toMatch(/1\.1 kn made good gybing at 100° TWA in 10\.0 kn: motoring at 5\.0 kn assumed/);
+  });
+
+  it('still tacks when the made-good speed is above the minimum', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(6, 0)), params);
+    expect(s?.mode).toBe('tacking');
+  });
+});
+
 describe('buildTimeline: notes tell the truth (M3 review)', () => {
   it('treats NaN wind speed from the source as no wind data', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twsMps: NaN }), params);

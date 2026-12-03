@@ -115,7 +115,18 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
     const mode = twaAbs < up.angleRad ? 'tacking' : 'gybing';
     const best = mode === 'tacking' ? up : down;
     if (tooSlow(best.boatSpeedMps)) return motoring(bearing, twa, params, slowNote(best.boatSpeedMps, best.angleRad));
-    return split(mode, twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
+    const sailed = split(mode, twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
+    // §15.14: what sets the ETA is the speed made good along the leg, not the boat speed.
+    if (tooSlow(sailed.alongLegSpeedMps)) {
+      const angle = Math.round(radToDeg(best.angleRad));
+      return motoring(
+        bearing,
+        twa,
+        params,
+        `${kn(sailed.alongLegSpeedMps)} made good ${mode} at ${angle}° TWA in ${kn(twsMps)}: motoring at ${fixed} assumed`,
+      );
+    }
+    return sailed;
   }
 
   const speed = speedAt(polar, twsMps, twa);
