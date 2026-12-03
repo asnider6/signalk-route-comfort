@@ -1,8 +1,10 @@
 // @ts-check
 import { defineConfig } from 'eslint/config';
+import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import tseslint from 'typescript-eslint';
 
+const CLOCK = 'src/core must not read the clock: pass time in as an argument.';
 const tsconfigRootDir = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(
@@ -22,7 +24,8 @@ export default defineConfig(
     },
   },
   {
-    // The core stays pure: no Signal K, no I/O, no clock. Time is passed in.
+    // The core stays pure: no Signal K, no I/O, no clock, no timers. Time is passed in.
+    // test/lint/corePurity.test.ts checks this rule against known escape routes.
     files: ['src/core/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -30,23 +33,30 @@ export default defineConfig(
         {
           patterns: [
             { group: ['@signalk/*'], message: 'src/core must not depend on Signal K.' },
-            { group: ['node:*', 'fs', 'fs/*', 'http', 'https', 'net', 'path'], message: 'src/core must not do I/O.' },
-            { group: ['../sources/*', '../plugin/*', '../../sources/*', '../../plugin/*'], message: 'src/core must not import outer layers.' },
+            {
+              group: ['node:*', ...builtinModules, ...builtinModules.map((m) => `${m}/*`)],
+              message: 'src/core must not do I/O.',
+            },
+            { regex: '^(\\.\\./)+(plugin|sources|index)(/|$)', message: 'src/core must not import outer layers.' },
+            { regex: '(^|/)src/(plugin|sources|index)(/|$)', message: 'src/core must not import outer layers.' },
           ],
         },
       ],
       'no-restricted-syntax': [
         'error',
-        {
-          selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-          message: 'src/core must not read the clock: pass time in as an argument.',
-        },
-        {
-          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-          message: 'src/core must not read the clock: pass time in as an argument.',
-        },
+        { selector: "MemberExpression[object.name='Date'][property.name='now']", message: CLOCK },
+        { selector: "MemberExpression[object.name='Date'][property.value='now']", message: CLOCK },
+        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: CLOCK },
+        { selector: "CallExpression[callee.name='Date']", message: CLOCK },
+        { selector: 'ImportExpression', message: 'src/core must not load modules dynamically.' },
+        { selector: "MemberExpression[object.name='globalThis']", message: 'src/core must not reach for globals.' },
       ],
-      'no-restricted-globals': ['error', { name: 'fetch', message: 'src/core must not touch the network.' }],
+      'no-restricted-globals': [
+        'error',
+        ...['fetch', 'XMLHttpRequest', 'WebSocket'].map((name) => ({ name, message: 'src/core must not touch the network.' })),
+        ...['process', 'performance', 'require'].map((name) => ({ name, message: 'src/core must not touch the runtime.' })),
+        ...['setTimeout', 'setInterval', 'setImmediate'].map((name) => ({ name, message: 'src/core must not use timers.' })),
+      ],
     },
   },
 );
