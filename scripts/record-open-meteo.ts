@@ -1,0 +1,66 @@
+/**
+ * Records raw Open-Meteo responses as test fixtures (design §9.1). Not part of the test suite:
+ * run by hand with `npx tsx scripts/record-open-meteo.ts`, then review the diff before committing.
+ * Requests mirror what the source sends: pinned models (§15.15, §15.16), m/s, UTC unix time.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const OUT = join(__dirname, '../test/fixtures/open-meteo');
+
+const POINTS = {
+  puget: { lat: 47.9, lon: -122.5 },
+  strait: { lat: 48.25, lon: -123.5 },
+  offshore: { lat: 48.4, lon: -126.5 },
+} as const;
+
+const MARINE_VARS = [
+  'wave_height',
+  ...['wind_wave', 'swell_wave', 'secondary_swell_wave', 'tertiary_swell_wave'].flatMap((p) => [
+    `${p}_height`,
+    `${p}_period`,
+    `${p}_direction`,
+  ]),
+].join(',');
+const WIND_VARS = 'wind_speed_10m,wind_direction_10m,wind_gusts_10m';
+const COMMON = 'forecast_days=3&timezone=GMT&timeformat=unixtime';
+
+type Point = { lat: number; lon: number };
+const coords = (pts: Point[]): string =>
+  `latitude=${pts.map((p) => p.lat).join(',')}&longitude=${pts.map((p) => p.lon).join(',')}`;
+
+const marineUrl = (pts: Point[], cellSelection = 'sea'): string =>
+  `https://marine-api.open-meteo.com/v1/marine?${coords(pts)}&hourly=${MARINE_VARS}` +
+  `&models=meteofrance_wave&cell_selection=${cellSelection}&${COMMON}`;
+const windUrl = (pts: Point[]): string =>
+  `https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=${WIND_VARS}` +
+  `&models=gfs_seamless&wind_speed_unit=ms&${COMMON}`;
+const metaUrl = (model: string): string => `https://api.open-meteo.com/data/${model}/static/meta.json`;
+
+async function save(name: string, url: string): Promise<void> {
+  const res = await fetch(url);
+  const body: unknown = await res.json();
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status} ${JSON.stringify(body)}`);
+  writeFileSync(join(OUT, `${name}.json`), `${JSON.stringify(body, null, 2)}\n`);
+  console.log(`saved ${name}.json`);
+}
+
+async function main(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  for (const [name, p] of Object.entries(POINTS)) {
+    await save(`marine-${name}`, marineUrl([p]));
+    await save(`wind-${name}`, windUrl([p]));
+  }
+  const all = Object.values(POINTS);
+  await save('marine-batch', marineUrl(all));
+  await save('wind-batch', windUrl(all));
+  // Near-shore nulls: Port Angeles harbor with nearest-cell selection returns all-null wave data (§9.1).
+  await save('marine-port-angeles-nearest', marineUrl([{ lat: 48.125, lon: -123.43 }], 'nearest'));
+  await save('meta-meteofrance_wave', metaUrl('meteofrance_wave'));
+  await save('meta-ncep_gfs013', metaUrl('ncep_gfs013'));
+}
+
+main().catch((e: unknown) => {
+  console.error(e);
+  process.exitCode = 1;
+});
