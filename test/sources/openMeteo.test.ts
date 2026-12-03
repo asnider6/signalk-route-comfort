@@ -1,65 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { radToDeg } from '../../src/core/units';
 import { cellKey, createOpenMeteoSource } from '../../src/sources/openMeteo';
-import type { LatLon } from '../../src/core/types';
+import { fakeFetch, fixture, HOUR, OFFSHORE, PUGET, STRAIT, T0, type Fake } from '../helpers/openMeteoFake';
 
-type Json = Record<string, unknown> & { hourly: Record<string, (number | null)[]> };
-const fixture = (name: string): Json =>
-  JSON.parse(readFileSync(join(__dirname, `../fixtures/open-meteo/${name}.json`), 'utf8')) as Json;
-
-const OFFSHORE: LatLon = { lat: 48.4, lon: -126.5 };
-const PUGET: LatLon = { lat: 47.9, lon: -122.5 };
-const STRAIT: LatLon = { lat: 48.25, lon: -123.5 };
-/** Recorded 2026-12-03 00:00Z; the fixtures hold 72 hourly values. */
-const T0 = 1796256000 * 1000;
-const HOUR = 3600_000;
 const WINDOW = { startMs: T0, endMs: T0 + 48 * HOUR };
-
-interface Fake {
-  fetch: typeof fetch;
-  urls: string[];
-}
-
-/** Serves recorded fixtures: each requested coordinate gets the nearest recorded point's data. */
-function fakeFetch(opts: { marine?: Record<string, Json>; wind?: Record<string, Json>; status?: number } = {}): Fake {
-  const marine: Record<string, Json> = {
-    offshore: fixture('marine-offshore'),
-    puget: fixture('marine-puget'),
-    strait: fixture('marine-strait'),
-    ...opts.marine,
-  };
-  const wind: Record<string, Json> = {
-    offshore: fixture('wind-offshore'),
-    puget: fixture('wind-puget'),
-    strait: fixture('wind-strait'),
-    ...opts.wind,
-  };
-  const near: Record<string, LatLon> = { offshore: OFFSHORE, puget: PUGET, strait: STRAIT };
-  const urls: string[] = [];
-  const impl = (input: string | URL | Request): Promise<Response> => {
-    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
-    urls.push(url.href);
-    const reply = (body: unknown, status = 200): Promise<Response> =>
-      Promise.resolve(new Response(JSON.stringify(body), { status }));
-    if (opts.status !== undefined) return reply({ error: true, reason: 'nope' }, opts.status);
-    const meta = /^\/data\/([^/]+)\/static\/meta\.json$/.exec(url.pathname);
-    if (meta) return reply(fixture(`meta-${meta[1] ?? ''}`));
-    const table = url.pathname === '/v1/marine' ? marine : wind;
-    const lats = (url.searchParams.get('latitude') ?? '').split(',').map(Number);
-    const lons = (url.searchParams.get('longitude') ?? '').split(',').map(Number);
-    const bodies = lats.map((lat, i) => {
-      const lon = lons[i] ?? NaN;
-      const [name] = Object.entries(near).sort(
-        ([, a], [, b]) => Math.hypot(a.lat - lat, a.lon - lon) - Math.hypot(b.lat - lat, b.lon - lon),
-      )[0] ?? ['offshore'];
-      return table[name];
-    });
-    return reply(bodies.length === 1 ? bodies[0] : bodies);
-  };
-  return { fetch: impl, urls };
-}
 
 function source(fake: Fake, now = (): number => T0) {
   return createOpenMeteoSource({ fetch: fake.fetch, now, cacheMinutes: 60 });
