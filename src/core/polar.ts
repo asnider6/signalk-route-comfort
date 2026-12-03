@@ -27,7 +27,6 @@ function splitCells(line: string, sep: string): string[] {
 }
 
 function parseNumber(cell: string, lineNo: number): number {
-  if (cell === '') return 0;
   const n = Number(cell);
   if (!Number.isFinite(n)) throw new Error(`Polar line ${lineNo}: "${cell}" is not a number`);
   return n;
@@ -39,6 +38,30 @@ function assertIncreasing(values: number[], what: string, lineNos: number[]): vo
       throw new Error(`Polar line ${lineNos[i] ?? '?'}: ${what} must be strictly increasing`);
     }
   }
+}
+
+/**
+ * A blank cell means "no data" (design §15.13): fill it by interpolating along its TWS column between the
+ * nearest known rows on either side. With no known value on one side (e.g. tighter than the boat can point), 0.
+ */
+function fillBlanks(raw: (number | null)[][], twaDeg: number[]): number[][] {
+  const known = (i: number, j: number): number | null => raw[i]?.[j] ?? null;
+  return raw.map((row, i) =>
+    row.map((cell, j) => {
+      if (cell !== null) return cell;
+      let lo = i - 1;
+      while (lo >= 0 && known(lo, j) === null) lo--;
+      let hi = i + 1;
+      while (hi < raw.length && known(hi, j) === null) hi++;
+      const a = known(lo, j);
+      const b = known(hi, j);
+      const ta = twaDeg[lo];
+      const tb = twaDeg[hi];
+      const t = twaDeg[i];
+      if (a === null || b === null || ta === undefined || tb === undefined || t === undefined) return 0;
+      return a + ((t - ta) / (tb - ta)) * (b - a);
+    }),
+  );
 }
 
 export function parsePolar(text: string): Polar {
@@ -58,19 +81,26 @@ export function parsePolar(text: string): Polar {
   if (rows.length < 2) throw new Error('Polar needs at least 2 angle rows');
 
   const twaDeg: number[] = [];
-  const speedMps: number[][] = [];
+  const raw: (number | null)[][] = [];
   for (const { line, lineNo } of rows) {
     const [angleCell = '', ...speedCells] = splitCells(line, sep);
     if (speedCells.length > twsKn.length) {
       throw new Error(`Polar line ${lineNo}: more speeds than TWS columns`);
     }
+    if (angleCell === '') throw new Error(`Polar line ${lineNo}: missing TWA`);
     twaDeg.push(parseNumber(angleCell, lineNo));
-    speedMps.push(twsKn.map((_, j) => knToMps(parseNumber(speedCells[j] ?? '', lineNo))));
+    raw.push(
+      twsKn.map((_, j) => {
+        const cell = speedCells[j] ?? '';
+        return cell === '' ? null : knToMps(parseNumber(cell, lineNo));
+      }),
+    );
   }
   assertIncreasing(twaDeg, 'TWA rows', rows.map((r) => r.lineNo));
   if ((twaDeg[0] ?? -1) < 0 || (twaDeg[twaDeg.length - 1] ?? 181) > 180) {
     throw new Error('Polar TWA rows must lie between 0 and 180 degrees');
   }
+  const speedMps = fillBlanks(raw, twaDeg);
 
   return { twsMps: twsKn.map(knToMps), twaRad: twaDeg.map(degToRad), speedMps };
 }
