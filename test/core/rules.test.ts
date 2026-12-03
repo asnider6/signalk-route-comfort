@@ -211,6 +211,12 @@ describe('combined wave height without a breakdown (design §15.19)', () => {
     }
   });
 
+  it('names where the combined height came from (design §15.20)', () => {
+    const fs = evaluateOption(null, null, boat, t, 0.9, 'ECMWF WAM');
+    seen.push(...fs);
+    expect(fs[0]?.reason).toBe('0.9 m combined sea (ECMWF WAM) with no breakdown by wave system: wave rules not applied');
+  });
+
   it('stays quiet when the systems are just small', () => {
     expect(option([sys('windSea', 0.1, 2, 0)])).toEqual([]);
   });

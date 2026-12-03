@@ -21,7 +21,6 @@ const WIND_META: Record<string, string> = { gfs_seamless: 'ncep_gfs013' };
 const CELL_DEG = 0.25;
 const DAY_MS = 86_400_000;
 const MARINE_MAX_DAYS = 8;
-const FORECAST_MAX_DAYS = 16;
 /** Coordinates per request; keeps URLs short. */
 const BATCH = 50;
 
@@ -39,6 +38,8 @@ interface Hour {
   twdRad: number | null;
   gustMps: number | null;
   combinedHsM: number | null;
+  /** Set when combinedHsM came from the ECMWF fallback (§15.20). */
+  combinedHsSource?: string;
   /** null when every per-system variable is null at this hour. */
   waves: WaveSystem[] | null;
 }
@@ -201,6 +202,8 @@ function at(series: Series, timeMs: number): PointConditions | undefined {
     combinedHsM: lerp(a.combinedHsM, b.combinedHsM, f),
     waves: lerpWaves(a.waves, b.waves, f),
   };
+  const source = nearer(a, b, f).combinedHsSource ?? nearer(b, a, f).combinedHsSource;
+  if (source !== undefined && c.combinedHsM !== null) c.combinedHsSource = source;
   // §15.19: nothing usable at all is the end of the forecast, not a calm.
   const noWind = c.twsMps === null || c.twdRad === null;
   return noWind && c.waves === null && c.combinedHsM === null ? undefined : c;
@@ -215,6 +218,11 @@ export interface OpenMeteoDeps {
   /** Open-Meteo forecast model for wind (§15.16). */
   windModel?: string;
 }
+
+/** Fallback for the combined height only, where MeteoFrance has no wave data (§15.20). */
+const FALLBACK_MODEL = 'ecmwf_wam025';
+const FALLBACK_LABEL = 'ECMWF WAM';
+const HOUR_MS = 3_600_000;
 
 async function getJson(f: typeof fetch, url: string, label: string): Promise<unknown> {
   let res: Response;
@@ -233,114 +241,184 @@ async function getJson(f: typeof fetch, url: string, label: string): Promise<unk
     }
     throw new Error(`Open-Meteo ${label} request failed: HTTP ${res.status}${reason}`);
   }
-  return res.json();
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`Open-Meteo ${label}: invalid JSON in the response`);
+  }
 }
 
 const asList = (body: unknown): unknown[] => (Array.isArray(body) ? body : [body]);
 
+interface Cell extends Series {
+  /** The last hour this fetch asked for: 23:00 UTC of its last forecast day. */
+  coverEndMs: number;
+  /** Run time per model of the data in this cell, captured when it was fetched (design §9: keyed by run). */
+  runs: Record<string, string | null>;
+}
+
+/**
+ * The point requested for a cell: the first route point seen in it, to 0.01°. Cell centres can fall on land,
+ * even on a mountain (Port Angeles's is 1239 m up in the Olympics, §9.1); a route point is at sea.
+ */
+const requestPoint = (p: LatLon): LatLon => ({ lat: Number(p.lat.toFixed(2)), lon: Number(p.lon.toFixed(2)) });
+
 export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
   const windModel = deps.windModel ?? DEFAULT_WIND_MODEL;
-  const ttlMs = deps.cacheMinutes * 60_000;
-  const cells = new TtlCache<Series & { marineDays: number; windDays: number }>(deps.now, ttlMs);
-  const runs = new TtlCache<string | null>(deps.now, ttlMs);
+  const windMeta = WIND_META[windModel];
+  const cells = new TtlCache<Cell>(deps.now, Math.max(0, deps.cacheMinutes) * 60_000);
 
   async function runTime(model: string): Promise<string | null> {
-    const cached = runs.get(model);
-    if (cached !== undefined) return cached;
     try {
       const meta = (await getJson(deps.fetch, metaUrl(model), `${model} metadata`)) as {
         last_run_initialisation_time?: unknown;
       };
       const t = meta.last_run_initialisation_time;
-      const iso = typeof t === 'number' && Number.isFinite(t) ? new Date(t * 1000).toISOString() : null;
-      if (iso !== null) runs.set(model, iso);
-      return iso;
+      return typeof t === 'number' && Number.isFinite(t) ? new Date(t * 1000).toISOString() : null;
     } catch {
-      return null; // Unknown, never guessed (§15.15); not cached, so the next prepare tries again.
+      return null; // Unknown, never guessed (§15.15).
     }
   }
 
-  async function fetchCells(batch: LatLon[], marineDays: number, windDays: number): Promise<Series[]> {
-    const lat = batch.map((c) => c.lat.toFixed(2)).join(',');
-    const lon = batch.map((c) => c.lon.toFixed(2)).join(',');
-    const common = `latitude=${lat}&longitude=${lon}&timezone=GMT&timeformat=unixtime`;
-    const marineUrl =
-      `${MARINE_URL}?${common}&hourly=${MARINE_VARS.join(',')}` +
-      `&models=${WAVE_MODEL}&cell_selection=sea&forecast_days=${marineDays}`;
+  const query = (pts: LatLon[], days: number): string =>
+    `latitude=${pts.map((p) => p.lat.toFixed(2)).join(',')}&longitude=${pts.map((p) => p.lon.toFixed(2)).join(',')}` +
+    `&timezone=GMT&timeformat=unixtime&cell_selection=sea&forecast_days=${days}`;
+
+  async function fetchBatch(pts: LatLon[], days: number): Promise<Series[]> {
+    const marineUrl = `${MARINE_URL}?${query(pts, days)}&hourly=${MARINE_VARS.join(',')}&models=${WAVE_MODEL}`;
     const windUrl =
-      `${FORECAST_URL}?${common}&hourly=${WIND_VARS.join(',')}` +
-      `&models=${windModel}&wind_speed_unit=ms&forecast_days=${windDays}`;
+      `${FORECAST_URL}?${query(pts, days)}&hourly=${WIND_VARS.join(',')}` +
+      `&models=${encodeURIComponent(windModel)}&wind_speed_unit=ms`;
     const [marine, wind] = await Promise.all([
       getJson(deps.fetch, marineUrl, 'marine'),
       getJson(deps.fetch, windUrl, 'forecast'),
     ]);
     const m = asList(marine);
     const w = asList(wind);
-    if (m.length !== batch.length || w.length !== batch.length) {
-      throw new Error(`Open-Meteo returned ${m.length}/${w.length} locations for ${batch.length} requested`);
+    if (m.length !== pts.length || w.length !== pts.length) {
+      throw new Error(`Open-Meteo returned ${m.length}/${w.length} locations for ${pts.length} requested`);
     }
     const fetchedAtMs = deps.now();
-    return batch.map((_, i) =>
+    return pts.map((_, i) =>
       merge(parseMarine(hourlyOf(m[i], 'marine')), parseWind(hourlyOf(w[i], 'forecast')), fetchedAtMs),
     );
   }
 
+  /**
+   * §15.20: for hours where MeteoFrance has no wave data at all, fill only the combined height from ECMWF WAM.
+   * Best effort: if the fallback fails, those hours keep the plain no-wave-data result.
+   */
+  async function fillFromFallback(pts: LatLon[], series: Series[], days: number): Promise<void> {
+    const gap = (h: Hour): boolean => h.waves === null && h.combinedHsM === null;
+    const needs = series.flatMap((s, i) => (s.hours.some(gap) ? [i] : []));
+    if (needs.length === 0) return;
+    try {
+      const where = needs.map((i) => pts[i] ?? { lat: NaN, lon: NaN });
+      const url = `${MARINE_URL}?${query(where, days)}&hourly=wave_height&models=${FALLBACK_MODEL}`;
+      const list = asList(await getJson(deps.fetch, url, FALLBACK_LABEL));
+      if (list.length !== needs.length) return;
+      needs.forEach((i, j) => {
+        const h = hourlyOf(list[j], FALLBACK_LABEL);
+        const t = times(h, FALLBACK_LABEL);
+        const hs = column(h, 'wave_height', t.length);
+        const byTime = new Map(t.map((ms, k) => [ms, hs[k] ?? null]));
+        const s = series[i];
+        s?.timesMs.forEach((ms, k) => {
+          const hour = s.hours[k];
+          const v = byTime.get(ms) ?? null;
+          if (hour !== undefined && gap(hour) && v !== null) {
+            hour.combinedHsM = v;
+            hour.combinedHsSource = FALLBACK_LABEL;
+          }
+        });
+      });
+    } catch {
+      // Best effort only.
+    }
+  }
+
   return {
     async prepare(points, window): Promise<ForecastGrid> {
-      // Forecasts start at 00:00 UTC today; ask for enough days to reach the window's end.
-      const startOfDay = Math.floor(deps.now() / DAY_MS) * DAY_MS;
-      const needDays = Math.max(1, Math.ceil((window.endMs - startOfDay) / DAY_MS));
-      const marineDays = Math.min(MARINE_MAX_DAYS, needDays);
-      const windDays = Math.min(FORECAST_MAX_DAYS, needDays);
+      const nowMs = deps.now();
+      const startOfDay = Math.floor(nowMs / DAY_MS) * DAY_MS;
+      // Hourly data ends at 23:00 UTC of the last day: add an hour so a window ending after 23:00 is covered.
+      // Wind past the marine horizon can't be used (§9.1), so both APIs ask for the same days.
+      const days = Math.min(MARINE_MAX_DAYS, Math.max(1, Math.ceil((window.endMs + HOUR_MS - startOfDay) / DAY_MS)));
+      const coverEndMs = startOfDay + days * DAY_MS - HOUR_MS;
 
       const wanted = new Map<string, LatLon>();
-      for (const p of points) wanted.set(cellKey(p), cellOf(p));
-      const missing = [...wanted].filter(([key]) => {
-        const c = cells.get(key);
-        return c === undefined || c.marineDays < marineDays || c.windDays < windDays;
-      });
-      for (let i = 0; i < missing.length; i += BATCH) {
-        const batch = missing.slice(i, i + BATCH);
-        const series = await fetchCells(
-          batch.map(([, c]) => c),
-          marineDays,
-          windDays,
-        );
-        batch.forEach(([key], j) => {
-          const s = series[j];
-          if (s !== undefined) cells.set(key, { ...s, marineDays, windDays });
-        });
+      for (const p of points) {
+        const key = cellKey(p);
+        if (!wanted.has(key)) wanted.set(key, requestPoint(p));
+      }
+      // Answers come from this snapshot, never a second cache read: a short TTL (even 0) or an expiry
+      // mid-assessment can't drop data we just fetched.
+      const snapshot = new Map<string, Cell>();
+      const missing: [string, LatLon][] = [];
+      for (const [key, p] of wanted) {
+        const cached = cells.get(key);
+        // Coverage is absolute, so a cell fetched before midnight UTC is refetched once it no longer reaches.
+        if (cached !== undefined && cached.coverEndMs >= coverEndMs) snapshot.set(key, cached);
+        else missing.push([key, p]);
       }
 
-      // Snapshot the series now so a later expiry can't change answers mid-assessment.
-      const snapshot = new Map<string, Series>();
-      for (const key of wanted.keys()) {
-        const s = cells.get(key);
-        if (s !== undefined) snapshot.set(key, s);
+      if (missing.length > 0) {
+        const fetched: [string, Series][] = [];
+        for (let i = 0; i < missing.length; i += BATCH) {
+          const batch = missing.slice(i, i + BATCH);
+          const pts = batch.map(([, p]) => p);
+          const series = await fetchBatch(pts, days);
+          await fillFromFallback(pts, series, days);
+          batch.forEach(([key], j) => {
+            const s = series[j];
+            if (s !== undefined) fetched.push([key, s]);
+          });
+        }
+        const usesFallback = (s: Series): boolean => s.hours.some((h) => h.combinedHsSource !== undefined);
+        const [waveRun, windRun, fallbackRun] = await Promise.all([
+          runTime(WAVE_MODEL),
+          runTime(windMeta ?? windModel),
+          fetched.some(([, s]) => usesFallback(s)) ? runTime(FALLBACK_MODEL) : Promise.resolve(null),
+        ]);
+        for (const [key, s] of fetched) {
+          const runs: Record<string, string | null> = { [WAVE_MODEL]: waveRun, [windModel]: windRun };
+          if (usesFallback(s)) runs[FALLBACK_MODEL] = fallbackRun;
+          const cell: Cell = { ...s, coverEndMs, runs };
+          cells.set(key, cell);
+          snapshot.set(key, cell);
+        }
       }
-      const windMeta = WIND_META[windModel];
-      const [waveRun, windRun] = await Promise.all([runTime(WAVE_MODEL), runTime(windMeta ?? windModel)]);
-      const modelRuns: ModelRun[] = [
-        { model: WAVE_MODEL, runTime: waveRun, approximate: false },
-        { model: windModel, runTime: windRun, approximate: windMeta !== undefined },
-      ];
-      const known = modelRuns.map((r) => r.runTime);
-      const oldestFetch = Math.min(...[...snapshot.values()].map((s) => s.fetchedAtMs), deps.now());
 
+      const used = [...snapshot.values()];
+      const models = [WAVE_MODEL, windModel, ...(used.some((c) => FALLBACK_MODEL in c.runs) ? [FALLBACK_MODEL] : [])];
+      /** The oldest run of a model across the cells used; null if any is unknown. */
+      const oldestRun = (model: string): string | null => {
+        const rs = used.flatMap((c) => (model in c.runs ? [c.runs[model] ?? null] : []));
+        if (rs.length === 0 || rs.some((r) => r === null)) return null;
+        return [...(rs as string[])].sort()[0] ?? null;
+      };
+      const runs: ModelRun[] = models.map((model) => ({
+        model,
+        runTime: oldestRun(model),
+        approximate: model === windModel && windMeta !== undefined,
+      }));
       const lookup: ConditionsLookup = (pos, timeMs) => {
         const s = snapshot.get(cellKey(pos));
         return s === undefined ? undefined : at(s, timeMs);
       };
+      const known = runs.map((r) => r.runTime);
       return {
         lookup,
         meta: {
           provider: 'Open-Meteo',
-          models: [WAVE_MODEL, windModel],
-          runs: modelRuns,
-          runTime: known.some((r) => r === null) ? null : [...(known as string[])].sort()[0] ?? null,
-          fetchedAt: new Date(oldestFetch).toISOString(),
+          models,
+          runs,
+          runTime: known.some((r) => r === null) ? null : ([...(known as string[])].sort()[0] ?? null),
+          fetchedAt: new Date(Math.min(nowMs, ...used.map((c) => c.fetchedAtMs))).toISOString(),
         },
       };
     },
   };
 }
+

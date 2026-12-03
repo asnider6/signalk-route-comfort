@@ -79,7 +79,7 @@ describe('createOpenMeteoSource: near-shore data (Review Focus 2, design §9.1)'
   });
 
   it('gives waves: null when every marine variable is null (nearest-cell near shore)', async () => {
-    const grid = await source(fakeFetch({ marine: { puget: fixture('marine-port-angeles-nearest') } })).prepare(
+    const grid = await source(fakeFetch({ marine: { puget: fixture('marine-port-angeles-nearest') }, failWhere: { ecmwf_wam025: 500 } })).prepare(
       [PUGET],
       WINDOW,
     );
@@ -93,7 +93,11 @@ describe('createOpenMeteoSource: near-shore data (Review Focus 2, design §9.1)'
     const w = fixture('wind-puget');
     w.hourly.wind_speed_10m = (w.hourly.wind_speed_10m ?? []).map(() => null);
     const grid = await source(
-      fakeFetch({ marine: { puget: fixture('marine-port-angeles-nearest') }, wind: { puget: w } }),
+      fakeFetch({
+        marine: { puget: fixture('marine-port-angeles-nearest') },
+        wind: { puget: w },
+        failWhere: { ecmwf_wam025: 500 },
+      }),
     ).prepare([PUGET], WINDOW);
     expect(grid.lookup(PUGET, T0)).toBeUndefined();
   });
@@ -127,13 +131,14 @@ describe('createOpenMeteoSource: requests', () => {
     expect(grid.lookup(OFFSHORE, T0)?.twsMps).toBeCloseTo(10.61, 9);
   });
 
-  it('asks for enough forecast days to cover the window, within each API’s limit', async () => {
+  it('asks for enough forecast days to cover the window, up to the marine limit for both (§9.1)', async () => {
     const fake = fakeFetch();
     await source(fake).prepare([OFFSHORE], { startMs: T0, endMs: T0 + 30 * 24 * HOUR });
     const days = (path: string): string | null =>
       new URL(fake.urls.find((u) => u.includes(path)) ?? '').searchParams.get('forecast_days');
     expect(days('/v1/marine')).toBe('8');
-    expect(days('/v1/forecast')).toBe('16');
+    // Wind past the marine horizon can't be used, so it isn't fetched.
+    expect(days('/v1/forecast')).toBe('8');
   });
 
   it('rejects with an error naming Open-Meteo and the HTTP status', async () => {
@@ -193,5 +198,104 @@ describe('createOpenMeteoSource: meta (design §9, §15.15, §15.16)', () => {
     );
     expect(grid.meta.runTime).toBeNull();
     expect(grid.meta.runs.map((r) => r.runTime)).toEqual([null, null]);
+  });
+});
+
+describe('createOpenMeteoSource: M5 review fixes', () => {
+  const DAY = 24 * HOUR;
+
+  it('covers the last hour of a window that ends between 23:00 and midnight UTC', async () => {
+    const now = (): number => T0;
+    const grid = await createOpenMeteoSource({ fetch: fakeFetch({ now }).fetch, now, cacheMinutes: 60 }).prepare(
+      [OFFSHORE],
+      { startMs: T0, endMs: T0 + 71.5 * HOUR },
+    );
+    expect(grid.lookup(OFFSHORE, T0 + 71.5 * HOUR)).toBeDefined();
+  });
+
+  it('refetches a cached cell after midnight UTC when it no longer reaches the window end', async () => {
+    let t = T0 + 23.5 * HOUR;
+    const now = (): number => t;
+    const fake = fakeFetch({ now });
+    const src = createOpenMeteoSource({ fetch: fake.fetch, now, cacheMinutes: 60 });
+    await src.prepare([OFFSHORE], { startMs: t, endMs: t + 12 * HOUR });
+    t = T0 + DAY + 0.25 * HOUR;
+    const grid = await src.prepare([OFFSHORE], { startMs: t, endMs: t + 36 * HOUR });
+    expect(grid.lookup(OFFSHORE, T0 + 2 * DAY + 0.5 * HOUR)).toBeDefined();
+  });
+
+  it('still answers lookups when cacheMinutes is 0', async () => {
+    const grid = await createOpenMeteoSource({ fetch: fakeFetch().fetch, now: () => T0, cacheMinutes: 0 }).prepare(
+      [OFFSHORE],
+      WINDOW,
+    );
+    expect(grid.lookup(OFFSHORE, T0)?.twsMps).toBeCloseTo(10.61, 9);
+  });
+
+  it('asks for sea cells for wind too, so inshore wind is not read over land (§9.1)', async () => {
+    const fake = fakeFetch();
+    await source(fake).prepare([PUGET], WINDOW);
+    const wind = new URL(fake.urls.find((u) => u.includes('/v1/forecast')) ?? '');
+    expect(wind.searchParams.get('cell_selection')).toBe('sea');
+  });
+
+  it('requests at a route point inside the cell, not the cell centre, which can be on land (§9.1)', async () => {
+    const fake = fakeFetch();
+    // Port Angeles harbor's 0.25° cell centre is (48.00, −123.50), 1239 m up in the Olympics.
+    const harbor = { lat: 48.125, lon: -123.43 };
+    await source(fake).prepare([harbor], WINDOW);
+    const marine = new URL(fake.urls.find((u) => u.includes('/v1/marine')) ?? '');
+    expect(marine.searchParams.get('latitude')).toBe('48.13');
+    expect(marine.searchParams.get('longitude')).toBe('-123.43');
+  });
+
+  it('names the API when a 200 response is not valid JSON', async () => {
+    const fake = fakeFetch({ rawWhere: { '/v1/marine': '<html>oops' } });
+    await expect(source(fake).prepare([OFFSHORE], WINDOW)).rejects.toThrow(/Open-Meteo marine.*invalid JSON/);
+  });
+
+  it('labels cached data with the run it was fetched from, not a newer one', async () => {
+    const fake = fakeFetch();
+    const src = source(fake);
+    const first = await src.prepare([OFFSHORE], WINDOW);
+    const newer = fake.meta.meteofrance_wave;
+    if (newer !== undefined) newer.last_run_initialisation_time = 1796299200;
+    const second = await src.prepare([OFFSHORE], WINDOW);
+    expect(second.meta.runs[0]?.runTime).toBe(first.meta.runs[0]?.runTime);
+  });
+});
+
+describe('createOpenMeteoSource: ECMWF fallback (design §15.20)', () => {
+  const nullMarine = { puget: fixture('marine-port-angeles-nearest') };
+
+  it('fills the combined height from ECMWF WAM where MeteoFrance has no wave data, and names it', async () => {
+    const fake = fakeFetch({ marine: nullMarine });
+    const grid = await source(fake).prepare([PUGET], WINDOW);
+    const c = grid.lookup(PUGET, T0);
+    expect(c?.waves).toBeNull();
+    expect(c?.combinedHsM).toBeCloseTo(fixture('marine-ecmwf-port-angeles').hourly.wave_height?.[0] ?? NaN, 9);
+    expect(c?.combinedHsSource).toBe('ECMWF WAM');
+    const ecmwf = new URL(fake.urls.find((u) => u.includes('models=ecmwf_wam025')) ?? '');
+    expect(ecmwf.searchParams.get('hourly')).toBe('wave_height');
+    expect(ecmwf.searchParams.get('cell_selection')).toBe('sea');
+    expect(grid.meta.models).toContain('ecmwf_wam025');
+    expect(grid.meta.runs.find((r) => r.model === 'ecmwf_wam025')?.runTime).not.toBeNull();
+  });
+
+  it('never asks ECMWF where MeteoFrance has data', async () => {
+    const fake = fakeFetch();
+    const grid = await source(fake).prepare([PUGET, OFFSHORE], WINDOW);
+    expect(fake.urls.some((u) => u.includes('ecmwf_wam025'))).toBe(false);
+    expect(grid.meta.models).toEqual(['meteofrance_wave', 'gfs_seamless']);
+    expect(grid.lookup(OFFSHORE, T0)?.combinedHsSource).toBeUndefined();
+  });
+
+  it('keeps the plain no-wave-data result when the fallback request fails', async () => {
+    const fake = fakeFetch({ marine: nullMarine, failWhere: { ecmwf_wam025: 500 } });
+    const grid = await source(fake).prepare([PUGET], WINDOW);
+    const c = grid.lookup(PUGET, T0);
+    expect(c?.waves).toBeNull();
+    expect(c?.combinedHsM).toBeNull();
+    expect(grid.meta.models).toEqual(['meteofrance_wave', 'gfs_seamless']);
   });
 });

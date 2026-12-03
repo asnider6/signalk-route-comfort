@@ -1,7 +1,9 @@
 /**
  * Records raw Open-Meteo responses as test fixtures (design §9.1). Not part of the test suite:
- * run by hand with `npx tsx scripts/record-open-meteo.ts`, then review the diff before committing.
- * Requests mirror what the source sends: pinned models (§15.15, §15.16), m/s, UTC unix time.
+ * run by hand with `npx tsx scripts/record-open-meteo.ts [name ...]`, then review the diff before committing.
+ * With names, only those fixtures are re-recorded (re-record marine and wind on the same UTC day so their
+ * hours line up). Requests mirror what the source sends: pinned models (§15.15, §15.16, §15.20), sea cells,
+ * m/s, UTC unix time.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,10 +36,17 @@ const marineUrl = (pts: Point[], cellSelection = 'sea'): string =>
   `&models=meteofrance_wave&cell_selection=${cellSelection}&${COMMON}`;
 const windUrl = (pts: Point[]): string =>
   `https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=${WIND_VARS}` +
-  `&models=gfs_seamless&wind_speed_unit=ms&${COMMON}`;
+  `&models=gfs_seamless&cell_selection=sea&wind_speed_unit=ms&${COMMON}`;
+const ecmwfUrl = (pts: Point[]): string =>
+  `https://marine-api.open-meteo.com/v1/marine?${coords(pts)}&hourly=wave_height` +
+  `&models=ecmwf_wam025&cell_selection=sea&${COMMON}`;
+const PORT_ANGELES: Point = { lat: 48.125, lon: -123.43 };
 const metaUrl = (model: string): string => `https://api.open-meteo.com/data/${model}/static/meta.json`;
 
+const only = new Set(process.argv.slice(2));
+
 async function save(name: string, url: string): Promise<void> {
+  if (only.size > 0 && !only.has(name)) return;
   const res = await fetch(url);
   const body: unknown = await res.json();
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status} ${JSON.stringify(body)}`);
@@ -55,9 +64,12 @@ async function main(): Promise<void> {
   await save('marine-batch', marineUrl(all));
   await save('wind-batch', windUrl(all));
   // Near-shore nulls: Port Angeles harbor with nearest-cell selection returns all-null wave data (§9.1).
-  await save('marine-port-angeles-nearest', marineUrl([{ lat: 48.125, lon: -123.43 }], 'nearest'));
+  await save('marine-port-angeles-nearest', marineUrl([PORT_ANGELES], 'nearest'));
+  // The ECMWF WAM fallback for hours MeteoFrance has no wave data (§15.20): total wave height only.
+  await save('marine-ecmwf-port-angeles', ecmwfUrl([PORT_ANGELES]));
   await save('meta-meteofrance_wave', metaUrl('meteofrance_wave'));
   await save('meta-ncep_gfs013', metaUrl('ncep_gfs013'));
+  await save('meta-ecmwf_wam025', metaUrl('ecmwf_wam025'));
 }
 
 main().catch((e: unknown) => {

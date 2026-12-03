@@ -178,6 +178,7 @@ export function evaluateOption(
   boat: { speedMps: number; rollPeriodS: number | null },
   t: Thresholds,
   combinedHsM: number | null = null,
+  combinedHsSource?: string,
 ): Finding[] {
   // §15.19: a combined height with no usable breakdown by system must not read as a calm sea.
   const combined = combinedHsM !== null && Number.isFinite(combinedHsM) && combinedHsM >= t.minSystemHsM;
@@ -186,7 +187,8 @@ export function evaluateOption(
       'noWaveData',
       'info',
       'comfort',
-      `${fmtM(combinedHsM ?? 0)} combined sea with no breakdown by wave system: wave rules not applied`,
+      `${fmtM(combinedHsM ?? 0)} combined sea${combinedHsSource === undefined ? '' : ` (${combinedHsSource})`} ` +
+        'with no breakdown by wave system: wave rules not applied',
     ),
   ];
   if (waves === null) return combined ? combinedNote() : [finding('noWaveData', 'info', 'comfort', NO_WAVE_DATA_REASON)];

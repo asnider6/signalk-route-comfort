@@ -38,11 +38,17 @@ async function assess(route: LatLon[], departures: number[], fake: Fake = fakeFe
   return assessRoute(route, departures, config, grid.lookup);
 }
 
-/** Which recorded point the fake answers a segment's cell with (it sees the cell centre, not the midpoint). */
-const servedBy = (mid: LatLon): string => {
-  const [lat = NaN, lon = NaN] = cellKey(mid).split(',').map(Number);
-  return nearestFixture({ lat, lon });
-};
+/**
+ * Which recorded point the fake answers a segment's cell with. The source requests each 0.25° cell at the
+ * first route midpoint inside it, so that is what the fake sees.
+ */
+function servedByFor(route: LatLon[]): (mid: LatLon) => string {
+  const first = new Map<string, LatLon>();
+  for (const s of segmentRoute(route, config.segmentMaxLengthM)) {
+    if (!first.has(cellKey(s.mid))) first.set(cellKey(s.mid), s.mid);
+  }
+  return (mid) => nearestFixture(first.get(cellKey(mid)) ?? mid);
+}
 
 function expectHonestReasons(r: RouteAssessment): void {
   for (const d of r.departures) {
@@ -63,6 +69,7 @@ function expectHonestReasons(r: RouteAssessment): void {
 describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay', () => {
   const route = loadFixtureRoute('puget-sound');
   const departures = [2, 5, 8, 11].map((h) => T0 + h * HOUR);
+  const servedBy = servedByFor(route);
 
   it('assesses every departure inside the recorded forecast, with honest reasons', async () => {
     const r = await assess(route, departures);
@@ -82,8 +89,23 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     for (const s of inner) expect(s.options[s.recommended]?.waves).not.toBeNull();
   });
 
-  it('says "rated on wind only" where the marine model has no data (Review Focus 2)', async () => {
+  it('falls back to ECMWF WAM\'s combined height where MeteoFrance has no data (design §15.20)', async () => {
     const fake = fakeFetch({ marine: { puget: fixture('marine-port-angeles-nearest') } });
+    const r = await assess(route, departures, fake);
+    const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
+    expect(inner.length).toBeGreaterThan(0);
+    for (const s of inner) {
+      const reasons = (s.options[s.recommended]?.findings ?? []).map((f) => f.reason).join(' ');
+      expect(reasons).toMatch(/m combined sea \(ECMWF WAM\) with no breakdown/);
+    }
+    expectHonestReasons(r);
+  });
+
+  it('says "rated on wind only" where no model has wave data (Review Focus 2)', async () => {
+    const fake = fakeFetch({
+      marine: { puget: fixture('marine-port-angeles-nearest') },
+      failWhere: { ecmwf_wam025: 500 },
+    });
     const r = await assess(route, departures, fake);
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
     expect(inner.length).toBeGreaterThan(0);

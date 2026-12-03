@@ -69,6 +69,7 @@ function scoreSegment(ts: TimedSegment, config: AssessConfig): SegmentResult {
       { speedMps: option.boatSpeedMps, rollPeriodS: config.boat.rollPeriodS },
       t,
       c.combinedHsM,
+      c.combinedHsSource,
     );
     const comfort = comfortScore(findings);
     return { option, waves, findings, comfort, band: comfortBand(comfort), safety: safetyLevel(findings) };
