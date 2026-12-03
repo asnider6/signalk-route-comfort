@@ -193,4 +193,72 @@ describe('createFreeboardWriter', () => {
     await w.write(withSegments('r1', flagged()));
     expect(new Set(f.calls.map((c) => c.type))).toEqual(new Set(['notes', 'regions']));
   });
+
+  // ---- M6 review fixes ----
+
+  it('titles notes the way the server schema and Freeboard read them', async () => {
+    const f = fakes();
+    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', flagged()));
+    const note = f.calls.find((c) => c.type === 'notes');
+    expect(note?.value).toMatchObject({ title: 'Safety: warning', name: 'Safety: warning' });
+  });
+
+  it('keeps track of every set when two assessments run at once', async () => {
+    const f = fakes();
+    // Slow resources, so two writes interleave.
+    const slow = f.resources.set;
+    f.resources.set = (t, id, v) => new Promise((r) => setTimeout(r, 1)).then(() => slow(t, id, v));
+    const w = createFreeboardWriter(f.resources, f.state);
+    await Promise.all([w.write(withSegments('r1', flagged())), w.write(withSegments('r2', flagged()))]);
+    expect(f.saved().r1).toHaveLength(4);
+    expect(f.saved().r2).toHaveLength(4);
+  });
+
+  it('two writes of the same route leave only the last set', async () => {
+    const f = fakes();
+    const w = createFreeboardWriter(f.resources, f.state);
+    await Promise.all([w.write(withSegments('r1', flagged())), w.write(withSegments('r1', flagged()))]);
+    const live = new Set(f.calls.filter((c) => c.op === 'set').map((c) => `${c.type}/${c.id}`));
+    for (const c of f.calls.filter((x) => x.op === 'delete')) live.delete(`${c.type}/${c.id}`);
+    expect([...live].sort()).toEqual([...(f.saved().r1 ?? [])].sort());
+  });
+
+  it('records what it wrote before a failure, so the next run removes it', async () => {
+    const f = fakes();
+    const ok = f.resources.set;
+    let n = 0;
+    f.resources.set = (t, id, v) => (++n === 3 ? Promise.reject(new Error('provider down')) : ok(t, id, v));
+    const w = createFreeboardWriter(f.resources, f.state);
+    await expect(w.write(withSegments('r1', flagged()))).rejects.toThrow('provider down');
+    expect(f.saved().r1).toHaveLength(2);
+  });
+
+  it('keeps refs it could not delete for a reason other than "already gone"', async () => {
+    const f = fakes();
+    const w = createFreeboardWriter(f.resources, f.state);
+    await w.write(withSegments('r1', flagged()));
+    const old = [...(f.saved().r1 ?? [])];
+    f.resources.delete = () => Promise.reject(new Error('provider unavailable'));
+    await w.write(withSegments('r1', flagged()));
+    expect(f.saved().r1).toEqual(expect.arrayContaining(old));
+    expect(f.saved().r1).toHaveLength(8);
+  });
+
+  it('never deletes anything but notes and regions, whatever the saved state says', async () => {
+    const f = fakes();
+    await f.state.save({ r1: ['routes/1f3c5a3e-0000-4000-8000-000000000000', 'notes/../x', 'regions'] });
+    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', []));
+    expect(f.calls).toEqual([]);
+  });
+
+  it('clears a route\'s flags', async () => {
+    const f = fakes();
+    const w = createFreeboardWriter(f.resources, f.state);
+    await w.write(withSegments('r1', flagged()));
+    f.calls.length = 0;
+    await w.clear('r1');
+    expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(4);
+    expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
+    expect(f.saved().r1).toBeUndefined();
+  });
 });

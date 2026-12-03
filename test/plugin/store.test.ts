@@ -70,4 +70,13 @@ describe('createStore', () => {
     writeFileSync(join(dir, `${randomUUID()}.json`), '{ not json');
     expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
   });
+
+  it('skips a file that is JSON but not an assessment, and still saves (M6 review)', async () => {
+    const dir = tempDir();
+    const store = createStore(dir);
+    writeFileSync(join(dir, `${randomUUID()}.json`), JSON.stringify({ hello: 'world' }));
+    const a = assessment();
+    await store.save(a);
+    expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
+  });
 });

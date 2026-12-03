@@ -10,6 +10,10 @@ import { degToRad, knToMps } from '../core/units';
 import { DEFAULT_WIND_MODEL } from '../sources/openMeteo';
 
 const PRESETS: readonly Preset[] = ['conservative', 'moderate', 'bold'];
+/** Each departure is a full timeline; a dozen is plenty to compare and keeps a Pi responsive. */
+export const MAX_DEPARTURES = 12;
+/** Shorter segments than this add work without adding detail: the forecast grid is about 15 nm. */
+export const MIN_SEGMENT_NM = 0.1;
 
 /** A threshold key in user units: speeds in knots, angles in degrees; heights, steepness and Hz unchanged. */
 type UserKey<K extends string> = K extends `${infer B}Mps` ? `${B}Kn` : K extends `${infer B}Rad` ? `${B}Deg` : K;
@@ -137,13 +141,15 @@ export function validateSettings(s: PluginSettings): void {
   check('boat.fallbackSpeedKn', s.boat.fallbackSpeedKn, positive, 'greater than 0');
   check('boat.minSailSpeedKn', s.boat.minSailSpeedKn, nonNegative, '0 or more');
   if (s.boat.rollPeriodS !== undefined) check('boat.rollPeriodS', s.boat.rollPeriodS, positive, 'greater than 0');
-  check('segmentMaxNm', s.segmentMaxNm, positive, 'greater than 0');
+  check('segmentMaxNm', s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
   check('segmentMaxMinutes', s.segmentMaxMinutes, positive, 'greater than 0');
   check('maxPassageHours', s.maxPassageHours, positive, 'greater than 0');
   check('cacheMinutes', s.cacheMinutes, nonNegative, '0 or more');
   const offsets: unknown = s.departureOffsetsHours;
-  if (!Array.isArray(offsets) || offsets.length === 0) {
-    throw new RangeError(`Setting departureOffsetsHours must list at least one offset, got ${JSON.stringify(offsets)}`);
+  if (!Array.isArray(offsets) || offsets.length === 0 || offsets.length > MAX_DEPARTURES) {
+    throw new RangeError(
+      `Setting departureOffsetsHours must list 1 to ${MAX_DEPARTURES} offsets, got ${JSON.stringify(offsets)}`,
+    );
   }
   for (const o of offsets) check('departureOffsetsHours', o, nonNegative, 'a list of hours, each 0 or more');
   if (!PRESETS.includes(s.tolerance.preset)) {
@@ -261,7 +267,7 @@ export const settingsSchema = {
         },
       },
     },
-    segmentMaxNm: num('Longest segment (nm)', { default: DEFAULT_SETTINGS.segmentMaxNm, exclusiveMinimum: 0 }),
+    segmentMaxNm: num('Longest segment (nm)', { default: DEFAULT_SETTINGS.segmentMaxNm, minimum: MIN_SEGMENT_NM }),
     segmentMaxMinutes: num('Longest segment at the fallback speed (minutes)', {
       default: DEFAULT_SETTINGS.segmentMaxMinutes,
       exclusiveMinimum: 0,
@@ -271,6 +277,7 @@ export const settingsSchema = {
       title: 'Departures to compare (hours from now)',
       items: { type: 'number', minimum: 0 },
       minItems: 1,
+      maxItems: MAX_DEPARTURES,
       default: [...DEFAULT_SETTINGS.departureOffsetsHours],
     },
     maxPassageHours: num('Longest passage (hours)', { default: DEFAULT_SETTINGS.maxPassageHours, exclusiveMinimum: 0 }),

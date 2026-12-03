@@ -67,6 +67,8 @@ describe('toAssessConfig', () => {
     ['maxPassageHours', { maxPassageHours: 0 }],
     ['cacheMinutes', { cacheMinutes: -5 }],
     ['departureOffsetsHours', { departureOffsetsHours: [0, -6] }],
+    ['departureOffsetsHours', { departureOffsetsHours: Array.from({ length: 13 }, (_, i) => i) }],
+    ['segmentMaxNm', { segmentMaxNm: 0.05 }],
   ])('rejects a bad %s, naming it (M3 carried note)', (name, raw) => {
     expect(() => toAssessConfig(withDefaults(raw), null)).toThrow(new RegExp(`^Setting ${name.replace('.', '\\.')} `));
   });

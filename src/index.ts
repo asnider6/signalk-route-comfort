@@ -3,7 +3,7 @@
  * and optional Freeboard notes. Nothing runs in the background: work happens only when an assessment is asked for.
  */
 import { readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api';
 import type { LatLon } from './core/types';
@@ -53,7 +53,11 @@ function fileState(path: string): FreeboardState {
         return {};
       }
     },
-    save: (v) => writeFile(path, JSON.stringify(v)),
+    // Write then rename, so a power cut can't leave a half-written file and orphan every tracked flag.
+    async save(v) {
+      await writeFile(`${path}.tmp`, JSON.stringify(v));
+      await rename(`${path}.tmp`, path);
+    },
   };
 }
 

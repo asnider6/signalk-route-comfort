@@ -132,7 +132,7 @@ describe('createService.assess', () => {
 
   it('writes to Freeboard only when the setting is on', async () => {
     const written: Assessment[] = [];
-    const freeboard = { write: (a: Assessment) => Promise.resolve(void written.push(a)) };
+    const freeboard = { write: (a: Assessment) => Promise.resolve(void written.push(a)), clear: () => Promise.resolve() };
     await setup({ freeboard }).service.assess({ routeId: 'puget' });
     expect(written).toHaveLength(0);
     const on = withDefaults({ writeFreeboard: true });
@@ -141,11 +141,41 @@ describe('createService.assess', () => {
   });
 
   it('keeps the assessment when Freeboard fails, with a warning', async () => {
-    const freeboard = { write: () => Promise.reject(new Error('resources API down')) };
+    const freeboard = { write: () => Promise.reject(new Error('resources API down')), clear: () => Promise.resolve() };
     const { service, store } = setup({ freeboard }, {}, withDefaults({ writeFreeboard: true }));
     const a = await service.assess({ routeId: 'puget' });
     expect(a.warnings).toContain('Could not write to Freeboard: resources API down');
     expect(await store.get(a.id)).toEqual(a);
+  });
+
+  it('runs one assessment at a time and says so to a second caller (M6 review)', async () => {
+    const { service } = setup();
+    const first = service.assess({ routeId: 'puget' });
+    const e = await failure(service.assess({ routeId: 'puget' }));
+    expect(e.status).toBe(429);
+    expect(e.message).toMatch(/already running/);
+    await first;
+    await expect(service.assess({ routeId: 'puget' })).resolves.toBeDefined();
+  });
+
+  it('frees the slot after a failed assessment', async () => {
+    const { service } = setup();
+    expect((await failure(service.assess({ routeId: 'nowhere' }))).status).toBe(404);
+    await expect(service.assess({ routeId: 'puget' })).resolves.toBeDefined();
+  });
+
+  it('400s a route that would need more segments than a Pi should handle, before splitting it', async () => {
+    const around = { name: 'Long way', points: [{ lat: 0, lon: 0 }, { lat: 0, lon: 90 }, { lat: 0, lon: 179 }] };
+    const e = await failure(setup({ getRoute: () => Promise.resolve(around) }).service.assess({ routeId: 'long' }));
+    expect(e.status).toBe(400);
+    expect(e.message).toMatch(/^Route needs \d+ segments at \d+(\.\d+)? nm; at most 1000/);
+  });
+
+  it('clears a route\'s Freeboard flags when writing them is off', async () => {
+    const cleared: string[] = [];
+    const freeboard = { write: () => Promise.resolve(), clear: (id: string) => Promise.resolve(void cleared.push(id)) };
+    await setup({ freeboard }).service.assess({ routeId: 'puget' });
+    expect(cleared).toEqual(['puget']);
   });
 
   it('leaves the default settings untouched', () => {

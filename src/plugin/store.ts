@@ -46,12 +46,20 @@ export const isAssessmentId = (id: string): boolean => UUID.test(id);
 const isMissing = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT';
 
+/** Enough of a shape check that one stray file can't break listing, sorting or pruning. */
+function looksLikeAssessment(doc: unknown): doc is Assessment {
+  if (typeof doc !== 'object' || doc === null) return false;
+  const d = doc as Record<string, unknown>;
+  return typeof d.id === 'string' && typeof d.routeId === 'string' && typeof d.createdAt === 'string';
+}
+
 export function createStore(dir: string, maxKept = 50): AssessmentStore {
   const file = (id: string): string => join(dir, `${id}.json`);
 
   async function read(id: string): Promise<Assessment | undefined> {
     try {
-      return JSON.parse(await readFile(file(id), 'utf8')) as Assessment;
+      const doc: unknown = JSON.parse(await readFile(file(id), 'utf8'));
+      return looksLikeAssessment(doc) ? doc : undefined;
     } catch (e) {
       if (isMissing(e) || e instanceof SyntaxError) return undefined;
       throw e;

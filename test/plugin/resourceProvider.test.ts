@@ -32,11 +32,6 @@ describe('createAssessmentProvider', () => {
     expect(await provider.methods.getResource(a.id)).toEqual(a);
   });
 
-  it('returns one property when asked', async () => {
-    const { provider, a } = await setup();
-    expect(await provider.methods.getResource(a.id, 'routeName')).toBe(a.routeName);
-  });
-
   it('rejects with ENOENT for an unknown id', async () => {
     const { provider } = await setup();
     await expect(provider.methods.getResource(randomUUID())).rejects.toMatchObject({ code: 'ENOENT' });
@@ -52,5 +47,18 @@ describe('createAssessmentProvider', () => {
     await provider.methods.deleteResource(a.id);
     await expect(provider.methods.getResource(a.id)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(provider.methods.deleteResource(a.id)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reads a dotted property path the way the server passes it, wrapped in { value } (M6 review)', async () => {
+    const { provider, a } = await setup();
+    expect(await provider.methods.getResource(a.id, 'routeId')).toEqual({ value: a.routeId });
+    expect(await provider.methods.getResource(a.id, 'forecast.provider')).toEqual({ value: 'Open-Meteo' });
+    expect(await provider.methods.getResource(a.id, 'inputs.departures.0')).toEqual({ value: a.inputs.departures[0] });
+  });
+
+  it('does not resolve inherited keys', async () => {
+    const { provider, a } = await setup();
+    await expect(provider.methods.getResource(a.id, 'constructor')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(provider.methods.getResource(a.id, 'routeId.length')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

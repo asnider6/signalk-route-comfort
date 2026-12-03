@@ -25,10 +25,15 @@ export function createAssessmentProvider(store: AssessmentStore): ResourceProvid
         const a = await store.get(id);
         if (a === undefined) throw notFound(id);
         if (property === undefined) return a;
-        const value: unknown = (a as unknown as Record<string, unknown>)[property];
-        if (value === undefined) throw notFound(`${id}/${property}`);
-        // The API's type is object, but a property may be a string or number; the server serializes either.
-        return value as object;
+        // The server passes a property path dotted ("departures.0.summary") and expects { value } back.
+        let value: unknown = a;
+        for (const key of property.split('.')) {
+          if (typeof value !== 'object' || value === null || !Object.prototype.hasOwnProperty.call(value, key)) {
+            throw notFound(`${id}/${property}`);
+          }
+          value = (value as Record<string, unknown>)[key];
+        }
+        return { value };
       },
       setResource() {
         return Promise.reject(new Error('assessments are created with POST /assess'));
