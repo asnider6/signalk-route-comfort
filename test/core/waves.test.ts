@@ -4,10 +4,12 @@ import {
   angleClass,
   celerityMps,
   encounterPeriod,
+  isValidWaveSystem,
   relativeWaveAngle,
   steepness,
   wavelengthM,
 } from '../../src/core/waves';
+import { wrap2Pi } from '../../src/core/angles';
 import { degToRad, knToMps } from '../../src/core/units';
 
 const EPS = 0.1;
@@ -98,6 +100,74 @@ describe('angleClass', () => {
     [180, 'following'],
   ] as const)('%f° is %s', (deg, cls) => {
     expect(angleClass(degToRad(deg))).toBe(cls);
+  });
+});
+
+describe('band edges with computed headings (float noise)', () => {
+  // Tack headings are twd ∓ θ* with whole-degree inputs, so μ often lands exactly on a band edge.
+
+  // The class the bands give in exact whole degrees.
+  const exactClass = (muDeg: number): string =>
+    muDeg < 45 ? 'head' : muDeg < 70 ? 'bow' : muDeg <= 110 ? 'beam' : muDeg <= 160 ? 'quarter' : 'following';
+
+  it('classifies every whole-degree tack heading with waves exactly on a band edge', () => {
+    const wrong: string[] = [];
+    for (let twd = 0; twd < 360; twd++) {
+      for (let theta = 35; theta <= 50; theta++) {
+        for (const side of [1, -1]) {
+          const headingDeg = twd - side * theta;
+          for (const edge of [45, 70, 110, 160]) {
+            for (const dir of [1, -1]) {
+              const fromDeg = headingDeg + dir * edge;
+              const heading = wrap2Pi(degToRad(twd) - side * degToRad(theta));
+              const got = angleClass(relativeWaveAngle(wrap2Pi(degToRad(fromDeg)), heading).muRad);
+              if (got !== exactClass(edge)) wrong.push(`twd ${twd} θ ${theta} from ${fromDeg}: ${got}`);
+            }
+          }
+        }
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
+  it('labels waves from dead astern as astern despite round-off', () => {
+    expect(relativeWaveAngle(degToRad(190), degToRad(10)).side).toBe('astern');
+  });
+
+  it('labels waves from dead ahead as ahead despite round-off', () => {
+    expect(relativeWaveAngle(degToRad(370), degToRad(10)).side).toBe('ahead');
+  });
+
+  it('classifies the plan’s μ examples', () => {
+    expect(angleClass(relativeWaveAngle(0, 0).muRad)).toBe('head');
+    expect(angleClass(relativeWaveAngle(Math.PI, 0).muRad)).toBe('following');
+    expect(angleClass(relativeWaveAngle(degToRad(10), degToRad(350)).muRad)).toBe('head');
+    expect(angleClass(relativeWaveAngle(0, degToRad(90)).muRad)).toBe('beam');
+  });
+});
+
+describe('isValidWaveSystem', () => {
+  const ok = { kind: 'primarySwell', heightM: 1.2, periodS: 9, fromRad: 1 } as const;
+
+  it('accepts a normal system', () => {
+    expect(isValidWaveSystem(ok)).toBe(true);
+  });
+
+  it.each([
+    ['zero period', { ...ok, periodS: 0 }],
+    ['negative period', { ...ok, periodS: -3 }],
+    ['NaN period', { ...ok, periodS: NaN }],
+    ['negative height', { ...ok, heightM: -0.1 }],
+    ['infinite height', { ...ok, heightM: Infinity }],
+    ['NaN direction', { ...ok, fromRad: NaN }],
+  ])('rejects %s', (_label, s) => {
+    expect(isValidWaveSystem(s)).toBe(false);
+  });
+});
+
+describe('riding with the waves at an exact match', () => {
+  it('still reports riding when epsilon is 0', () => {
+    expect(encounterPeriod(3, celerityMps(3), Math.PI, 0)).toEqual({ periodS: null, ridingWithWaves: true });
   });
 });
 

@@ -13,6 +13,11 @@ describe('wrap2Pi', () => {
     expect(wrap2Pi(2 * PI)).toBe(0);
   });
 
+  it('never returns 2π for a tiny negative angle', () => {
+    expect(wrap2Pi(-1e-18)).toBe(0);
+    expect(wrapPi(-1e-18)).toBeCloseTo(0, 15);
+  });
+
   it('handles several turns', () => {
     expect(wrap2Pi(5 * PI)).toBeCloseTo(PI, 12);
   });

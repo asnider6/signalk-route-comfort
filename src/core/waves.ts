@@ -16,12 +16,19 @@ export const steepness = (heightM: number, periodS: number): number => heightM /
 export type WaveSide = 'port' | 'starboard' | 'ahead' | 'astern';
 export type AngleClass = 'head' | 'bow' | 'beam' | 'quarter' | 'following';
 
+/**
+ * Angles closer than this to a band edge, dead ahead or dead astern count as on it. Headings and
+ * directions are built from whole degrees, and subtracting them leaves ~1e-16 rad of noise that
+ * would otherwise flip the class on exact edges.
+ */
+const ANGLE_TOL_RAD = 1e-9;
+
 /** Where a wave system meets the boat: μ in [0, π] and the side it comes from. */
 export function relativeWaveAngle(fromRad: number, headingRad: number): { muRad: number; side: WaveSide } {
   const signed = wrapPi(fromRad - headingRad);
   const muRad = Math.abs(signed);
-  if (signed === 0) return { muRad, side: 'ahead' };
-  if (signed === Math.PI) return { muRad, side: 'astern' };
+  if (muRad <= ANGLE_TOL_RAD) return { muRad: 0, side: 'ahead' };
+  if (Math.PI - muRad <= ANGLE_TOL_RAD) return { muRad: Math.PI, side: 'astern' };
   return { muRad, side: signed > 0 ? 'starboard' : 'port' };
 }
 
@@ -32,10 +39,10 @@ const QUARTER_MAX = degToRad(160);
 
 /** Bands from §8.2: head < 45°, bow < 70°, beam ≤ 110°, quarter ≤ 160°, following above. */
 export function angleClass(muRad: number): AngleClass {
-  if (muRad < HEAD_MAX) return 'head';
-  if (muRad < BOW_MAX) return 'bow';
-  if (muRad <= BEAM_MAX) return 'beam';
-  if (muRad <= QUARTER_MAX) return 'quarter';
+  if (muRad < HEAD_MAX - ANGLE_TOL_RAD) return 'head';
+  if (muRad < BOW_MAX - ANGLE_TOL_RAD) return 'bow';
+  if (muRad <= BEAM_MAX + ANGLE_TOL_RAD) return 'beam';
+  if (muRad <= QUARTER_MAX + ANGLE_TOL_RAD) return 'quarter';
   return 'following';
 }
 
@@ -50,8 +57,21 @@ export function encounterPeriod(
   epsilon: number,
 ): { periodS: number | null; ridingWithWaves: boolean } {
   const denominator = 1 + (boatSpeedMps * Math.cos(muRad)) / celerityMps(periodS);
-  if (Math.abs(denominator) < epsilon) return { periodS: null, ridingWithWaves: true };
+  // <= and the finiteness check keep an exact match riding even if epsilon is set to 0.
+  if (!(Math.abs(denominator) > epsilon) || !Number.isFinite(denominator)) {
+    return { periodS: null, ridingWithWaves: true };
+  }
   return { periodS: periodS / Math.abs(denominator), ridingWithWaves: false };
+}
+
+/**
+ * The contract every WaveSystem must meet before analysis: finite height ≥ 0, finite period > 0,
+ * finite direction. Sources drop systems that fail it; the rules skip them too.
+ */
+export function isValidWaveSystem(s: WaveSystem): boolean {
+  return (
+    Number.isFinite(s.heightM) && s.heightM >= 0 && Number.isFinite(s.periodS) && s.periodS > 0 && Number.isFinite(s.fromRad)
+  );
 }
 
 export interface WaveAnalysis {
