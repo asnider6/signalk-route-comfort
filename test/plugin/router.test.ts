@@ -2,7 +2,6 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { PluginRouter } from '@signalk/server-api';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -10,23 +9,7 @@ import { registerRoutes } from '../../src/plugin/router';
 import { ServiceError, type AssessmentService } from '../../src/plugin/service';
 import { createStore } from '../../src/plugin/store';
 import { assessment } from '../helpers/assessment';
-
-/** An express router standing in for Signal K's PluginRouter; records the access level of each route. */
-function pluginRouter(levels: string[]): PluginRouter {
-  const router = express.Router();
-  return Object.assign(router, {
-    access(level: string) {
-      const scoped = {
-        get: (path: string, ...h: express.RequestHandler[]) => (levels.push(`GET ${path} ${level}`), router.get(path, ...h), scoped),
-        post: (path: string, ...h: express.RequestHandler[]) => (levels.push(`POST ${path} ${level}`), router.post(path, ...h), scoped),
-        put: () => scoped,
-        patch: () => scoped,
-        delete: () => scoped,
-      };
-      return scoped;
-    },
-  });
-}
+import { pluginRouter } from '../helpers/pluginRouter';
 
 function setup() {
   const store = createStore(mkdtempSync(join(tmpdir(), 'route-comfort-')));

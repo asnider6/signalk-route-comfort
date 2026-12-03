@@ -1,15 +1,155 @@
-import type { Plugin, ServerAPI } from '@signalk/server-api';
+/**
+ * The Signal K plugin: settings → Open-Meteo source, assessment store, routeAssessments provider, REST routes
+ * and optional Freeboard notes. Nothing runs in the background: work happens only when an assessment is asked for.
+ */
+import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api';
+import type { LatLon } from './core/types';
+import { createFreeboardWriter, type FreeboardState } from './plugin/freeboard';
+import { createAssessmentProvider } from './plugin/resourceProvider';
+import { registerRoutes } from './plugin/router';
+import { createService, ServiceError, type AssessmentService } from './plugin/service';
+import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } from './plugin/settings';
+import { createStore, type AssessmentStore } from './plugin/store';
+import { createOpenMeteoSource } from './sources/openMeteo';
 
 export const PLUGIN_ID = 'signalk-route-comfort';
 
-export default function createPlugin(_app: ServerAPI): Plugin {
+/** Seams for tests; the server only ever passes app. */
+export interface PluginDeps {
+  fetch: typeof fetch;
+  now: () => number;
+}
+
+interface Running {
+  service: AssessmentService;
+  store: AssessmentStore;
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+const isNotFound = (e: unknown): boolean =>
+  (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT') || /not found/i.test(message(e));
+
+/** A Signal K route's line as LatLon[]: GeoJSON is [lon, lat]. Anything unusable is dropped; the core rejects a short route. */
+export function routePoints(route: unknown): LatLon[] {
+  const coords: unknown = (route as { feature?: { geometry?: { coordinates?: unknown } } } | null)?.feature?.geometry
+    ?.coordinates;
+  if (!Array.isArray(coords)) return [];
+  return coords.flatMap((c: unknown) =>
+    Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [{ lat: c[1], lon: c[0] }] : [],
+  );
+}
+
+/** Freeboard bookkeeping lives in one small JSON file next to the assessments. */
+function fileState(path: string): FreeboardState {
+  return {
+    async load() {
+      try {
+        return JSON.parse(await readFile(path, 'utf8')) as Record<string, string[]>;
+      } catch {
+        return {};
+      }
+    },
+    save: (v) => writeFile(path, JSON.stringify(v)),
+  };
+}
+
+export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>): Plugin {
+  const now = deps?.now ?? Date.now;
+  let running: Running | undefined;
+
+  const current = (): Running => {
+    if (running === undefined) throw new ServiceError(503, 'Route Comfort is not running');
+    return running;
+  };
+  // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
+  const service: AssessmentService = { assess: (req) => Promise.resolve().then(() => current().service.assess(req)) };
+  const store: AssessmentStore = {
+    save: (a) => Promise.resolve().then(() => current().store.save(a)),
+    get: (id) => Promise.resolve().then(() => current().store.get(id)),
+    list: (f) => Promise.resolve().then(() => current().store.list(f)),
+    delete: (id) => Promise.resolve().then(() => current().store.delete(id)),
+  };
+
   return {
     id: PLUGIN_ID,
     name: 'Route Comfort',
     description:
       'Predicts how rough each segment of a route will be from wind and wave forecasts, and explains why. Advisory only.',
-    schema: { type: 'object', properties: {} },
-    start: () => undefined,
-    stop: () => undefined,
+    schema: settingsSchema,
+
+    start(options: unknown) {
+      const settings: PluginSettings = withDefaults(options);
+      const problems: string[] = [];
+
+      let polarText: string | null = null;
+      const polarPath = settings.boat.polarPath;
+      if (polarPath !== undefined && polarPath !== '') {
+        try {
+          polarText = readFileSync(polarPath, 'utf8');
+        } catch (e) {
+          problems.push(`Polar file ${polarPath} could not be read (${message(e)}). Using the fallback speed.`);
+        }
+      }
+      try {
+        problems.push(...toAssessConfig(settings, polarText).warnings);
+      } catch (e) {
+        problems.push(message(e));
+      }
+
+      const dataDir = app.getDataDirPath();
+      const assessments = createStore(join(dataDir, 'assessments'));
+      const source = createOpenMeteoSource({
+        fetch: deps?.fetch ?? globalThis.fetch,
+        now,
+        cacheMinutes: settings.cacheMinutes,
+        windModel: settings.windModel,
+      });
+      const freeboard = createFreeboardWriter(
+        {
+          set: (type, id, value) => app.resourcesApi.setResource(type, id, value),
+          delete: (type, id) => app.resourcesApi.deleteResource(type, id),
+        },
+        fileState(join(dataDir, 'freeboard.json')),
+      );
+
+      running = {
+        store: assessments,
+        service: createService({
+          async getRoute(id) {
+            let route: unknown;
+            try {
+              route = await app.resourcesApi.getResource('routes', id);
+            } catch (e) {
+              if (isNotFound(e)) return undefined;
+              throw e;
+            }
+            const name = (route as { name?: unknown }).name;
+            return { name: typeof name === 'string' ? name : null, points: routePoints(route) };
+          },
+          source,
+          store: assessments,
+          settings: () => settings,
+          polarText: () => polarText,
+          now,
+          freeboard,
+        }),
+      };
+      app.registerResourceProvider(createAssessmentProvider(store));
+
+      if (problems.length > 0) app.setPluginError(problems.join(' '));
+      else app.setPluginStatus(`Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).`);
+    },
+
+    stop() {
+      running = undefined;
+    },
+
+    registerWithRouter(router: PluginRouter) {
+      registerRoutes(router, service, store);
+    },
   };
 }

@@ -21,7 +21,7 @@ const PRESETS: readonly string[] = ['conservative', 'moderate', 'bold'];
 export class ServiceError extends Error {
   override name = 'ServiceError';
   constructor(
-    readonly status: 400 | 404 | 500 | 502,
+    readonly status: 400 | 404 | 500 | 502 | 503,
     message: string,
   ) {
     super(message);
