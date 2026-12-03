@@ -1,0 +1,100 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { assessRoute, type AssessConfig } from '../../src/core/assess';
+import { parsePolar } from '../../src/core/polar';
+import { segmentMaxLengthM } from '../../src/core/segment';
+import { resolveThresholds } from '../../src/core/thresholds';
+import type { ConditionsLookup, LatLon, PointConditions } from '../../src/core/types';
+import { degToRad, knToMps, nmToM } from '../../src/core/units';
+import { loadFixtureRoute } from '../helpers/routes';
+
+const HOUR = 3600_000;
+const T0 = Date.UTC(2026, 11, 3, 16);
+const departures = [0, 3, 6, 9].map((h) => T0 + h * HOUR);
+
+const config: AssessConfig = {
+  segmentMaxLengthM: segmentMaxLengthM(5, 5, 60),
+  sailing: {
+    polar: parsePolar(readFileSync(join(__dirname, '../fixtures/polars/test.csv'), 'utf8')),
+    fallbackSpeedMps: knToMps(5),
+    minSailSpeedMps: knToMps(3),
+  },
+  thresholds: resolveThresholds('moderate'),
+  boat: { rollPeriodS: null },
+};
+
+const westerly: PointConditions = {
+  twsMps: knToMps(15),
+  twdRad: degToRad(270),
+  gustMps: knToMps(20),
+  combinedHsM: 1.5,
+  waves: [{ kind: 'windSea', heightM: 1.5, periodS: 6, fromRad: degToRad(270) }],
+};
+const constant: ConditionsLookup = () => westerly;
+
+describe('assessRoute', () => {
+  const result = assessRoute(loadFixtureRoute('puget-sound'), departures, config, constant);
+
+  it('returns one result per departure, in order', () => {
+    expect(result.departures).toHaveLength(4);
+    expect(result.departures.map((d) => d.summary.departure)).toEqual(departures.map((t) => new Date(t).toISOString()));
+    expect(result.ranking).toHaveLength(4);
+  });
+
+  it('arrives after it departs', () => {
+    for (const d of result.departures) {
+      expect(Date.parse(d.summary.arrival)).toBeGreaterThan(Date.parse(d.summary.departure));
+      expect(d.summary.complete).toBe(true);
+    }
+  });
+
+  it('gives every finding a reason and every scored segment a band', () => {
+    for (const d of result.departures) {
+      for (const s of d.segments) {
+        if (s.mode !== 'noForecast') expect(s.band).not.toBeNull();
+        const findings = [...s.windFindings, ...s.options.flatMap((o) => o.findings)];
+        for (const f of findings) expect(f.reason.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('scores both tacks on a tacking segment and recommends one', () => {
+    const tacking = result.departures[0]?.segments.find((s) => s.mode === 'tacking');
+    expect(tacking?.options).toHaveLength(2);
+    expect([0, 1]).toContain(tacking?.recommended);
+  });
+
+  it('leaves noForecast segments unscored and the departure incomplete', () => {
+    const shortForecast: ConditionsLookup = (_p, t) => (t < T0 + 2 * HOUR ? westerly : undefined);
+    const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, shortForecast);
+    const late = r.departures[0]?.segments.filter((s) => s.mode === 'noForecast') ?? [];
+    expect(late.length).toBeGreaterThan(0);
+    for (const s of late) {
+      expect(s.band).toBeNull();
+      expect(s.comfort).toBeNull();
+      expect(s.options).toEqual([]);
+    }
+    expect(r.departures[0]?.summary.complete).toBe(false);
+  });
+
+  it('says when there is no wave data and rates on wind alone (Review Focus 2)', () => {
+    const sheltered: ConditionsLookup = () => ({ ...westerly, waves: null });
+    const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, sheltered);
+    const s = r.departures[0]?.segments[0];
+    const option = s?.options[s.recommended];
+    expect(option?.waves).toBeNull();
+    expect(option?.findings.map((f) => f.rule)).toEqual(['noWaveData']);
+    expect(s?.comfort).toBe(100);
+  });
+
+  it('assesses a 200 nm route × 4 departures in under a second (§4)', () => {
+    const start: LatLon = { lat: 45, lon: -125 };
+    const route: LatLon[] = [0, 50, 100, 150, 200].map((nm) => ({ lat: start.lat - nmToM(nm) / 111195.08, lon: start.lon }));
+    const t = performance.now();
+    const r = assessRoute(route, departures, config, constant);
+    const ms = performance.now() - t;
+    expect(r.departures[0]?.segments.length).toBeGreaterThanOrEqual(40);
+    expect(ms).toBeLessThan(1000);
+  });
+});

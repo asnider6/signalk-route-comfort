@@ -30,7 +30,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "suncalc": "^2.1.4"
+    "suncalc": "~1.9.0"
   },
   "devDependencies": {
     "@signalk/server-api": "^2.38.0",
