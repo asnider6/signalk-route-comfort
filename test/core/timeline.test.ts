@@ -144,3 +144,39 @@ describe('buildTimeline: time', () => {
     expect(s?.lookupMs).toBe(asked[1]);
   });
 });
+
+describe('buildTimeline: never an infinite ETA (M3 review, Review Focus 5)', () => {
+  it('motors in a dead calm even when minSailSpeedMps is 0', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(0, 90)), { ...params, minSailSpeedMps: 0 });
+    expect(s?.mode).toBe('motoring');
+    expect(Number.isFinite(s?.endMs)).toBe(true);
+  });
+
+  it.each([0, -1, NaN, Infinity])('rejects fallbackSpeedMps %s', (v) => {
+    expect(() => buildTimeline(northLeg(5), T0, constant(wind(10, 90)), { ...params, fallbackSpeedMps: v })).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe('buildTimeline: notes tell the truth (M3 review)', () => {
+  it('treats NaN wind speed from the source as no wind data', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twsMps: NaN }), params);
+    expect(s?.mode).toBe('motoring');
+    expect(s?.notes.join(' ')).toMatch(/No wind data/);
+  });
+
+  it('treats a NaN wind direction as no wind data', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twdRad: NaN }), params);
+    expect(s?.notes.join(' ')).toMatch(/No wind data/);
+    expect(Number.isFinite(s?.options[0]?.twaRad)).toBe(true);
+  });
+
+  it('does not blame light wind when the polar has no speed at this angle in a breeze', () => {
+    const noUpwind = parsePolar('twa/tws;6;10;15\n90;5;6.9;7.5\n135;4.5;6;7\n');
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(15, 30)), { ...params, polar: noUpwind });
+    expect(s?.mode).toBe('motoring');
+    expect(s?.notes.join(' ')).not.toMatch(/Light wind/);
+    expect(s?.notes.join(' ')).toMatch(/Polar gives 0\.0 kn at 30° TWA in 15\.0 kn: motoring at 5\.0 kn assumed/);
+  });
+});

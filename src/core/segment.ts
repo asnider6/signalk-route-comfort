@@ -35,6 +35,11 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
   if (!(maxLengthM > 0) || !Number.isFinite(maxLengthM)) {
     throw new RangeError(`segment length must be a positive number of meters, got ${maxLengthM}`);
   }
+  points.forEach((p, i) => {
+    const ok =
+      Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+    if (!ok) throw new RouteError(`waypoint ${i + 1} has an invalid position (${p.lat}, ${p.lon})`);
+  });
   const segments: Segment[] = [];
   let legIndex = 0;
   for (let i = 0; i < points.length - 1; i++) {

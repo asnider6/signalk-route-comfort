@@ -80,3 +80,15 @@ describe('segmentMaxLengthM', () => {
     expect(segmentMaxLengthM(5, 4, 60)).toBeCloseTo(nmToM(4), 9);
   });
 });
+
+describe('segmentRoute: invalid positions (M3 review)', () => {
+  it.each([
+    ['NaN latitude', { lat: NaN, lon: -122.4 }],
+    ['latitude above 90°', { lat: 91, lon: -122.4 }],
+    ['infinite longitude', { lat: 47.8, lon: Infinity }],
+  ])('rejects a waypoint with %s instead of dropping its legs', (_label, bad) => {
+    expect(() => segmentRoute([origin, bad, north(origin, 10)], nmToM(5))).toThrow(
+      /waypoint 2 has an invalid position/,
+    );
+  });
+});

@@ -6,7 +6,7 @@ import { angleDiffRad, wrap2Pi, wrapPi } from './angles';
 import { bestVmg, speedAt, type Polar } from './polar';
 import type { Segment } from './segment';
 import type { ConditionsLookup, PointConditions } from './types';
-import { mpsToKn } from './units';
+import { mpsToKn, radToDeg } from './units';
 
 export interface SailingParams {
   polar: Polar | null;
@@ -90,26 +90,36 @@ function split(
 function planSegment(segment: Segment, c: PointConditions, params: SailingParams): Plan {
   const bearing = segment.bearingRad;
   const fixed = kn(params.fallbackSpeedMps);
-  if (c.twsMps === null || c.twdRad === null) {
+  const { twsMps, twdRad } = c;
+  if (twsMps === null || twdRad === null || !Number.isFinite(twsMps) || !Number.isFinite(twdRad)) {
     return motoring(bearing, 0, params, `No wind data: motoring at ${fixed} assumed`);
   }
-  const twa = wrapPi(c.twdRad - bearing);
-  if (params.polar === null) return motoring(bearing, twa, params, `No polar: fixed ${fixed}`);
+  const twa = wrapPi(twdRad - bearing);
+  const polar = params.polar;
+  if (polar === null) return motoring(bearing, twa, params, `No polar: fixed ${fixed}`);
 
-  const lightWind = `Light wind (${kn(c.twsMps)}): motoring at ${fixed} assumed`;
+  /** Too slow to sail: a zero speed always motors, whatever minSailSpeedMps says, so no ETA is infinite. */
+  const tooSlow = (speedMps: number): boolean => !(speedMps > 0) || speedMps < params.minSailSpeedMps;
+  /** Say "light wind" only when the wind is below the polar's lightest column; otherwise give the polar's numbers. */
+  const slowNote = (speedMps: number, twaRad: number): string => {
+    const lightest = polar.twsMps[0] ?? 0;
+    return twsMps < lightest
+      ? `Light wind (${kn(twsMps)}): motoring at ${fixed} assumed`
+      : `Polar gives ${kn(speedMps)} at ${Math.round(Math.abs(radToDeg(twaRad)))}° TWA in ${kn(twsMps)}: motoring at ${fixed} assumed`;
+  };
   const twaAbs = Math.abs(twa);
-  const up = bestVmg(params.polar, c.twsMps, 'up');
-  const down = bestVmg(params.polar, c.twsMps, 'down');
+  const up = bestVmg(polar, twsMps, 'up');
+  const down = bestVmg(polar, twsMps, 'down');
 
   if (twaAbs < up.angleRad || twaAbs > down.angleRad) {
     const mode = twaAbs < up.angleRad ? 'tacking' : 'gybing';
     const best = mode === 'tacking' ? up : down;
-    if (best.boatSpeedMps < params.minSailSpeedMps) return motoring(bearing, twa, params, lightWind);
-    return split(mode, c.twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
+    if (tooSlow(best.boatSpeedMps)) return motoring(bearing, twa, params, slowNote(best.boatSpeedMps, best.angleRad));
+    return split(mode, twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
   }
 
-  const speed = speedAt(params.polar, c.twsMps, twa);
-  if (speed < params.minSailSpeedMps) return motoring(bearing, twa, params, lightWind);
+  const speed = speedAt(polar, twsMps, twa);
+  if (tooSlow(speed)) return motoring(bearing, twa, params, slowNote(speed, twa));
   return {
     mode: 'direct',
     alongLegSpeedMps: speed,
@@ -124,6 +134,9 @@ export function buildTimeline(
   lookup: ConditionsLookup,
   params: SailingParams,
 ): TimedSegment[] {
+  if (!(params.fallbackSpeedMps > 0) || !Number.isFinite(params.fallbackSpeedMps)) {
+    throw new RangeError(`fallback speed must be a positive number, got ${params.fallbackSpeedMps}`);
+  }
   const out: TimedSegment[] = [];
   let startMs = departureMs;
   for (const segment of segments) {
