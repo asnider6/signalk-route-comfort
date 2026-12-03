@@ -1,0 +1,18 @@
+{
+  "name": "Shilshole to Neah Bay (fixture)",
+  "description": "Design fixture route: Shilshole, Point No Point, Point Wilson, Port Angeles, Neah Bay. Waypoints are approximate; check them on the chart.",
+  "feature": {
+    "type": "Feature",
+    "geometry": {
+      "type": "LineString",
+      "coordinates": [
+        [-122.41, 47.683],
+        [-122.52, 47.915],
+        [-122.75, 48.15],
+        [-123.41, 48.135],
+        [-124.61, 48.375]
+      ]
+    },
+    "properties": {}
+  }
+}

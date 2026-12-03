@@ -1,0 +1,16 @@
+{
+  "name": "Neah Bay to Newport via 100 nm offshore (fixture)",
+  "description": "Design fixture route: Neah Bay, a turn about 100 nm offshore, Newport OR. Waypoints are approximate; check them on the chart.",
+  "feature": {
+    "type": "Feature",
+    "geometry": {
+      "type": "LineString",
+      "coordinates": [
+        [-124.61, 48.375],
+        [-127.15, 48.4],
+        [-124.08, 44.615]
+      ]
+    },
+    "properties": {}
+  }
+}
