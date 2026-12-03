@@ -21,7 +21,7 @@ export type AngleClass = 'head' | 'bow' | 'beam' | 'quarter' | 'following';
  * directions are built from whole degrees, and subtracting them leaves ~1e-16 rad of noise that
  * would otherwise flip the class on exact edges.
  */
-const ANGLE_TOL_RAD = 1e-9;
+export const ANGLE_TOL_RAD = 1e-9;
 
 /** Where a wave system meets the boat: μ in [0, π] and the side it comes from. */
 export function relativeWaveAngle(fromRad: number, headingRad: number): { muRad: number; side: WaveSide } {
