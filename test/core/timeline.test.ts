@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { wrapPi } from '../../src/core/angles';
+import { parsePolar } from '../../src/core/polar';
+import { segmentRoute, type Segment } from '../../src/core/segment';
+import { buildTimeline, type SailingParams } from '../../src/core/timeline';
+import type { ConditionsLookup, LatLon, PointConditions } from '../../src/core/types';
+import { degToRad, knToMps, mpsToKn, nmToM, radToDeg } from '../../src/core/units';
+
+const polar = parsePolar(readFileSync(join(__dirname, '../fixtures/polars/test.csv'), 'utf8'));
+const params: SailingParams = { polar, fallbackSpeedMps: knToMps(5), minSailSpeedMps: knToMps(3) };
+const T0 = Date.UTC(2026, 11, 3, 8, 0, 0);
+const HOUR = 3600_000;
+
+const origin: LatLon = { lat: 47.7, lon: -122.4 };
+const north = (from: LatLon, nm: number): LatLon => ({ lat: from.lat + nmToM(nm) / 111195.08, lon: from.lon });
+/** One or more 5 nm segments heading due north. */
+const northLeg = (nm: number): Segment[] => segmentRoute([origin, north(origin, nm)], nmToM(5));
+
+const wind = (twsKn: number, twdDeg: number): PointConditions => ({
+  twsMps: knToMps(twsKn),
+  twdRad: degToRad(twdDeg),
+  gustMps: null,
+  combinedHsM: null,
+  waves: null,
+});
+const constant = (c: PointConditions): ConditionsLookup => () => c;
+
+const headingsDeg = (opts: { headingRad: number }[]): number[] => opts.map((o) => Math.round(radToDeg(o.headingRad)));
+
+describe('buildTimeline: sailing modes', () => {
+  it('sails a beam reach directly at polar speed', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 90)), params);
+    expect(s?.mode).toBe('direct');
+    expect(s?.options).toHaveLength(1);
+    expect(s?.options[0]?.tack).toBe('direct');
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(6.9, 6);
+    expect(radToDeg(s?.options[0]?.twaRad ?? NaN)).toBeCloseTo(90, 6);
+  });
+
+  it('tacks dead upwind at the best VMG angle', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 0)), params);
+    expect(s?.mode).toBe('tacking');
+    const stbd = s?.options.find((o) => o.tack === 'starboard');
+    const port = s?.options.find((o) => o.tack === 'port');
+    expect(headingsDeg([stbd ?? { headingRad: NaN }])).toEqual([315]);
+    expect(headingsDeg([port ?? { headingRad: NaN }])).toEqual([45]);
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(4.1, 2);
+    expect(((s?.endMs ?? 0) - T0) / HOUR).toBeCloseTo(5 / mpsToKn(s?.alongLegSpeedMps ?? NaN), 6);
+  });
+
+  it('makes VMG / cos TWA along a leg 20° off the wind and marks the longer tack', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 20)), params);
+    expect(s?.mode).toBe('tacking');
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(4.101 / Math.cos(degToRad(20)), 2);
+    const port = s?.options.find((o) => o.tack === 'port');
+    const stbd = s?.options.find((o) => o.tack === 'starboard');
+    expect(headingsDeg([port ?? { headingRad: NaN }, stbd ?? { headingRad: NaN }])).toEqual([65, 335]);
+    expect(stbd?.longerTack).toBe(true);
+    expect(port?.longerTack).toBe(false);
+    // Starboard tack: wind on the starboard side, so a positive TWA.
+    expect(radToDeg(stbd?.twaRad ?? NaN)).toBeCloseTo(45, 6);
+    expect(radToDeg(port?.twaRad ?? NaN)).toBeCloseTo(-45, 6);
+  });
+
+  it('marks starboard as the longer tack when the wind is dead ahead', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 0)), params);
+    expect(s?.options.filter((o) => o.longerTack).map((o) => o.tack)).toEqual(['starboard']);
+  });
+
+  it('gybes dead downwind at the best downwind angle', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 180)), params);
+    expect(s?.mode).toBe('gybing');
+    expect(s?.options.map((o) => Math.round(Math.abs(radToDeg(o.twaRad))))).toEqual([163, 163]);
+    const stbd = s?.options.find((o) => o.tack === 'starboard');
+    expect(headingsDeg([stbd ?? { headingRad: NaN }])).toEqual([17]);
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(5.41, 2);
+  });
+
+  it('motors in light wind and says so (Review Focus 5)', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(2, 90)), params);
+    expect(s?.mode).toBe('motoring');
+    expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(5, 9);
+    expect(s?.options).toHaveLength(1);
+    expect(radToDeg(wrapPi(s?.options[0]?.headingRad ?? NaN))).toBeCloseTo(0, 6);
+    expect(s?.notes.join(' ')).toMatch(/Light wind \(2\.0 kn\): motoring at 5\.0 kn assumed/);
+  });
+
+  it('never stalls in a dead calm', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(0, 90)), params);
+    expect(s?.mode).toBe('motoring');
+    expect(Number.isFinite(s?.endMs)).toBe(true);
+  });
+
+  it('uses the fixed speed without a polar', () => {
+    const [s] = buildTimeline(northLeg(5), T0, constant(wind(10, 90)), { ...params, polar: null });
+    expect(s?.mode).toBe('motoring');
+    expect(s?.notes.join(' ')).toMatch(/No polar: fixed 5\.0 kn/);
+  });
+
+  it('motors when the forecast has no wind', () => {
+    const noWind = { ...wind(10, 90), twsMps: null };
+    const [s] = buildTimeline(northLeg(5), T0, constant(noWind), params);
+    expect(s?.mode).toBe('motoring');
+    expect(s?.notes.join(' ')).toMatch(/No wind data: motoring at 5\.0 kn assumed/);
+  });
+});
+
+describe('buildTimeline: time', () => {
+  it('marks segments past the forecast as noForecast (Review Focus 3)', () => {
+    const lookup: ConditionsLookup = (_p, t) => (t < T0 + 3 * HOUR ? wind(10, 90) : undefined);
+    const segs = buildTimeline(northLeg(40), T0, lookup, params);
+    const late = segs.filter((s) => s.startMs >= T0 + 3 * HOUR);
+    expect(late.length).toBeGreaterThan(0);
+    for (const s of late) {
+      expect(s.mode).toBe('noForecast');
+      expect(s.conditions).toBeUndefined();
+      expect(s.notes).toContain('No forecast for this time');
+      expect(mpsToKn(s.alongLegSpeedMps)).toBeCloseTo(5, 9);
+    }
+    expect(segs[0]?.mode).toBe('direct');
+  });
+
+  it('chains ETAs so a slow segment delays the next one', () => {
+    const legs = northLeg(10);
+    const fast = buildTimeline(legs, T0, constant(wind(10, 90)), params);
+    const slowFirst: ConditionsLookup = (p) => (p.lat < (legs[0]?.end.lat ?? 0) ? wind(2, 90) : wind(10, 90));
+    const slow = buildTimeline(legs, T0, slowFirst, params);
+    expect(slow[0]?.startMs).toBe(T0);
+    expect(slow[1]?.startMs).toBe(slow[0]?.endMs);
+    expect(slow[1]?.startMs ?? 0).toBeGreaterThan(fast[1]?.startMs ?? Infinity);
+  });
+
+  it('looks up the wind again at the segment midpoint time', () => {
+    const asked: number[] = [];
+    const recording: ConditionsLookup = (_p, t) => {
+      asked.push(t);
+      return wind(10, 90);
+    };
+    const [s] = buildTimeline(northLeg(5), T0, recording, params);
+    expect(asked[0]).toBe(T0);
+    expect(asked[1]).toBeCloseTo((T0 + (s?.endMs ?? NaN)) / 2, -1);
+    expect(s?.lookupMs).toBe(asked[1]);
+  });
+});
