@@ -1,0 +1,46 @@
+{
+  "name": "signalk-route-comfort",
+  "version": "0.1.0",
+  "description": "Signal K plugin that predicts how rough each segment of a route will be from wind and wave forecasts, and explains why. Advisory only.",
+  "license": "Apache-2.0",
+  "author": "asnider6",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/asnider6/signalk-route-comfort.git"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "public"
+  ],
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-webapp",
+    "signalk-category-weather"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "suncalc": "^2.1.4"
+  },
+  "devDependencies": {
+    "@signalk/server-api": "^2.38.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "@types/suncalc": "^1.9.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
