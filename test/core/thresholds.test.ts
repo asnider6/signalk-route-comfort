@@ -106,4 +106,66 @@ describe('resolveThresholds', () => {
     const overrides: Partial<Record<keyof Thresholds, number | undefined>> = { windCautionMps: undefined };
     expect(resolveThresholds('moderate', overrides as Partial<Thresholds>).windCautionMps).toBe(MODERATE.windCautionMps);
   });
+
+  describe('hazard and discomfort thresholds', () => {
+    it('has the moderate values from the brief', () => {
+      expect(MODERATE).toMatchObject({
+        knockdownLoaRatio: 0.35,
+        envelopeCautionHsFraction: 0.75,
+        envelopeCautionBeaufortMargin: 1,
+        seasickMinWavelengthLwlRatio: 2,
+        seasickLowPct: 2,
+        seasickModeratePct: 10,
+        seasickHighPct: 30,
+        slamMinWavelengthLwlRatio: 0.5,
+        slamMaxWavelengthLwlRatio: 2,
+        slamLowRatio: 0.5,
+        slamModerateRatio: 0.75,
+        slamHighRatio: 1,
+        rollyDownwindHsM: 2,
+        wetMinHsM: 1,
+        confusedHighFactor: 1.5,
+      });
+      expect(MODERATE.breakingSteepness).toBeCloseTo(1 / (7 * 1.86), 12);
+      expect(MODERATE.heelModerateAwsMps).toBeCloseTo(knToMps(18), 12);
+      expect(MODERATE.heelHighAwsMps).toBeCloseTo(knToMps(25), 12);
+      expect(MODERATE.wetAwsMps).toBeCloseTo(knToMps(15), 12);
+    });
+
+    it('keeps published limits fixed and scales the tolerance ones (conservative)', () => {
+      const c = resolveThresholds('conservative');
+      expect(c.breakingSteepness).toBe(MODERATE.breakingSteepness);
+      expect(c.knockdownLoaRatio).toBe(MODERATE.knockdownLoaRatio);
+      expect(c.heelHighAwsMps).toBeCloseTo(knToMps(25) * 0.75, 9);
+      expect(c.seasickHighPct).toBeCloseTo(22.5, 12);
+    });
+
+    it('lets an override win', () => {
+      expect(resolveThresholds('moderate', { knockdownLoaRatio: 0.3 }).knockdownLoaRatio).toBe(0.3);
+    });
+
+    it('lists every key that a preset does not scale, so scaling is a deliberate choice', () => {
+      const scaled = new Set<keyof Thresholds>(SCALED_KEYS);
+      const fixed = (Object.keys(MODERATE) as (keyof Thresholds)[]).filter((k) => !scaled.has(k)).sort();
+      expect(fixed).toEqual(
+        [
+          'crossSeaMinAngleRad',
+          'seasickMinHz',
+          'seasickMaxHz',
+          'surfSpeedRatio',
+          'rollWindow',
+          'minSystemHsM',
+          'ridingWithWavesEpsilon',
+          'knockdownLoaRatio',
+          'breakingSteepness',
+          'envelopeCautionHsFraction',
+          'envelopeCautionBeaufortMargin',
+          'seasickMinWavelengthLwlRatio',
+          'slamMinWavelengthLwlRatio',
+          'slamMaxWavelengthLwlRatio',
+          'confusedHighFactor',
+        ].sort(),
+      );
+    });
+  });
 });

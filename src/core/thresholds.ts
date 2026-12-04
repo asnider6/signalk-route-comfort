@@ -29,6 +29,37 @@ export interface Thresholds {
   rollWindow: number;
   minSystemHsM: number;
   ridingWithWavesEpsilon: number;
+  /** Knockdown when Hs reaches this fraction of LOA (published limit). */
+  knockdownLoaRatio: number;
+  /** Breaking-wave steepness limit, 1 / (7 × 1.86) (published limit). */
+  breakingSteepness: number;
+  /** Envelope caution starts at this fraction of the design-envelope Hs. */
+  envelopeCautionHsFraction: number;
+  /** Envelope caution starts this many Beaufort force steps below the limit. */
+  envelopeCautionBeaufortMargin: number;
+  /** Seasickness counts only for wavelengths at least this many LWL. */
+  seasickMinWavelengthLwlRatio: number;
+  /** ISO 2631-1 seasickness incidence (%) at which discomfort is low, moderate, high. */
+  seasickLowPct: number;
+  seasickModeratePct: number;
+  seasickHighPct: number;
+  /** Slamming needs a wavelength between these multiples of LWL. */
+  slamMinWavelengthLwlRatio: number;
+  slamMaxWavelengthLwlRatio: number;
+  /** Slamming discomfort levels, as ratios of the slam measure. */
+  slamLowRatio: number;
+  slamModerateRatio: number;
+  slamHighRatio: number;
+  /** Downwind rolly when Hs is at least this. */
+  rollyDownwindHsM: number;
+  /** Apparent wind speed for moderate and high heel. */
+  heelModerateAwsMps: number;
+  heelHighAwsMps: number;
+  /** Wet deck when apparent wind is at least this and Hs at least wetMinHsM. */
+  wetAwsMps: number;
+  wetMinHsM: number;
+  /** Confused sea is high when the cross-sea measure exceeds the limit by this factor. */
+  confusedHighFactor: number;
 }
 
 export type Preset = 'conservative' | 'moderate' | 'bold';
@@ -57,6 +88,25 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   rollWindow: 0.2,
   minSystemHsM: 0.3,
   ridingWithWavesEpsilon: 0.1,
+  knockdownLoaRatio: 0.35,
+  breakingSteepness: 1 / (7 * 1.86),
+  envelopeCautionHsFraction: 0.75,
+  envelopeCautionBeaufortMargin: 1,
+  seasickMinWavelengthLwlRatio: 2,
+  seasickLowPct: 2,
+  seasickModeratePct: 10,
+  seasickHighPct: 30,
+  slamMinWavelengthLwlRatio: 0.5,
+  slamMaxWavelengthLwlRatio: 2,
+  slamLowRatio: 0.5,
+  slamModerateRatio: 0.75,
+  slamHighRatio: 1,
+  rollyDownwindHsM: 2,
+  heelModerateAwsMps: knToMps(18),
+  heelHighAwsMps: knToMps(25),
+  wetAwsMps: knToMps(15),
+  wetMinHsM: 1,
+  confusedHighFactor: 1.5,
 });
 
 /** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
@@ -77,6 +127,17 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   'steepWarning',
   'crossSeaMinHsM',
   'seasickMinHsM',
+  'seasickLowPct',
+  'seasickModeratePct',
+  'seasickHighPct',
+  'slamLowRatio',
+  'slamModerateRatio',
+  'slamHighRatio',
+  'rollyDownwindHsM',
+  'heelModerateAwsMps',
+  'heelHighAwsMps',
+  'wetAwsMps',
+  'wetMinHsM',
 ] as const);
 
 const PRESET_FACTOR: Record<Preset, number> = { conservative: 0.75, moderate: 1, bold: 1.25 };
