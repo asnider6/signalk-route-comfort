@@ -1,19 +1,14 @@
 /** Per-departure summary and departure ranking (design §8.4, §15.9). */
-import SunCalc from 'suncalc';
+import { isNight } from './night';
 import type { ComfortBand, SafetyLevel, ScoredOption } from './score';
 import type { SegmentMode } from './timeline';
 import type { Finding, LatLon } from './types';
-import { degToRad } from './units';
 
 const HOUR_MS = 3600_000;
-/** Sunrise/sunset altitude: the sun's upper limb on the horizon, with refraction. */
-const SUNSET_ALTITUDE_RAD = degToRad(-0.833);
 const SAFETY_RANK: Record<SafetyLevel, number> = { none: 0, info: 1, caution: 2, warning: 3 };
 
-/** Night is between sunset and sunrise at this position. */
-export function isNight(pos: LatLon, timeMs: number): boolean {
-  return SunCalc.getPosition(new Date(timeMs), pos.lat, pos.lon).altitude < SUNSET_ALTITUDE_RAD;
-}
+// Moved to night.ts; re-exported until the v1 summary is removed.
+export { isNight };
 
 export interface SegmentResult {
   index: number;
