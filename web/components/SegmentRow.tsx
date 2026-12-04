@@ -6,11 +6,7 @@ export interface SegmentRowProps {
   readonly onChooseTack: (segmentIndex: number, option: number) => void;
 }
 
-const COLUMNS = 9;
-const NONE = '—';
-const deg = (d: number | null): string => (d === null ? NONE : `${d}°`);
-/** Signed TWA: negative is wind on the port side. */
-const twa = (d: number | null): string => (d === null ? NONE : `${Math.abs(d)}° ${d < 0 ? 'port' : 'stbd'}`);
+const COLUMNS = 10;
 
 export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
   // Whether the reasons are open is page state only, so it lives with the row.
@@ -24,10 +20,11 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
         <td>{row.number}</td>
         <td>{row.eta}</td>
         <td>{row.legLabel}</td>
-        <td>{deg(row.headingDeg)}</td>
-        <td>{twa(row.twaDeg)}</td>
-        <td>{row.twsKn === null ? NONE : `${row.twsKn} kn`}</td>
-        <td>{row.comfort === null ? NONE : `${row.comfort} ${row.band ?? ''}`}</td>
+        <td>{row.headingLabel}</td>
+        <td>{row.twaLabel}</td>
+        <td>{row.twsLabel}</td>
+        <td>{row.comfortLabel}</td>
+        <td class={row.safety === null ? undefined : `safety-${row.safety}`}>{row.safetyLabel}</td>
         <td>
           <span>{row.tackLabel}</span>
           {alternative !== null && (

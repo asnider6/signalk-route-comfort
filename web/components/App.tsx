@@ -10,6 +10,7 @@ import {
   defaultDepartureInputs,
   departureCards,
   requestDepartures,
+  resultHeading,
   segmentRows,
   type TackSelection,
 } from '../view';
@@ -55,15 +56,27 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     };
   }, [api]);
 
+  /** Results belong to one route and one run: never leave them up under another. */
+  const clearResult = (): void => {
+    setResult(null);
+    setSelected(null);
+    setTacks({});
+  };
+
+  const chooseRoute = (id: string): void => {
+    setRouteId(id);
+    clearResult();
+  };
+
   const run = async (): Promise<void> => {
     const departures = requestDepartures(inputs, timeZone);
     setBusy(true);
     setError(null);
+    clearResult();
     try {
       const a = await api.assess({ routeId, ...(departures === undefined ? {} : { departures }) });
       setResult(a);
       setSelected(a.ranking[0]?.departure ?? null);
-      setTacks({});
     } catch (e) {
       setError(message(e));
     }
@@ -91,7 +104,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
         inputs={inputs}
         timeZone={timeZone}
         busy={busy}
-        onRouteChange={setRouteId}
+        onRouteChange={chooseRoute}
         onInputsChange={setInputs}
         onRun={() => void run()}
       />
@@ -102,6 +115,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
       )}
       {result !== null && (
         <>
+          <h2>{resultHeading(result, timeZone)}</h2>
           <AdvisoryBanner advisory={result.advisory} warnings={result.warnings} />
           <DepartureCards cards={cards} selected={selected} onSelect={select} />
           {departure !== undefined && (

@@ -6,6 +6,7 @@
   --muted: #5b6b7a;
   --line: #c9d3dc;
   --accent: #0b5cad;
+  --on-accent: #ffffff;
   --easy: #d8f0dc;
   --moderate: #fff1c2;
   --rough: #ffd6b0;
@@ -23,6 +24,7 @@
     --muted: #94a3b3;
     --line: #2c3a48;
     --accent: #6cb6ff;
+    --on-accent: #0f1720;
     --easy: #1d3b26;
     --moderate: #3d3514;
     --rough: #4a2c12;
@@ -85,7 +87,7 @@ button {
 button[type='submit'] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 button:disabled {
@@ -196,6 +198,15 @@ figcaption {
 
 .band-none {
   background: var(--none);
+}
+
+.safety-caution,
+.safety-warning {
+  font-weight: 700;
+}
+
+.safety-warning {
+  box-shadow: inset 4px 0 0 #c62828;
 }
 
 .reasons ul {

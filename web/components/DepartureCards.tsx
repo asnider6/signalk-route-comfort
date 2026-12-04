@@ -25,6 +25,7 @@ export function DepartureCards({ cards, selected, onSelect }: DepartureCardsProp
             onClick={() => onSelect(c.departureIso)}
           >
             <span class="rank">{c.rankLabel}</span> <span class="when">{c.departure}</span>
+            <Fact label="Forecast" value={c.forecastLabel} />
             <Fact label="Total" value={c.totalLabel} />
             <Fact label="Time cost" value={c.costLabel} />
             <Fact label="Worst" value={c.worstLabel} />

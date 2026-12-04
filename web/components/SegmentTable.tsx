@@ -18,6 +18,7 @@ export function SegmentTable({ rows, onChooseTack }: SegmentTableProps) {
           <th>TWA</th>
           <th>TWS</th>
           <th>Comfort</th>
+          <th>Safety</th>
           <th>Tack</th>
           <th>Reasons</th>
         </tr>

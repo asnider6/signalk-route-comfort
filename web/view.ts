@@ -24,6 +24,8 @@ export interface DepartureCard {
   readonly nightLabel: string;
   readonly warnings: number;
   readonly complete: boolean;
+  /** "Whole passage", or how many segments are past the forecast. */
+  readonly forecastLabel: string;
 }
 
 export interface SegmentRow {
@@ -48,6 +50,11 @@ export interface SegmentRow {
   /** The option a "switch tack" control moves to; null when there is no choice. */
   readonly alternative: number | null;
   readonly tackLabel: string;
+  readonly headingLabel: string;
+  readonly twaLabel: string;
+  readonly twsLabel: string;
+  readonly comfortLabel: string;
+  readonly safetyLabel: string;
 }
 
 const MINUTES_PER_HOUR = 60;
@@ -73,26 +80,46 @@ const formatTime = (iso: string, timeZone: string): string =>
     hourCycle: 'h23',
   }).format(new Date(iso));
 
-const durationOrNone = (hours: number): string => (Math.round(hours * MINUTES_PER_HOUR) === 0 ? 'None' : formatDuration(hours));
+const NONE = '—';
+const PART_ONLY = ' (forecast part only)';
+const NONE_IN_PART = 'None in the forecast part';
+
+/** For a departure past the forecast, a figure covers the forecast part only and must say so (§15.9). */
+const partial = (label: string | null, complete: boolean): string => {
+  if (complete) return label ?? 'None';
+  return label === null ? NONE_IN_PART : `${label}${PART_ONLY}`;
+};
+
+const durationOrNull = (hours: number): string | null =>
+  Math.round(hours * MINUTES_PER_HOUR) === 0 ? null : formatDuration(hours);
 
 function costLabel(timeCostHours: number | null): string {
   if (timeCostHours === null) return 'forecast incomplete';
   return Math.round(timeCostHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(timeCostHours)}`;
 }
 
-function worstLabel(s: Departure['summary']): string {
-  if (s.worstSegment === null) return 'None';
+function worstLabel(s: Departure['summary']): string | null {
+  if (s.worstSegment === null) return null;
   const level = s.worstSafety === 'none' ? '' : ` (${s.worstSafety})`;
   return `Segment ${s.worstSegment + 1}${level}`;
 }
 
+function forecastLabel(d: Departure): string {
+  const past = d.segments.filter((s) => s.mode === 'noForecast').length;
+  return d.summary.complete ? 'Whole passage' : `${past} of ${d.segments.length} segments past the forecast`;
+}
+
+/** "Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00": which route and run the page is showing. */
+export const resultHeading = (a: Readonly<Assessment>, timeZone: string): string =>
+  `${a.routeName ?? a.routeId}, assessed ${formatTime(a.createdAt, timeZone)}`;
+
 /** One card per ranked departure, best first. */
 export function departureCards(a: Readonly<Assessment>, timeZone: string): readonly DepartureCard[] {
   return a.ranking.flatMap((r) => {
-    const s = a.departures.find((d) => d.summary.departure === r.departure)?.summary;
-    return s === undefined
-      ? []
-      : [
+    const d = a.departures.find((x) => x.summary.departure === r.departure);
+    if (d === undefined) return [];
+    const s = d.summary;
+    return [
           {
             departureIso: s.departure,
             departure: formatTime(s.departure, timeZone),
@@ -100,11 +127,12 @@ export function departureCards(a: Readonly<Assessment>, timeZone: string): reado
             rankLabel: `#${r.rank}`,
             totalLabel: formatDuration(s.totalHours),
             costLabel: costLabel(r.timeCostHours),
-            worstLabel: worstLabel(s),
-            roughLabel: durationOrNone(s.roughHours),
-            nightLabel: durationOrNone(s.nightRoughHours),
+            worstLabel: partial(worstLabel(s), s.complete),
+            roughLabel: partial(durationOrNull(s.roughHours), s.complete),
+            nightLabel: partial(durationOrNull(s.nightRoughHours), s.complete),
             warnings: s.warnings,
             complete: s.complete,
+            forecastLabel: forecastLabel(d),
           },
         ];
   });
@@ -112,6 +140,10 @@ export function departureCards(a: Readonly<Assessment>, timeZone: string): reado
 
 const toDeg = (rad: number): number => Math.round(radToDeg(rad));
 const toBearingDeg = (rad: number): number => ((toDeg(rad) % 360) + 360) % 360;
+const orNone = <T,>(v: T | null, f: (x: T) => string): string => (v === null ? NONE : f(v));
+/** Signed TWA: negative is wind on the port side; dead ahead or astern has no side. */
+const twaText = (d: number): string => (Math.abs(d) % 180 === 0 ? `${Math.abs(d)}°` : `${Math.abs(d)}° ${d < 0 ? 'port' : 'stbd'}`);
+const SAFETY_LABEL: Readonly<Record<SafetyLevel, string>> = { none: 'None', info: 'Info', caution: 'Caution', warning: 'Warning' };
 
 function tackLabel(s: SegmentResult, chosen: number): string {
   const tack = s.options[chosen]?.option.tack;
@@ -135,24 +167,33 @@ function segmentRow(s: SegmentResult, selection: TackSelection, timeZone: string
   const findings = picked === undefined ? [] : [...s.windFindings, ...picked.findings];
   const comfort = picked === undefined ? null : comfortScore(findings);
   const band = comfort === null ? null : comfortBand(comfort);
+  const headingDeg = picked === undefined ? null : toBearingDeg(picked.option.headingRad);
+  const twaDeg = picked === undefined ? null : toDeg(picked.option.twaRad);
+  const twsKn = s.twsMps === null ? null : Math.round(mpsToKn(s.twsMps));
+  const safety = picked === undefined ? null : safetyLevel(findings);
   return {
     index: s.index,
     number: s.index + 1,
     eta: formatTime(s.startTime, timeZone),
     legLabel: `Leg ${s.legIndex + 1}`,
     mode: s.mode,
-    headingDeg: picked === undefined ? null : toBearingDeg(picked.option.headingRad),
-    twaDeg: picked === undefined ? null : toDeg(picked.option.twaRad),
-    twsKn: s.twsMps === null ? null : Math.round(mpsToKn(s.twsMps)),
+    headingDeg,
+    twaDeg,
+    twsKn,
     comfort,
     band,
     bandClass: bandClass(band),
-    safety: picked === undefined ? null : safetyLevel(findings),
+    safety,
     reasons: [...findings.map((f) => f.reason), ...s.notes],
     hasTackChoice: s.options.length > 1,
     chosen: picked === undefined ? -1 : chosen,
     alternative: s.options.length > 1 ? (chosen + 1) % s.options.length : null,
     tackLabel: tackLabel(s, chosen),
+    headingLabel: orNone(headingDeg, (d) => `${d}°`),
+    twaLabel: orNone(twaDeg, twaText),
+    twsLabel: orNone(twsKn, (k) => `${k} kn`),
+    comfortLabel: orNone(comfort, (c) => `${c} ${comfortBand(c)}`),
+    safetyLabel: orNone(safety, (l) => SAFETY_LABEL[l]),
   };
 }
 

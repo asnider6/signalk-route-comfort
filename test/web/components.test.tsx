@@ -99,6 +99,7 @@ describe('App', () => {
     expect(cards.map((c) => c.textContent.slice(0, 2))).toEqual(['#1', '#2']);
     expect(cards[0]?.textContent).toContain('Thu, Dec 3, 12:00');
     expect(cards[0]?.textContent).toContain('fastest');
+    expect(cards[0]?.textContent).toContain('Whole passage');
     expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
     expect(within(screen.getByRole('table', { name: 'Segments' })).getAllByRole('row')).toHaveLength(2); // header + 1
   });
@@ -118,6 +119,36 @@ describe('App', () => {
     expect(within(table).getByText('20°')).toBeTruthy();
     expect(within(table).getByText(BEAM_SEAS)).toBeTruthy();
     expect(within(table).queryByText(HEAD_SEAS)).toBeNull();
+  });
+
+  it('names the route and run the results belong to', async () => {
+    await runAssessment(fakeApi().api);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00');
+  });
+
+  it("shows each segment's safety level without opening its reasons", async () => {
+    await runAssessment(fakeApi().api);
+    fireEvent.click(screen.getByRole('button', { name: /#2/ }));
+    const table = screen.getByRole('table', { name: 'Segments' });
+    fireEvent.click(within(table).getByRole('button', { name: 'Switch tack on segment 2' }));
+    expect(within(table).getByRole('columnheader', { name: 'Safety' })).toBeTruthy();
+    expect(within(table).getByText('Warning')).toBeTruthy();
+  });
+
+  it('does not leave an earlier result on screen when a re-run fails', async () => {
+    const { api } = fakeApi();
+    await runAssessment(api);
+    api.assess = () => Promise.reject(new Error('Forecast unavailable'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run assessment' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('list', { name: 'Departures' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Segments' })).toBeNull();
+  });
+
+  it('hides the old result when another route is chosen', async () => {
+    await runAssessment(fakeApi().api);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Route' }), { target: { value: 'r2' } });
+    expect(screen.queryByRole('list', { name: 'Departures' })).toBeNull();
   });
 
   it('draws the comfort timeline for the selected departure', async () => {

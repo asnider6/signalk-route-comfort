@@ -7,6 +7,7 @@ import {
   formatDuration,
   localInputToIso,
   requestDepartures,
+  resultHeading,
   segmentRows,
 } from '../../web/view';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings';
@@ -40,7 +41,10 @@ describe('departureCards', () => {
     departures: [
       { summary: summary(dawn, 14), segments: [] },
       { summary: summary(noon, 13 + 20 / 60, { roughHours: 0, worstSafety: 'none' }), segments: [] },
-      { summary: summary(evening, 12, { complete: false, worstSegment: null, worstSafety: 'none' }), segments: [] },
+      {
+        summary: summary(evening, 12, { complete: false, worstSegment: null, worstSafety: 'none' }),
+        segments: [segment(), segment({ index: 1, mode: 'noForecast', options: [], recommended: -1, comfort: null, band: null, safety: null })],
+      },
     ],
     ranking: [
       { departure: new Date(noon).toISOString(), rank: 1, timeCostHours: 0 },
@@ -71,13 +75,27 @@ describe('departureCards', () => {
     expect(cards[2]?.costLabel).toBe('forecast incomplete');
   });
 
+  it('never lets a departure past the forecast read as calm: its figures cover the forecast part only', () => {
+    expect(cards[2]?.forecastLabel).toBe('1 of 2 segments past the forecast');
+    expect(cards[2]?.worstLabel).toBe('None in the forecast part');
+    expect(cards[2]?.roughLabel).toBe('2 h 30 min (forecast part only)');
+    expect(cards[2]?.nightLabel).toBe('None in the forecast part');
+    expect(cards[0]?.forecastLabel).toBe('Whole passage');
+  });
+
   it('names the worst segment (1-based) with its safety level, and the hours rough', () => {
     expect(cards[1]?.worstLabel).toBe('Segment 4 (caution)');
     expect(cards[0]?.worstLabel).toBe('Segment 4');
-    expect(cards[2]?.worstLabel).toBe('None');
     expect(cards[1]?.roughLabel).toBe('2 h 30 min');
     expect(cards[0]?.roughLabel).toBe('None');
     expect(cards[0]?.nightLabel).toBe('None');
+  });
+});
+
+describe('resultHeading', () => {
+  it('names the route and when the assessment was made, in local time', () => {
+    expect(resultHeading(assessment(), TZ)).toBe('Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00');
+    expect(resultHeading(assessment({ routeName: null, routeId: 'route-a' }), TZ)).toBe('route-a, assessed Wed, Dec 2, 16:00');
   });
 });
 
@@ -102,6 +120,7 @@ describe('segmentRows', () => {
     const row = segmentRows(d, {}, TZ)[1];
     expect(row?.hasTackChoice).toBe(true);
     expect(row?.tackLabel).toBe('Port tack (recommended)');
+    expect(row).toMatchObject({ headingLabel: '290°', twaLabel: '45° port', comfortLabel: '80 easy', safetyLabel: 'None' });
     expect(row?.headingDeg).toBe(290);
     expect(row?.twaDeg).toBe(-45);
     expect(row?.reasons).toEqual(['Wind 20 kn', 'Head seas: 1.8 m wind sea 25° off the bow', 'Tacking: two tacks at 45° TWA']);
@@ -115,6 +134,7 @@ describe('segmentRows', () => {
   it("shows the other tack's heading, reasons and rating after toggling", () => {
     const row = segmentRows(d, { 4: 1 }, TZ)[1];
     expect(row?.tackLabel).toBe('Starboard tack');
+    expect(row).toMatchObject({ headingLabel: '20°', twaLabel: '45° stbd', comfortLabel: '60 moderate', safetyLabel: 'Warning' });
     expect(row?.chosen).toBe(1);
     expect(row?.alternative).toBe(0);
     expect(row?.headingDeg).toBe(20);
@@ -126,6 +146,11 @@ describe('segmentRows', () => {
     expect(row?.safety).toBe('warning');
   });
 
+  it('gives a dead-ahead or dead-astern wind no side', () => {
+    const run = segment({ options: [option('direct', 20, 180, [])] });
+    expect(segmentRows({ summary: summary(T0, 1), segments: [run] }, {}, TZ)[0]?.twaLabel).toBe('180°');
+  });
+
   it('falls back to the recommended tack when the chosen index does not exist', () => {
     expect(segmentRows(d, { 4: 7 }, TZ)[1]?.chosen).toBe(0);
   });
@@ -133,6 +158,7 @@ describe('segmentRows', () => {
   it('rounds wind speed to whole knots and gives the ETA in local time', () => {
     const row = segmentRows(d, {}, TZ)[0];
     expect(row?.twsKn).toBe(13);
+    expect(row?.twsLabel).toBe('13 kn');
     expect(row?.eta).toBe('Thu, Dec 3, 06:00');
     expect(row?.hasTackChoice).toBe(false);
     expect(row?.tackLabel).toBe('Direct');
@@ -143,6 +169,7 @@ describe('segmentRows', () => {
     const none = segment({ mode: 'noForecast', twsMps: null, twdRad: null, options: [], recommended: -1, comfort: null, band: null, safety: null, notes: ['Past the end of the forecast'] });
     const row = segmentRows({ summary: summary(T0, 1), segments: [none] }, {}, TZ)[0];
     expect(row).toMatchObject({ headingDeg: null, twaDeg: null, twsKn: null, comfort: null, bandClass: 'band-none', tackLabel: 'No forecast' });
+    expect(row).toMatchObject({ headingLabel: '—', twaLabel: '—', twsLabel: '—', comfortLabel: '—', safetyLabel: '—' });
     expect(row?.reasons).toEqual(['Past the end of the forecast']);
   });
 });

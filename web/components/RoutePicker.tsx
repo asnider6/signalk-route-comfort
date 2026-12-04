@@ -24,7 +24,7 @@ export function RoutePicker({ routes, routeId, inputs, timeZone, busy, onRouteCh
     >
       <label>
         Route{' '}
-        <select value={routeId} onChange={(e) => onRouteChange(e.currentTarget.value)}>
+        <select value={routeId} disabled={busy} onChange={(e) => onRouteChange(e.currentTarget.value)}>
           {routes.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
