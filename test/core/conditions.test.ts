@@ -21,6 +21,14 @@ const first = <T>(xs: readonly T[] | null): T => {
   return xs[0];
 };
 
+/** JSON.stringify turns NaN and Infinity into null, so reject them by name instead. */
+const stringifyFinite = (value: unknown): string =>
+  JSON.stringify(value, (key, v: unknown) => {
+    if (typeof v === "number" && !Number.isFinite(v))
+      throw new Error(`non-finite number at "${key}"`);
+    return v;
+  });
+
 describe("buildConditions waves", () => {
   it("derives length, largest wave and down-wave speed for a head sea", () => {
     const w = first(record({ waves: [swell(2.73, 10.3, 0)] }).waves);
@@ -69,6 +77,13 @@ describe("buildConditions waves", () => {
     expect(r.envelope.hsRatio).toBeNull();
   });
 
+  it("the finite check fails on a NaN", () => {
+    const r = record({ waves: [swell(2, 10.3, 0)] });
+    expect(() => stringifyFinite({ ...r, totalHsM: NaN })).toThrow(
+      'non-finite number at "totalHsM"',
+    );
+  });
+
   it("has null encounter period and ratio when riding with the wave, and serialises without NaN", () => {
     const r = record({
       waves: [swell(2, 10.3, 180)],
@@ -77,9 +92,7 @@ describe("buildConditions waves", () => {
     const w = first(r.waves);
     expect(w.encounterPeriodS).toBeNull();
     expect(w.teOverRoll).toBeNull();
-    const json = JSON.stringify(r);
-    expect(json).not.toContain("NaN");
-    expect(json).not.toContain('null,"null"');
+    expect(() => stringifyFinite(r)).not.toThrow();
     expect(Number.isFinite(w.downWaveSpeedMps)).toBe(true);
   });
 });
