@@ -1,0 +1,61 @@
+/**
+ * The web app's only side effects: HTTP calls to the Signal K server and this plugin (design §10).
+ * fetch is passed in, so the page and the tests share one implementation.
+ */
+import type { Assessment } from '../src/plugin/store';
+
+export interface RouteChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface AssessBody {
+  readonly routeId: string;
+  /** ISO 8601. Left out, the plugin uses its configured departure offsets. */
+  readonly departures?: readonly string[];
+}
+
+export interface Api {
+  listRoutes(): Promise<readonly RouteChoice[]>;
+  assess(body: AssessBody): Promise<Assessment>;
+  getAssessment(id: string): Promise<Assessment>;
+}
+
+const PLUGIN = '/plugins/signalk-route-comfort';
+const ROUTES = '/signalk/v2/api/resources/routes';
+const SIGN_IN = 'Sign in to the Signal K server with read/write access to run an assessment.';
+
+const errorText = (body: unknown): string | undefined => {
+  const error = (body as { error?: unknown } | null)?.error;
+  return typeof error === 'string' && error !== '' ? error : undefined;
+};
+
+export function createApi(fetchFn: typeof fetch): Api {
+  async function request(url: string, init?: RequestInit): Promise<unknown> {
+    const res = await fetchFn(url, { credentials: 'same-origin', ...init });
+    const body: unknown = await res.json().catch(() => undefined);
+    if (res.ok) return body;
+    if (res.status === 401 || res.status === 403) throw new Error(SIGN_IN);
+    throw new Error(errorText(body) ?? `The server answered ${res.status}`);
+  }
+
+  return {
+    async listRoutes() {
+      const routes = (await request(ROUTES)) as Record<string, { name?: unknown }> | null;
+      return Object.entries(routes ?? {})
+        .map(([id, r]) => ({ id, name: typeof r.name === 'string' && r.name !== '' ? r.name : id }))
+        .sort((x, y) => x.name.localeCompare(y.name));
+    },
+    async assess(body) {
+      const res = (await request(`${PLUGIN}/assess`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })) as { assessment: Assessment };
+      return res.assessment;
+    },
+    async getAssessment(id) {
+      return (await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`)) as Assessment;
+    },
+  };
+}

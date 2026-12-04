@@ -29,3 +29,13 @@ export function timelinePath(points: readonly TimelinePoint[], width: number, he
     .filter((part) => part !== '')
     .join(' ');
 }
+
+/** One point per segment, at its middle in time, scored as stored (the recommended option). */
+export function timelinePoints(
+  segments: readonly { readonly startTime: string; readonly endTime: string; readonly comfort: number | null }[],
+): readonly TimelinePoint[] {
+  return segments.map((s) => ({
+    timeMs: (Date.parse(s.startTime) + Date.parse(s.endTime)) / 2,
+    comfort: s.comfort,
+  }));
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timelinePath } from '../../web/chart';
+import { timelinePath, timelinePoints } from '../../web/chart';
 
 const H = 3600_000;
 
@@ -40,5 +40,18 @@ describe('timelinePath', () => {
 
   it('rounds coordinates to one decimal place', () => {
     expect(timelinePath([{ timeMs: 0, comfort: 33 }, { timeMs: 3, comfort: 66 }], 10, 10)).toBe('M0 6.7 L10 3.4');
+  });
+});
+
+describe('timelinePoints', () => {
+  it('puts each segment at its middle in time with its stored comfort', () => {
+    const points = timelinePoints([
+      { startTime: '2026-12-03T00:00:00.000Z', endTime: '2026-12-03T01:00:00.000Z', comfort: 90 },
+      { startTime: '2026-12-03T01:00:00.000Z', endTime: '2026-12-03T02:00:00.000Z', comfort: null },
+    ]);
+    expect(points).toEqual([
+      { timeMs: Date.parse('2026-12-03T00:30:00.000Z'), comfort: 90 },
+      { timeMs: Date.parse('2026-12-03T01:30:00.000Z'), comfort: null },
+    ]);
   });
 });

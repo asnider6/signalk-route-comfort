@@ -45,6 +45,8 @@ export interface SegmentRow {
   readonly hasTackChoice: boolean;
   /** Index of the option shown; -1 when there is none. */
   readonly chosen: number;
+  /** The option a "switch tack" control moves to; null when there is no choice. */
+  readonly alternative: number | null;
   readonly tackLabel: string;
 }
 
@@ -149,6 +151,7 @@ function segmentRow(s: SegmentResult, selection: TackSelection, timeZone: string
     reasons: [...findings.map((f) => f.reason), ...s.notes],
     hasTackChoice: s.options.length > 1,
     chosen: picked === undefined ? -1 : chosen,
+    alternative: s.options.length > 1 ? (chosen + 1) % s.options.length : null,
     tackLabel: tackLabel(s, chosen),
   };
 }
@@ -156,4 +159,57 @@ function segmentRow(s: SegmentResult, selection: TackSelection, timeZone: string
 /** One row per segment, showing the chosen tack where there is a choice, else the recommended one. */
 export function segmentRows(d: Readonly<Departure>, selection: TackSelection, timeZone: string): readonly SegmentRow[] {
   return d.segments.map((s) => segmentRow(s, selection, timeZone));
+}
+
+const HOUR_MS = 3600_000;
+
+/** The plugin's default departure offsets (DEFAULT_SETTINGS); a test keeps the two in step. */
+export const DEFAULT_OFFSETS_HOURS: readonly number[] = [0, 6, 12, 24];
+
+/** How far the zone's wall clock is ahead of UTC at this instant, in ms. */
+function zoneOffsetMs(ms: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ms));
+  const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((p) => p.type === type)?.value);
+  const wallAsUtc = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return wallAsUtc - Math.floor(ms / 1000) * 1000;
+}
+
+/** A wall-clock time held in UTC fields, as a datetime-local value ("2026-12-03T07:00"). */
+const wallToInput = (wallMs: number): string => new Date(wallMs).toISOString().slice(0, 16);
+
+/** The departure inputs a new page starts with: the next whole local hour, plus each offset. */
+export function defaultDepartureInputs(nowMs: number, offsetsHours: readonly number[], timeZone: string): readonly string[] {
+  const nextHour = Math.ceil((nowMs + zoneOffsetMs(nowMs, timeZone)) / HOUR_MS) * HOUR_MS;
+  return offsetsHours.map((h) => wallToInput(nextHour + h * HOUR_MS));
+}
+
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** A datetime-local value read as a time in `timeZone`, as ISO 8601 UTC; null when it isn't one. */
+export function localInputToIso(value: string, timeZone: string): string | null {
+  const m = LOCAL_INPUT.exec(value.trim());
+  if (m === null) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const wallAsUtc = Date.UTC(y, mo - 1, d, h, mi);
+  // Two passes, because the offset to use is the one at the answer, which may differ across a DST change.
+  const first = wallAsUtc - zoneOffsetMs(wallAsUtc, timeZone);
+  return new Date(wallAsUtc - zoneOffsetMs(first, timeZone)).toISOString();
+}
+
+/** The departures to send; undefined when none are filled in, so the plugin uses its configured offsets. */
+export function requestDepartures(inputs: readonly string[], timeZone: string): readonly string[] | undefined {
+  const isos = inputs.flatMap((v) => {
+    const iso = localInputToIso(v, timeZone);
+    return iso === null ? [] : [iso];
+  });
+  return isos.length === 0 ? undefined : isos;
 }

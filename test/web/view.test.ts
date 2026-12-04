@@ -1,73 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { ScoredOption } from '../../src/core/score';
-import type { DepartureSummary, SegmentResult } from '../../src/core/summary';
-import type { Finding } from '../../src/core/types';
-import { degToRad, knToMps } from '../../src/core/units';
-import { bandClass, departureCards, formatDuration, segmentRows } from '../../web/view';
+import {
+  bandClass,
+  DEFAULT_OFFSETS_HOURS,
+  defaultDepartureInputs,
+  departureCards,
+  formatDuration,
+  localInputToIso,
+  requestDepartures,
+  segmentRows,
+} from '../../web/view';
+import { DEFAULT_SETTINGS } from '../../src/plugin/settings';
 import { assessment } from '../helpers/assessment';
-
-const TZ = 'America/Los_Angeles';
-const H = 3600_000;
-const T0 = Date.parse('2026-12-03T14:00:00Z'); // 06:00 in Seattle
-
-const finding = (reason: string, severity: Finding['severity'] = 'caution', category: Finding['category'] = 'comfort'): Finding => ({
-  rule: 'headSeas',
-  severity,
-  category,
-  reason,
-});
-
-function option(tack: 'port' | 'starboard' | 'direct', headingDeg: number, twaDeg: number, findings: Finding[]): ScoredOption {
-  return {
-    option: { tack, headingRad: degToRad(headingDeg), twaRad: degToRad(twaDeg), boatSpeedMps: 3, longerTack: tack !== 'port' },
-    waves: null,
-    findings,
-    comfort: 100,
-    band: 'easy',
-    safety: 'none',
-  };
-}
-
-function segment(over: Partial<SegmentResult> = {}): SegmentResult {
-  return {
-    index: 0,
-    legIndex: 0,
-    start: { lat: 47.68, lon: -122.41 },
-    end: { lat: 47.7, lon: -122.42 },
-    mid: { lat: 47.69, lon: -122.415 },
-    distanceM: 1852,
-    startTime: new Date(T0).toISOString(),
-    endTime: new Date(T0 + H / 2).toISOString(),
-    mode: 'direct',
-    twsMps: knToMps(12.6),
-    twdRad: degToRad(200),
-    gustMps: null,
-    notes: [],
-    windFindings: [],
-    options: [option('direct', 340, -140, [])],
-    recommended: 0,
-    comfort: 100,
-    band: 'easy',
-    safety: 'none',
-    ...over,
-  };
-}
-
-function summary(departureMs: number, totalHours: number, over: Partial<DepartureSummary> = {}): DepartureSummary {
-  return {
-    departure: new Date(departureMs).toISOString(),
-    arrival: new Date(departureMs + totalHours * H).toISOString(),
-    totalHours,
-    complete: true,
-    worstSegment: 3,
-    worstSafety: 'caution',
-    roughHours: 2.5,
-    nightRoughHours: 0,
-    warnings: 0,
-    legTacks: [],
-    ...over,
-  };
-}
+import { finding, H, option, segment, summary, T0, TZ } from '../helpers/web';
 
 describe('formatDuration', () => {
   it('writes hours and zero-padded minutes, or minutes alone under an hour', () => {
@@ -164,6 +108,7 @@ describe('segmentRows', () => {
     expect(row?.comfort).toBe(80);
     expect(row?.bandClass).toBe('band-easy');
     expect(row?.legLabel).toBe('Leg 2');
+    expect(row?.alternative).toBe(1);
     expect(row?.number).toBe(5);
   });
 
@@ -171,6 +116,7 @@ describe('segmentRows', () => {
     const row = segmentRows(d, { 4: 1 }, TZ)[1];
     expect(row?.tackLabel).toBe('Starboard tack');
     expect(row?.chosen).toBe(1);
+    expect(row?.alternative).toBe(0);
     expect(row?.headingDeg).toBe(20);
     expect(row?.twaDeg).toBe(45);
     expect(row?.reasons).toEqual(['Wind 20 kn', 'Beam seas: 1.6 m primary swell on the beam', 'Tacking: two tacks at 45° TWA']);
@@ -190,6 +136,7 @@ describe('segmentRows', () => {
     expect(row?.eta).toBe('Thu, Dec 3, 06:00');
     expect(row?.hasTackChoice).toBe(false);
     expect(row?.tackLabel).toBe('Direct');
+    expect(row?.alternative).toBeNull();
   });
 
   it('shows a segment past the forecast without numbers', () => {
@@ -197,5 +144,36 @@ describe('segmentRows', () => {
     const row = segmentRows({ summary: summary(T0, 1), segments: [none] }, {}, TZ)[0];
     expect(row).toMatchObject({ headingDeg: null, twaDeg: null, twsKn: null, comfort: null, bandClass: 'band-none', tackLabel: 'No forecast' });
     expect(row?.reasons).toEqual(['Past the end of the forecast']);
+  });
+});
+
+describe('departure inputs', () => {
+  it("starts from the plugin's default offsets (kept in step here so the bundle needn't import the settings)", () => {
+    expect(DEFAULT_OFFSETS_HOURS).toEqual(DEFAULT_SETTINGS.departureOffsetsHours);
+  });
+
+  it('prefills from the next whole hour plus each offset, as local datetime-local values', () => {
+    const now = Date.parse('2026-12-03T14:20:00Z'); // 06:20 in Seattle
+    expect(defaultDepartureInputs(now, [0, 6, 12, 24], TZ)).toEqual([
+      '2026-12-03T07:00',
+      '2026-12-03T13:00',
+      '2026-12-03T19:00',
+      '2026-12-04T07:00',
+    ]);
+  });
+
+  it('reads a datetime-local value as a time in the given zone, across daylight saving', () => {
+    expect(localInputToIso('2026-12-03T06:00', TZ)).toBe('2026-12-03T14:00:00.000Z');
+    expect(localInputToIso('2026-07-01T06:00', TZ)).toBe('2026-07-01T13:00:00.000Z');
+    expect(localInputToIso('', TZ)).toBeNull();
+    expect(localInputToIso('tomorrow', TZ)).toBeNull();
+  });
+
+  it('sends the filled-in departures, or none when all are blank so the plugin uses its own offsets', () => {
+    expect(requestDepartures(['2026-12-03T06:00', '', '2026-12-03T12:00'], TZ)).toEqual([
+      '2026-12-03T14:00:00.000Z',
+      '2026-12-03T20:00:00.000Z',
+    ]);
+    expect(requestDepartures(['', ' '], TZ)).toBeUndefined();
   });
 });

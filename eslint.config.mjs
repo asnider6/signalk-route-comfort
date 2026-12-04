@@ -24,6 +24,11 @@ export default defineConfig(
     },
   },
   {
+    // JSX event handlers: `onClick={() => onSelect(id)}` is the idiomatic React/Preact form.
+    files: ['web/**/*.tsx', 'test/web/**/*.tsx'],
+    rules: { '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }] },
+  },
+  {
     // The core stays pure: no Signal K, no I/O, no clock, no timers. Time is passed in.
     // test/lint/corePurity.test.ts checks this rule against known escape routes.
     files: ['src/core/**/*.ts'],
