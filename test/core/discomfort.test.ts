@@ -204,6 +204,11 @@ describe("slamming", () => {
     expect(d.reason).toContain("wind sea");
   });
 
+  it("is none for a head sea shorter than half the waterline length", () => {
+    // 1.4 s is 3 m long, 0.36 x LWL.
+    expect(of("slamming", { waves: [wave(1, 1.4, 0)] }).level).toBe("none");
+  });
+
   it("is unknown without a breakdown", () => {
     expect(of("slamming", { waves: null }).level).toBe("unknown");
   });
@@ -229,17 +234,48 @@ describe("roll", () => {
     );
   });
 
-  it("ignores a head sea at the roll period", () => {
-    // Te for a head sea at 2.5 m/s is shorter than T; pick T so Te is the roll period.
-    const d = of("roll", { waves: [wave(1, 7.5, 0)] });
-    expect(d.level).toBe("none");
+  it("ignores a head sea whose encounter period is the roll period", () => {
+    // Head sea at 2.5 m/s: Te = T^2 / (T + 1.603); T = 3.87 s gives Te = the roll period.
+    const waves = [wave(1, 3.87, 0)];
+    const te = record({ waves }).waves?.[0]?.teOverRoll ?? 0;
+    expect(te).toBeCloseTo(1, 1);
+    expect(of("roll", { waves }).level).toBe("none");
   });
 
   it("is moderate, as judgement, for a big quarter swell on a run", () => {
-    const d = of("roll", { wind: RUNNING, waves: [wave(3, 10, 180)] });
+    // 135 degrees off the bow is a quarter sea.
+    const w = [wave(3, 10, 135)];
+    expect(record({ waves: w }).waves?.[0]?.angleClass).toBe("quarter");
+    const d = of("roll", { wind: RUNNING, waves: w });
     expect(d.level).toBe("moderate");
     expect(d.judgement).toBe(true);
     expect(d.reason).toContain("rolly downwind");
+  });
+
+  it("is moderate, as judgement, for a big following swell on a run", () => {
+    const d = of("roll", { wind: RUNNING, waves: [wave(3, 10, 180)] });
+    expect(d.level).toBe("moderate");
+    expect(d.judgement).toBe(true);
+  });
+
+  it("is unknown, not none, for a big following sea with no wind forecast", () => {
+    const d = of("roll", {
+      wind: { twsMps: null, twdRad: null },
+      waves: [wave(3, 10, 180)],
+    });
+    expect(d.level).toBe("unknown");
+    expect(d.reason).toBe(
+      "3 m primary swell astern; no wind forecast, so point of sail unknown",
+    );
+  });
+
+  it("is none with no wind forecast when no big following sea could matter", () => {
+    expect(
+      of("roll", {
+        wind: { twsMps: null, twdRad: null },
+        waves: [wave(1.5, 10, 180)],
+      }).level,
+    ).toBe("none");
   });
 
   it("is none for the same swell when not on a run, or when small", () => {

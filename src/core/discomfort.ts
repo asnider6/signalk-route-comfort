@@ -272,16 +272,16 @@ const roll = withWaves("roll", (waves, r, t) => {
           },
         ];
   });
-  const downwindWave =
+  const bigDownwindSea = maxBy(
+    waves.filter(
+      (w) => isQuarterOrFollowing(w) && w.heightM >= t.rollyDownwindHsM,
+    ),
+    (w) => w.heightM,
+  );
+  const onARun =
     r.wind !== null &&
-    (r.wind.pointOfSail === "broadReach" || r.wind.pointOfSail === "running")
-      ? maxBy(
-          waves.filter(
-            (w) => isQuarterOrFollowing(w) && w.heightM >= t.rollyDownwindHsM,
-          ),
-          (w) => w.heightM,
-        )
-      : null;
+    (r.wind.pointOfSail === "broadReach" || r.wind.pointOfSail === "running");
+  const downwindWave = onARun ? bigDownwindSea : null;
   const downwind: readonly RollCandidate[] =
     downwindWave === null
       ? []
@@ -293,13 +293,19 @@ const roll = withWaves("roll", (waves, r, t) => {
           },
         ];
   const worst = maxBy([...resonance, ...downwind], (c) => LEVEL_RANK[c.level]);
-  return worst === null
+  return worst === null && r.wind === null && bigDownwindSea !== null
     ? make(
         "roll",
-        "none",
-        `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`,
+        "unknown",
+        `${fmtM(bigDownwindSea.heightM)} ${waveLabel(bigDownwindSea.kind)} ${sideLabel(bigDownwindSea.side, bigDownwindSea.angleClass)}; no wind forecast, so point of sail unknown`,
       )
-    : make("roll", worst.level, worst.reason, { judgement: worst.judgement });
+    : worst === null
+      ? make(
+          "roll",
+          "none",
+          `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`,
+        )
+      : make("roll", worst.level, worst.reason, { judgement: worst.judgement });
 });
 
 const heel = (r: ConditionsRecord, t: Thresholds): Discomfort => {
