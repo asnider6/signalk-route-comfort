@@ -1,0 +1,159 @@
+/**
+ * The view model (design §10, §15.21): turns a stored assessment into what the page shows.
+ * Pure and framework-free: no Preact, no DOM, no clock. Components only render what this returns.
+ */
+import { comfortBand, comfortScore, safetyLevel, type ComfortBand, type SafetyLevel } from '../src/core/score';
+import type { SegmentResult } from '../src/core/summary';
+import { mpsToKn, radToDeg } from '../src/core/units';
+import type { Assessment } from '../src/plugin/store';
+
+export type Departure = Assessment['departures'][number];
+
+/** Segment index → chosen option index. Segments missing here show the recommended option. */
+export type TackSelection = Readonly<Record<number, number>>;
+
+export interface DepartureCard {
+  readonly departureIso: string;
+  readonly departure: string;
+  readonly rank: number;
+  readonly rankLabel: string;
+  readonly totalLabel: string;
+  readonly costLabel: string;
+  readonly worstLabel: string;
+  readonly roughLabel: string;
+  readonly nightLabel: string;
+  readonly warnings: number;
+  readonly complete: boolean;
+}
+
+export interface SegmentRow {
+  readonly index: number;
+  /** 1-based, as in Freeboard notes. */
+  readonly number: number;
+  readonly eta: string;
+  readonly legLabel: string;
+  readonly mode: SegmentResult['mode'];
+  readonly headingDeg: number | null;
+  /** Signed: positive = wind on the starboard side. */
+  readonly twaDeg: number | null;
+  readonly twsKn: number | null;
+  readonly comfort: number | null;
+  readonly band: ComfortBand | null;
+  readonly bandClass: string;
+  readonly safety: SafetyLevel | null;
+  readonly reasons: readonly string[];
+  readonly hasTackChoice: boolean;
+  /** Index of the option shown; -1 when there is none. */
+  readonly chosen: number;
+  readonly tackLabel: string;
+}
+
+const MINUTES_PER_HOUR = 60;
+
+/** "13 h 20 min"; "45 min" under an hour. */
+export function formatDuration(hours: number): string {
+  const total = Math.round(hours * MINUTES_PER_HOUR);
+  const h = Math.floor(total / MINUTES_PER_HOUR);
+  const m = total % MINUTES_PER_HOUR;
+  return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, '0')} min`;
+}
+
+export const bandClass = (band: ComfortBand | null): string => `band-${band ?? 'none'}`;
+
+const formatTime = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(iso));
+
+const durationOrNone = (hours: number): string => (Math.round(hours * MINUTES_PER_HOUR) === 0 ? 'None' : formatDuration(hours));
+
+function costLabel(timeCostHours: number | null): string {
+  if (timeCostHours === null) return 'forecast incomplete';
+  return Math.round(timeCostHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(timeCostHours)}`;
+}
+
+function worstLabel(s: Departure['summary']): string {
+  if (s.worstSegment === null) return 'None';
+  const level = s.worstSafety === 'none' ? '' : ` (${s.worstSafety})`;
+  return `Segment ${s.worstSegment + 1}${level}`;
+}
+
+/** One card per ranked departure, best first. */
+export function departureCards(a: Readonly<Assessment>, timeZone: string): readonly DepartureCard[] {
+  return a.ranking.flatMap((r) => {
+    const s = a.departures.find((d) => d.summary.departure === r.departure)?.summary;
+    return s === undefined
+      ? []
+      : [
+          {
+            departureIso: s.departure,
+            departure: formatTime(s.departure, timeZone),
+            rank: r.rank,
+            rankLabel: `#${r.rank}`,
+            totalLabel: formatDuration(s.totalHours),
+            costLabel: costLabel(r.timeCostHours),
+            worstLabel: worstLabel(s),
+            roughLabel: durationOrNone(s.roughHours),
+            nightLabel: durationOrNone(s.nightRoughHours),
+            warnings: s.warnings,
+            complete: s.complete,
+          },
+        ];
+  });
+}
+
+const toDeg = (rad: number): number => Math.round(radToDeg(rad));
+const toBearingDeg = (rad: number): number => ((toDeg(rad) % 360) + 360) % 360;
+
+function tackLabel(s: SegmentResult, chosen: number): string {
+  const tack = s.options[chosen]?.option.tack;
+  if (s.mode === 'noForecast' || tack === undefined) return 'No forecast';
+  if (s.mode === 'motoring') return 'Motoring';
+  if (tack === 'direct') return 'Direct';
+  const side = tack === 'port' ? 'Port' : 'Starboard';
+  const manoeuvre = s.mode === 'gybing' ? 'gybe' : 'tack';
+  return `${side} ${manoeuvre}${chosen === s.recommended ? ' (recommended)' : ''}`;
+}
+
+const chosenOption = (s: SegmentResult, selection: TackSelection): number => {
+  const pick = selection[s.index];
+  return pick !== undefined && s.options[pick] !== undefined ? pick : s.recommended;
+};
+
+function segmentRow(s: SegmentResult, selection: TackSelection, timeZone: string): SegmentRow {
+  const chosen = chosenOption(s, selection);
+  const picked = s.options[chosen];
+  // Score the shown option exactly as the core scores the recommended one: wind findings plus the option's.
+  const findings = picked === undefined ? [] : [...s.windFindings, ...picked.findings];
+  const comfort = picked === undefined ? null : comfortScore(findings);
+  const band = comfort === null ? null : comfortBand(comfort);
+  return {
+    index: s.index,
+    number: s.index + 1,
+    eta: formatTime(s.startTime, timeZone),
+    legLabel: `Leg ${s.legIndex + 1}`,
+    mode: s.mode,
+    headingDeg: picked === undefined ? null : toBearingDeg(picked.option.headingRad),
+    twaDeg: picked === undefined ? null : toDeg(picked.option.twaRad),
+    twsKn: s.twsMps === null ? null : Math.round(mpsToKn(s.twsMps)),
+    comfort,
+    band,
+    bandClass: bandClass(band),
+    safety: picked === undefined ? null : safetyLevel(findings),
+    reasons: [...findings.map((f) => f.reason), ...s.notes],
+    hasTackChoice: s.options.length > 1,
+    chosen: picked === undefined ? -1 : chosen,
+    tackLabel: tackLabel(s, chosen),
+  };
+}
+
+/** One row per segment, showing the chosen tack where there is a choice, else the recommended one. */
+export function segmentRows(d: Readonly<Departure>, selection: TackSelection, timeZone: string): readonly SegmentRow[] {
+  return d.segments.map((s) => segmentRow(s, selection, timeZone));
+}

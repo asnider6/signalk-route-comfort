@@ -17,5 +17,5 @@
     "sourceMap": true,
     "rootDir": "."
   },
-  "include": ["src", "test", "scripts", "vitest.config.mts"]
+  "include": ["src", "test", "scripts", "web", "vitest.config.mts"]
 }

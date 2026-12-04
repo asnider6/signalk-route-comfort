@@ -27,7 +27,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "build:web": "esbuild web/main.tsx --bundle --minify --sourcemap --jsx=automatic --jsx-import-source=preact --target=es2020 --outfile=public/app.js"
   },
   "dependencies": {
     "suncalc": "~1.9.0"
