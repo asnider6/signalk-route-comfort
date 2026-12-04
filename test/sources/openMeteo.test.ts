@@ -299,3 +299,17 @@ describe('createOpenMeteoSource: ECMWF fallback (design §15.20)', () => {
     expect(grid.meta.models).toEqual(['meteofrance_wave', 'gfs_seamless']);
   });
 });
+
+describe('createOpenMeteoSource: a stalled connection (final review)', () => {
+  it('gives up on a request that never answers, so one stall cannot hold the assessment lock for minutes', async () => {
+    // Like real fetch on a link that stalls: no answer, but it honours its abort signal.
+    const stalled = ((_url: string | URL | Request, init?: RequestInit): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'));
+        });
+      })) as typeof fetch;
+    const src = createOpenMeteoSource({ fetch: stalled, now: () => T0, cacheMinutes: 60, timeoutMs: 30 });
+    await expect(src.prepare([OFFSHORE], WINDOW)).rejects.toThrow(/request failed: no answer within 0\.03 s/);
+  });
+});

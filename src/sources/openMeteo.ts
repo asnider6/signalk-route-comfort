@@ -217,19 +217,30 @@ export interface OpenMeteoDeps {
   cacheMinutes: number;
   /** Open-Meteo forecast model for wind (§15.16). */
   windModel?: string;
+  /** Give up on a request after this long, body included. A stalled boat link must not hold the assessment lock. */
+  timeoutMs?: number;
 }
+
+export const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Fallback for the combined height only, where MeteoFrance has no wave data (§15.20). */
 const FALLBACK_MODEL = 'ecmwf_wam025';
 const FALLBACK_LABEL = 'ECMWF WAM';
 const HOUR_MS = 3_600_000;
 
-async function getJson(f: typeof fetch, url: string, label: string): Promise<unknown> {
+async function getJson(f: typeof fetch, url: string, label: string, timeoutMs: number): Promise<unknown> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const failed = (e: unknown): Error =>
+    new Error(
+      `Open-Meteo ${label} request failed: ${
+        signal.aborted ? `no answer within ${timeoutMs / 1000} s` : e instanceof Error ? e.message : String(e)
+      }`,
+    );
   let res: Response;
   try {
-    res = await f(url);
+    res = await f(url, { signal });
   } catch (e) {
-    throw new Error(`Open-Meteo ${label} request failed: ${e instanceof Error ? e.message : String(e)}`);
+    throw failed(e);
   }
   if (!res.ok) {
     let reason = '';
@@ -241,7 +252,12 @@ async function getJson(f: typeof fetch, url: string, label: string): Promise<unk
     }
     throw new Error(`Open-Meteo ${label} request failed: HTTP ${res.status}${reason}`);
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    throw failed(e);
+  }
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -267,11 +283,12 @@ const requestPoint = (p: LatLon): LatLon => ({ lat: Number(p.lat.toFixed(2)), lo
 export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
   const windModel = deps.windModel ?? DEFAULT_WIND_MODEL;
   const windMeta = WIND_META[windModel];
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const cells = new TtlCache<Cell>(deps.now, Math.max(0, deps.cacheMinutes) * 60_000);
 
   async function runTime(model: string): Promise<string | null> {
     try {
-      const meta = (await getJson(deps.fetch, metaUrl(model), `${model} metadata`)) as {
+      const meta = (await getJson(deps.fetch, metaUrl(model), `${model} metadata`, timeoutMs)) as {
         last_run_initialisation_time?: unknown;
       };
       const t = meta.last_run_initialisation_time;
@@ -291,8 +308,8 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       `${FORECAST_URL}?${query(pts, days)}&hourly=${WIND_VARS.join(',')}` +
       `&models=${encodeURIComponent(windModel)}&wind_speed_unit=ms`;
     const [marine, wind] = await Promise.all([
-      getJson(deps.fetch, marineUrl, 'marine'),
-      getJson(deps.fetch, windUrl, 'forecast'),
+      getJson(deps.fetch, marineUrl, 'marine', timeoutMs),
+      getJson(deps.fetch, windUrl, 'forecast', timeoutMs),
     ]);
     const m = asList(marine);
     const w = asList(wind);
@@ -316,7 +333,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
     try {
       const where = needs.map((i) => pts[i] ?? { lat: NaN, lon: NaN });
       const url = `${MARINE_URL}?${query(where, days)}&hourly=wave_height&models=${FALLBACK_MODEL}`;
-      const list = asList(await getJson(deps.fetch, url, FALLBACK_LABEL));
+      const list = asList(await getJson(deps.fetch, url, FALLBACK_LABEL, timeoutMs));
       if (list.length !== needs.length) return;
       needs.forEach((i, j) => {
         const h = hourlyOf(list[j], FALLBACK_LABEL);
