@@ -9,7 +9,7 @@ A [Signal K](https://signalk.org) server plugin that predicts how rough each seg
 - Splits a Signal K route into short segments and estimates when the boat reaches each one, from a polar file or a fixed fallback speed. Upwind and downwind legs are sailed at the best VMG angle, and both tacks or gybes are rated.
 - Fetches wind and wave forecasts from [Open-Meteo](https://open-meteo.com/) for the whole passage window and caches them.
 - Rates every segment for comfort (easy, moderate, rough, severe) and safety (info, caution, warning). Every rating carries a reason with the actual numbers, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)".
-- Ranks the departure times you give it: safety first, then hours spent rough or severe, then total time. A departure that runs past the end of the forecast is marked incomplete and never ranks as easy.
+- Ranks the departure times you give it: safety first, then hours spent rough or severe, then total time. A departure that runs past the end of the forecast, or through a place or time with no wind forecast, is marked incomplete and never ranks as easy.
 - Stores each assessment as a `routeAssessments` resource, and can optionally draw flagged segments in Freeboard-SK as notes and regions.
 - Includes a small web app: pick a route and departures, then compare the departures, read each segment's reasons, switch tacks, and see comfort over time.
 

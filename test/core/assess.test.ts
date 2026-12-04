@@ -104,6 +104,17 @@ describe('assessRoute', () => {
     expect(r.departures[0]?.summary.complete).toBe(false);
   });
 
+  it('never calls a point with waves but no wind easy: unknown, and the departure incomplete (design §15.22)', () => {
+    const wavesOnly: ConditionsLookup = () => ({ ...westerly, twsMps: null, twdRad: null, gustMps: null });
+    const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, wavesOnly);
+    for (const s of r.departures[0]?.segments ?? []) {
+      expect(s.mode).toBe('noForecast');
+      expect(s.comfort).toBeNull();
+      expect(s.notes).toEqual(['No wind forecast for this time']);
+    }
+    expect(r.departures[0]?.summary.complete).toBe(false);
+  });
+
   it('does not call a sea calm when only the combined height is known (design §15.19)', () => {
     const combinedOnly: ConditionsLookup = () => ({ ...westerly, combinedHsM: 2.8, waves: [] });
     const s = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, combinedOnly).departures[0]?.segments[0];

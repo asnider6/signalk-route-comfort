@@ -77,7 +77,7 @@ describe('departureCards', () => {
   });
 
   it('never lets a departure past the forecast read as calm: its figures cover the forecast part only', () => {
-    expect(cards[2]?.forecastLabel).toBe('1 of 2 segments past the forecast');
+    expect(cards[2]?.forecastLabel).toBe('1 of 2 segments without a forecast');
     expect(cards[2]?.worstLabel).toBe('None in the forecast part');
     expect(cards[2]?.roughLabel).toBe('2 h 30 min (forecast part only)');
     expect(cards[2]?.nightLabel).toBe('None in the forecast part');

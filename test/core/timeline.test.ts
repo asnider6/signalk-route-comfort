@@ -99,11 +99,12 @@ describe('buildTimeline: sailing modes', () => {
     expect(s?.notes.join(' ')).toMatch(/No polar: fixed 5\.0 kn/);
   });
 
-  it('motors when the forecast has no wind', () => {
+  it('treats a forecast with waves but no wind as unknown, like past the forecast (design §15.22)', () => {
     const noWind = { ...wind(10, 90), twsMps: null, waves: [] };
     const [s] = buildTimeline(northLeg(5), T0, constant(noWind), params);
-    expect(s?.mode).toBe('motoring');
-    expect(s?.notes.join(' ')).toMatch(/No wind data: motoring at 5\.0 kn assumed/);
+    expect(s?.mode).toBe('noForecast');
+    expect(s?.options).toEqual([]);
+    expect(s?.notes).toEqual(['No wind forecast for this time']);
   });
 });
 
@@ -169,9 +170,15 @@ describe('buildTimeline: no data is no forecast (design §15.19)', () => {
     expect(s?.options).toEqual([]);
   });
 
-  it('still motors and scores waves when only the wind is missing', () => {
+  it('treats waves without wind as unknown too, saying the wind is what is missing (design §15.22)', () => {
     const wavesOnly = { ...empty, waves: [] };
-    expect(buildTimeline(northLeg(5), T0, constant(wavesOnly), params)[0]?.mode).toBe('motoring');
+    const [s] = buildTimeline(northLeg(5), T0, constant(wavesOnly), params);
+    expect(s?.mode).toBe('noForecast');
+    expect(s?.notes).toEqual(['No wind forecast for this time']);
+  });
+
+  it('says "no forecast" when there is no data at all', () => {
+    expect(buildTimeline(northLeg(5), T0, constant(empty), params)[0]?.notes).toEqual(['No forecast for this time']);
   });
 
   it('uses the start conditions when the midpoint has no data', () => {
@@ -199,16 +206,16 @@ describe('buildTimeline: motoring check on made-good speed (design §15.14)', ()
 });
 
 describe('buildTimeline: notes tell the truth (M3 review)', () => {
-  it('treats NaN wind speed from the source as no wind data', () => {
+  it('treats NaN wind speed from the source as no wind forecast', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twsMps: NaN, waves: [] }), params);
-    expect(s?.mode).toBe('motoring');
-    expect(s?.notes.join(' ')).toMatch(/No wind data/);
+    expect(s?.mode).toBe('noForecast');
+    expect(s?.notes).toEqual(['No wind forecast for this time']);
   });
 
-  it('treats a NaN wind direction as no wind data', () => {
+  it('treats a NaN wind direction as no wind forecast', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twdRad: NaN, waves: [] }), params);
-    expect(s?.notes.join(' ')).toMatch(/No wind data/);
-    expect(Number.isFinite(s?.options[0]?.twaRad)).toBe(true);
+    expect(s?.mode).toBe('noForecast');
+    expect(s?.notes).toEqual(['No wind forecast for this time']);
   });
 
   it('does not blame light wind when the polar has no speed at this angle in a breeze', () => {

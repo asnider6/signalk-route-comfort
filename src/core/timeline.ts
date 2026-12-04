@@ -91,7 +91,8 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
   const bearing = segment.bearingRad;
   const fixed = kn(params.fallbackSpeedMps);
   const { twsMps, twdRad } = c;
-  if (!hasWind(c) || twsMps === null || twdRad === null) {
+  // Unreachable from buildTimeline, whose lookup only passes points with wind (§15.22); kept for the type narrowing.
+  if (twsMps === null || twdRad === null) {
     return motoring(bearing, 0, params, `No wind data: motoring at ${fixed} assumed`);
   }
   const twa = wrapPi(twdRad - bearing);
@@ -145,6 +146,13 @@ const hasWind = (c: PointConditions): boolean =>
 /** §15.19: no usable wind and no wave data at all is what the end of a model's horizon looks like. */
 const hasData = (c: PointConditions): boolean => hasWind(c) || c.waves !== null || c.combinedHsM !== null;
 
+/**
+ * §15.22: wind is the primary input, so a point without it is unknown, exactly like a time past the forecast.
+ * Waves alone never make a segment rateable: an unknown is never shown as easy (§15.9).
+ */
+const NO_FORECAST = 'No forecast for this time';
+const NO_WIND = 'No wind forecast for this time';
+
 export function buildTimeline(
   segments: Segment[],
   departureMs: number,
@@ -153,7 +161,11 @@ export function buildTimeline(
 ): TimedSegment[] {
   const lookup: ConditionsLookup = (pos, timeMs) => {
     const c = rawLookup(pos, timeMs);
-    return c !== undefined && hasData(c) ? c : undefined;
+    return c !== undefined && hasWind(c) ? c : undefined;
+  };
+  const whyUnknown = (pos: Segment['mid'], timeMs: number): string => {
+    const c = rawLookup(pos, timeMs);
+    return c !== undefined && hasData(c) ? NO_WIND : NO_FORECAST;
   };
   if (!(params.fallbackSpeedMps > 0) || !Number.isFinite(params.fallbackSpeedMps)) {
     throw new RangeError(`fallback speed must be a positive number, got ${params.fallbackSpeedMps}`);
@@ -172,7 +184,7 @@ export function buildTimeline(
         mode: 'noForecast',
         alongLegSpeedMps: params.fallbackSpeedMps,
         options: [],
-        notes: ['No forecast for this time'],
+        notes: [whyUnknown(segment.mid, startMs)],
       };
     } else {
       // One fixed-point pass: estimate the speed, then re-read the forecast at the midpoint time.

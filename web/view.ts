@@ -106,7 +106,7 @@ function worstLabel(s: Departure['summary']): string | null {
 
 function forecastLabel(d: Departure): string {
   const past = d.segments.filter((s) => s.mode === 'noForecast').length;
-  return d.summary.complete ? 'Whole passage' : `${past} of ${d.segments.length} segments past the forecast`;
+  return d.summary.complete ? 'Whole passage' : `${past} of ${d.segments.length} segments without a forecast`;
 }
 
 /** "Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00": which route and run the page is showing. */
