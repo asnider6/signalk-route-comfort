@@ -11,7 +11,8 @@
   "main": "dist/index.js",
   "files": [
     "dist",
-    "public"
+    "public",
+    "data"
   ],
   "keywords": [
     "signalk-node-server-plugin",
@@ -26,6 +27,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "fit:boats": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sailboats/fit.ts > src/core/boatFits.ts",
     "check": "npm run typecheck && npm run lint && npm test",
     "prepack": "npm run build",
     "build:web": "esbuild web/main.tsx --bundle --minify --sourcemap --jsx=automatic --jsx-import-source=preact --target=es2020 --outfile=public/app.js"

@@ -17,6 +17,7 @@
     "skipLibCheck": true,
     "declaration": true,
     "sourceMap": true,
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "."
   },
   "include": ["src", "test", "scripts", "web", "vitest.config.mts"]

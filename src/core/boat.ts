@@ -1,4 +1,5 @@
-import { entered, estimated, type Valued } from './provenance';
+import { DIMENSION_FITS, type DimensionFit, type Predictor } from './boatFits';
+import { entered, estimated, fromModel, fromSignalK, type Valued } from './provenance';
 import { knToMps } from './units';
 
 export type DesignCategory = 'A' | 'B' | 'C' | 'D';
@@ -13,15 +14,36 @@ export const CATEGORY_LIMITS: Readonly<
   D: { beaufort: 4, hsM: 0.3 },
 } as const;
 
-export interface BoatInput {
-  readonly loaM: number;
+export type KeelType = 'fin' | 'bulb' | 'wing' | 'long' | 'lifting';
+
+/** Any subset of a boat's figures, from one source. */
+export interface BoatFields {
+  readonly loaM?: number;
   readonly lwlM?: number;
   readonly beamM?: number;
   readonly draftM?: number;
   readonly displacementKg?: number;
+  readonly ballastKg?: number;
+  readonly designYear?: number;
+  readonly keelType?: KeelType;
   readonly designCategory?: DesignCategory;
   readonly rollPeriodS?: number;
+}
+
+export interface BoatSources {
+  readonly settings: BoatFields;
+  /** Values read from Signal K, each with the path it came from. */
+  readonly signalK: {
+    readonly [K in keyof BoatFields]?: { readonly value: NonNullable<BoatFields[K]>; readonly path: string };
+  };
+  /** The chosen model's figures, or null. */
+  readonly model: { readonly name: string; readonly fields: BoatFields } | null;
   readonly assumedGmM: number;
+}
+
+export interface SourceConflict {
+  readonly field: keyof BoatFields;
+  readonly values: readonly { readonly source: string; readonly value: number }[];
 }
 
 export interface BoatProfile {
@@ -30,24 +52,19 @@ export interface BoatProfile {
   readonly beamM: Valued<number>;
   readonly draftM: Valued<number>;
   readonly displacementKg: Valued<number>;
+  readonly ballastKg: Valued<number> | null;
+  readonly designYear: Valued<number> | null;
+  readonly keelType: Valued<KeelType> | null;
   readonly designCategory: Valued<DesignCategory>;
   readonly rollPeriodS: Valued<number>;
   /** Capsize screening formula value for the resolved beam and displacement. */
   readonly csf: number;
+  /** Numeric fields that two or more sources give differently. */
+  readonly conflicts: readonly SourceConflict[];
 }
 
 const M_PER_FT = 0.3048;
 const LB_PER_KG = 2.20462262;
-const KG_PER_LONG_TON = 1016.0469;
-const DISPLACEMENT_LENGTH_RATIO = 250;
-
-// Dimension ratios (LWL 0.85, beam 0.33, draft 0.17 of LOA) are typical cruising-monohull ratios,
-// pending a citation of a published set of production-yacht data (design spec §7, builder to check).
-const LWL_PER_LOA = 0.85;
-const BEAM_PER_LOA = 0.33;
-const DRAFT_PER_LOA = 0.17;
-
-const TYPICAL = 'typical for a cruising monohull';
 
 /** IMO A.562(14) roll period (s): T = 2·C·B/√GM, C = 0.373 + 0.023·B/d − 0.043·L/100. */
 export const imoRollPeriodS = (beamM: number, draftM: number, lwlM: number, gmM: number): number => {
@@ -71,49 +88,197 @@ const requirePositive = (name: string, value: number): number => {
   return value;
 };
 
-const orEstimate = (
-  entry: number | undefined,
-  estimate: number,
-  from: string,
-): Valued<number> => (entry === undefined ? estimated(estimate, from) : entered(entry));
+const LOA_MISSING =
+  'Boat length overall (LOA) is not set: enter it in the plugin settings, pick your boat model, or set design.length.overall in Signal K';
 
-export const resolveBoat = (input: BoatInput): BoatProfile => {
-  const loaM = requirePositive('loaM', input.loaM);
-  const gmM = requirePositive('assumedGmM', input.assumedGmM);
+/** Signal K's keel types in this plugin's terms; null for a type with no equivalent. */
+export const mapSignalKKeel = (type: string): KeelType | null => {
+  switch (type) {
+    case 'centerboard':
+    case 'daggerboard':
+    case 'lifting':
+      return 'lifting';
+    case 'kanting':
+    case 'fin':
+      return 'fin';
+    case 'flare':
+    case 'wing':
+      return 'wing';
+    case 'bulb':
+    case 'long':
+      return type;
+    default:
+      return null;
+  }
+};
 
-  const lwlM = orEstimate(input.lwlM, LWL_PER_LOA * loaM, `estimated as 0.85 × LOA, ${TYPICAL}`);
-  const beamM = orEstimate(input.beamM, BEAM_PER_LOA * loaM, `estimated as 0.33 × LOA, ${TYPICAL}`);
-  const draftM = orEstimate(input.draftM, DRAFT_PER_LOA * loaM, `estimated as 0.17 × LOA, ${TYPICAL}`);
-  const displacementKg = orEstimate(
-    input.displacementKg,
-    DISPLACEMENT_LENGTH_RATIO * (lwlM.value / M_PER_FT / 100) ** 3 * KG_PER_LONG_TON,
-    `estimated from a displacement/length ratio of ${DISPLACEMENT_LENGTH_RATIO} (moderate cruiser)`,
+const KEEL_DUMMIES = ['bulb', 'wing', 'long', 'lifting'] as const;
+
+type Known = Readonly<Partial<Record<Predictor, number | string>>>;
+
+/** One predictor's terms in the fitted model (a log, the decade since 1980, or the keel dummies). */
+const terms = (p: Predictor, v: number | string): readonly number[] =>
+  p === 'keelType'
+    ? KEEL_DUMMIES.map((k) => (k === v ? 1 : 0))
+    : p === 'designYear'
+      ? [(Number(v) - 1980) / 10]
+      : [Math.log(Number(v))];
+
+const WORDS: Readonly<Record<Predictor, string>> = {
+  loaM: 'LOA',
+  lwlM: 'waterline length',
+  beamM: 'beam',
+  ballastKg: 'ballast',
+  designYear: 'design year',
+  keelType: 'keel type',
+};
+
+const joinWords = (words: readonly string[]): string =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+
+/** The first fit for the target whose inputs are all known from a source. */
+const bestFit = (target: DimensionFit['target'], known: Known): DimensionFit => {
+  const fit = DIMENSION_FITS.find((f) => f.target === target && f.inputs.every((i) => known[i] !== undefined));
+  if (fit === undefined) throw new RangeError(`No fitted formula for ${target}`);
+  return fit;
+};
+
+const predict = (fit: DimensionFit, known: Known): number => {
+  const x = [1, ...fit.inputs.flatMap((p) => terms(p, known[p] ?? 0))];
+  return Math.exp(x.reduce((sum, v, i) => sum + v * (fit.coef[i] ?? 0), 0));
+};
+
+const estimateDimension = (
+  target: DimensionFit['target'],
+  known: Known,
+  keel: KeelType | undefined,
+): Valued<number> => {
+  const fit = bestFit(target, known);
+  const value = predict(fit, known);
+  const shown = target === 'displacementKg' ? `${Math.round(value / 10) * 10} kg` : `${value.toFixed(2)} m`;
+  const kneel = target === 'draftM' && keel === 'lifting' ? ', keel down' : '';
+  return estimated(
+    value,
+    `estimated ${shown} (typically ±${fit.typicalErrorPct.toFixed(1)}%), from ${joinWords(fit.inputs.map((i) => WORDS[i]))}, fitted to ${fit.n} production boats${kneel}`,
   );
+};
+
+/** The first of settings, Signal K and the model that has the field. */
+const pick = <K extends keyof BoatFields>(
+  s: BoatSources,
+  field: K,
+): Valued<NonNullable<BoatFields[K]>> | null => {
+  const fromSettings = s.settings[field];
+  const sk = s.signalK[field];
+  const fromModelValue = s.model?.fields[field];
+  if (fromSettings !== undefined) return entered(fromSettings);
+  if (sk !== undefined) return fromSignalK(sk.value, sk.path);
+  if (fromModelValue !== undefined && s.model !== null) return fromModel(fromModelValue, s.model.name);
+  return null;
+};
+
+const NUMERIC_FIELDS = [
+  'loaM',
+  'lwlM',
+  'beamM',
+  'draftM',
+  'displacementKg',
+  'ballastKg',
+  'designYear',
+  'rollPeriodS',
+] as const;
+
+const conflictFor = (
+  s: BoatSources,
+  field: (typeof NUMERIC_FIELDS)[number],
+  fraction: number,
+): readonly SourceConflict[] => {
+  const sk = s.signalK[field];
+  const values = [
+    ...(s.settings[field] === undefined ? [] : [{ source: 'settings', value: s.settings[field] }]),
+    ...(sk === undefined ? [] : [{ source: `Signal K ${sk.path}`, value: sk.value }]),
+    ...(s.model?.fields[field] === undefined
+      ? []
+      : [{ source: `model ${s.model.name}`, value: s.model.fields[field] }]),
+  ];
+  const nums = values.map((v) => v.value);
+  return values.length >= 2 && Math.max(...nums) / Math.min(...nums) - 1 > fraction
+    ? [{ field, values }]
+    : [];
+};
+
+const estimatedWord = (label: string, v: Valued<unknown>): string =>
+  v.provenance.kind === 'estimated' ? `estimated ${label}` : label;
+
+export const resolveBoat = (sources: BoatSources, conflictFraction = 0.05): BoatProfile => {
+  const loa = pick(sources, 'loaM');
+  if (loa === null) throw new RangeError(LOA_MISSING);
+  const loaM: Valued<number> = { ...loa, value: requirePositive('loaM', loa.value) };
+  const gmM = requirePositive('assumedGmM', sources.assumedGmM);
+
+  const ballastKg = pick(sources, 'ballastKg');
+  const designYear = pick(sources, 'designYear');
+  const keelType = pick(sources, 'keelType');
+  const sourcedLwl = pick(sources, 'lwlM');
+  const sourcedBeam = pick(sources, 'beamM');
+
+  // Estimates use only values from a source, never another estimate.
+  const known: Known = {
+    loaM: loaM.value,
+    ...(sourcedLwl === null ? {} : { lwlM: sourcedLwl.value }),
+    ...(sourcedBeam === null ? {} : { beamM: sourcedBeam.value }),
+    ...(ballastKg === null ? {} : { ballastKg: ballastKg.value }),
+    ...(designYear === null ? {} : { designYear: designYear.value }),
+    ...(keelType === null ? {} : { keelType: keelType.value }),
+  };
+  const dimension = (
+    target: DimensionFit['target'],
+    sourced: Valued<number> | null,
+  ): Valued<number> => sourced ?? estimateDimension(target, known, keelType?.value);
+
+  const lwlM = dimension('lwlM', sourcedLwl);
+  const beamM = dimension('beamM', sourcedBeam);
+  const draftM = dimension('draftM', pick(sources, 'draftM'));
+  const displacementKg = dimension('displacementKg', pick(sources, 'displacementKg'));
 
   const csf = capsizeScreening(beamM.value, displacementKg.value);
+  const csfInputs = [estimatedWord('beam', beamM), estimatedWord('displacement', displacementKg)];
+  const anyEstimated = (...vs: readonly Valued<unknown>[]): boolean =>
+    vs.some((v) => v.provenance.kind === 'estimated');
   const designCategory: Valued<DesignCategory> =
-    input.designCategory === undefined
-      ? estimated<DesignCategory>(
-          csf <= 2 ? 'B' : 'C',
-          'no CE category entered; assumed from the capsize screening rule, which is coarse',
-        )
-      : entered(input.designCategory);
+    pick(sources, 'designCategory') ??
+    estimated<DesignCategory>(
+      csf <= 2 ? 'B' : 'C',
+      `no CE category entered; assumed from the capsize screening rule, which is coarse${
+        anyEstimated(beamM, displacementKg) ? ` (from ${csfInputs.join(' and ')})` : ''
+      }`,
+    );
 
-  const rollPeriodS = orEstimate(
-    input.rollPeriodS,
-    imoRollPeriodS(beamM.value, draftM.value, lwlM.value, gmM),
-    `estimated with IMO A.562 from beam, draft, waterline and an assumed GM of ${gmM} m; yachts vary; time it at the dock`,
-  );
+  const rollInputs = [
+    estimatedWord('beam', beamM),
+    estimatedWord('draft', draftM),
+    estimatedWord('waterline', lwlM),
+  ];
+  const rollPeriodS =
+    pick(sources, 'rollPeriodS') ??
+    estimated(
+      imoRollPeriodS(beamM.value, draftM.value, lwlM.value, gmM),
+      `estimated with IMO A.562 from ${joinWords(rollInputs)} and an assumed GM of ${gmM} m; yachts vary; time it at the dock`,
+    );
 
   return {
-    loaM: entered(loaM),
+    loaM,
     lwlM,
     beamM,
     draftM,
     displacementKg,
+    ballastKg,
+    designYear,
+    keelType,
     designCategory,
     rollPeriodS,
     csf,
+    conflicts: NUMERIC_FIELDS.flatMap((f) => conflictFor(sources, f, conflictFraction)),
   };
 };
 

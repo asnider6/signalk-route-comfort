@@ -3,21 +3,37 @@ import {
   capsizeScreening,
   estimatedFields,
   imoRollPeriodS,
+  mapSignalKKeel,
   resolveBoat,
   surfRidingSpeedMps,
-  type BoatInput,
+  type BoatFields,
+  type BoatSources,
 } from '../../src/core/boat';
+import type { Valued } from '../../src/core/provenance';
 import { degToRad } from '../../src/core/units';
 
-const PS37: BoatInput = {
+const PS37: BoatFields = {
   loaM: 11.25,
   lwlM: 8.46,
   beamM: 3.3,
   draftM: 1.68,
   displacementKg: 7257,
+  ballastKg: 2812,
+  designYear: 1978,
+  keelType: 'fin',
   designCategory: 'A',
-  assumedGmM: 1,
 };
+
+const sources = (settings: BoatFields, rest: Partial<BoatSources> = {}): BoatSources => ({
+  settings,
+  signalK: {},
+  model: null,
+  assumedGmM: 1,
+  ...rest,
+});
+
+const estimatedFrom = (v: Valued<unknown>): string =>
+  v.provenance.kind === 'estimated' ? v.provenance.from : '';
 
 describe('boat formulas', () => {
   it('computes the IMO roll period', () => {
@@ -39,9 +55,9 @@ describe('boat formulas', () => {
   });
 });
 
-describe('resolveBoat', () => {
+describe('resolveBoat from settings only', () => {
   it('keeps entered values and estimates only the roll period', () => {
-    const b = resolveBoat(PS37);
+    const b = resolveBoat(sources(PS37));
     expect(b.loaM.provenance.kind).toBe('entered');
     expect(b.lwlM.provenance.kind).toBe('entered');
     expect(b.beamM.provenance.kind).toBe('entered');
@@ -49,51 +65,139 @@ describe('resolveBoat', () => {
     expect(b.displacementKg.provenance.kind).toBe('entered');
     expect(b.designCategory.provenance.kind).toBe('entered');
     expect(b.rollPeriodS.value).toBeCloseTo(2.736, 3);
-    const p = b.rollPeriodS.provenance;
-    expect(p.kind).toBe('estimated');
-    const from = p.kind === 'estimated' ? p.from : '';
+    const from = estimatedFrom(b.rollPeriodS);
     expect(from).toContain('IMO A.562');
     expect(from).toContain('assumed GM of 1 m');
     expect(from).toContain('time it at the dock');
+    expect(from).not.toContain('from estimated');
     expect(estimatedFields(b)).toEqual(['roll period']);
+    expect(b.conflicts).toEqual([]);
   });
 
-  it('estimates everything from LOA alone', () => {
-    const b = resolveBoat({ loaM: 11.25, assumedGmM: 1 });
-    expect(b.lwlM.value).toBeCloseTo(9.5625, 4);
-    expect(b.beamM.value).toBeCloseTo(3.7125, 4);
-    expect(b.draftM.value).toBeCloseTo(1.9125, 4);
-    expect(b.displacementKg.value).toBeCloseTo(7843.7, 1);
-    expect(b.csf).toBeCloseTo(1.884, 3);
-    expect(b.designCategory.value).toBe('B');
-    const cat = b.designCategory.provenance;
-    const catFrom = cat.kind === 'estimated' ? cat.from : '';
-    expect(catFrom).toContain('capsize screening');
-    expect(catFrom).toContain('coarse');
-    expect(b.rollPeriodS.value).toBeCloseTo(3.07, 3);
-    const lwl = b.lwlM.provenance;
-    const lwlFrom = lwl.kind === 'estimated' ? lwl.from : '';
-    expect(lwlFrom).toContain('0.85 × LOA');
-    expect(lwlFrom).toContain('typical for a cruising monohull');
-    expect(estimatedFields(b)).toEqual([
-      'waterline length',
-      'beam',
-      'draft',
-      'displacement',
-      'design category',
-      'roll period',
-    ]);
+  it('estimates from LOA alone, never from another estimate', () => {
+    const b = resolveBoat(sources({ loaM: 11.25 }));
+    expect(b.lwlM.value).toBeCloseTo(9.231, 2);
+    expect(b.beamM.value).toBeCloseTo(3.546, 2);
+    expect(b.draftM.value).toBeCloseTo(1.751, 2);
+    expect(b.displacementKg.value).toBeCloseTo(6315, -1);
+    expect(estimatedFrom(b.lwlM)).toBe(
+      'estimated 9.23 m (typically ±7.6%), from LOA, fitted to 515 production boats',
+    );
+    const pattern =
+      /^estimated \d+(\.\d+)? (m|kg) \(typically ±\d+\.\d%\), from LOA, fitted to \d+ production boats$/;
+    expect(estimatedFrom(b.beamM)).toMatch(pattern);
+    expect(estimatedFrom(b.draftM)).toMatch(pattern);
+    expect(estimatedFrom(b.displacementKg)).toMatch(pattern);
+    expect(estimatedFrom(b.draftM)).not.toContain('keel down');
+    expect(estimatedFields(b)).toContain('displacement');
   });
 
-  it('assumes category C when the screening value is above 2', () => {
-    const { designCategory: _omitted, ...noCategory } = PS37;
-    const b = resolveBoat({ ...noCategory, beamM: 4.5 });
-    expect(b.designCategory.value).toBe('C');
+  it('uses design year when it is known', () => {
+    const loaOnly = resolveBoat(sources({ loaM: 11.25 }));
+    const withYear = resolveBoat(sources({ loaM: 11.25, designYear: 1978 }));
+    expect(estimatedFrom(withYear.lwlM)).toContain('from LOA and design year');
+    expect(withYear.lwlM.value).toBeLessThan(loaOnly.lwlM.value);
+  });
+
+  it('uses a sourced waterline for beam but not an estimated one', () => {
+    const b = resolveBoat(sources({ loaM: 11.25, lwlM: 8.46 }));
+    expect(estimatedFrom(b.beamM)).toContain('from LOA and waterline length');
+  });
+
+  it('lists the inputs with commas and "and"', () => {
+    const b = resolveBoat(sources({ loaM: 11.25, ballastKg: 2812, designYear: 1978, keelType: 'fin' }));
+    expect(estimatedFrom(b.displacementKg)).toContain('from LOA, ballast, design year and keel type');
+  });
+
+  it('flags a lifting keel draft as keel down', () => {
+    const b = resolveBoat(sources({ loaM: 11.25, keelType: 'lifting' }));
+    expect(estimatedFrom(b.draftM)).toContain('keel down');
+  });
+
+  it('throws when LOA is missing everywhere', () => {
+    expect(() => resolveBoat(sources({ beamM: 3 }))).toThrow(
+      new RangeError(
+        'Boat length overall (LOA) is not set: enter it in the plugin settings, pick your boat model, or set design.length.overall in Signal K',
+      ),
+    );
   });
 
   it('rejects non-positive LOA and GM', () => {
-    expect(() => resolveBoat({ loaM: 0, assumedGmM: 1 })).toThrow(/loaM/);
-    expect(() => resolveBoat({ loaM: 11, assumedGmM: 0 })).toThrow(/assumedGmM/);
-    expect(() => resolveBoat({ loaM: 0, assumedGmM: 1 })).toThrow(RangeError);
+    expect(() => resolveBoat(sources({ loaM: 0 }))).toThrow(/loaM/);
+    expect(() => resolveBoat(sources({ loaM: 11 }, { assumedGmM: 0 }))).toThrow(/assumedGmM/);
+  });
+
+  it('estimates the design category from the capsize screening rule', () => {
+    const { designCategory: _omitted, ...noCategory } = PS37;
+    const b = resolveBoat(sources(noCategory));
+    expect(b.designCategory.value).toBe('B');
+    expect(b.csf).toBeCloseTo(1.72, 2);
+    expect(estimatedFrom(b.designCategory)).toContain('capsize screening');
+    expect(estimatedFrom(b.designCategory)).toContain('coarse');
+    expect(resolveBoat(sources({ ...noCategory, beamM: 4.5 })).designCategory.value).toBe('C');
+  });
+
+  it('says "from estimated" when a roll period input was estimated', () => {
+    const b = resolveBoat(sources({ loaM: 11.25 }));
+    expect(estimatedFrom(b.rollPeriodS)).toContain('from estimated');
+    expect(estimatedFrom(b.designCategory)).toContain('from estimated');
+  });
+});
+
+describe('resolveBoat across sources', () => {
+  it('prefers settings and records the conflict', () => {
+    const b = resolveBoat(
+      sources(PS37, { signalK: { lwlM: { value: 8.9, path: 'design.length.waterline' } } }),
+    );
+    expect(b.lwlM.value).toBe(8.46);
+    expect(b.lwlM.provenance.kind).toBe('entered');
+    expect(b.conflicts).toEqual([
+      {
+        field: 'lwlM',
+        values: [
+          { source: 'settings', value: 8.46 },
+          { source: 'Signal K design.length.waterline', value: 8.9 },
+        ],
+      },
+    ]);
+  });
+
+  it('reads Signal K draft with its path', () => {
+    const b = resolveBoat(
+      sources({ loaM: 11.25 }, { signalK: { draftM: { value: 1.7, path: 'design.draft.maximum' } } }),
+    );
+    expect(b.draftM.value).toBe(1.7);
+    expect(b.draftM.provenance).toEqual({ kind: 'signalK', path: 'design.draft.maximum' });
+  });
+
+  it('takes the rest from the model when settings are empty', () => {
+    const { designCategory: _omitted, ...noCategory } = PS37;
+    const model = { name: 'Crealock 37', fields: { ...noCategory, loaM: 11.3 } };
+    const b = resolveBoat(
+      sources({}, { signalK: { loaM: { value: 11.25, path: 'design.length.overall' } }, model }),
+    );
+    expect(b.loaM.provenance).toEqual({ kind: 'signalK', path: 'design.length.overall' });
+    expect(b.lwlM.provenance).toEqual({ kind: 'model', model: 'Crealock 37' });
+    expect(b.displacementKg.provenance).toEqual({ kind: 'model', model: 'Crealock 37' });
+    expect(b.conflicts).toEqual([]);
+  });
+
+  it('ignores a difference under the conflict fraction', () => {
+    const b = resolveBoat(
+      sources({ ...PS37, beamM: 3.3 }, { model: { name: 'PS37', fields: { beamM: 3.298 } } }),
+    );
+    expect(b.conflicts).toEqual([]);
+  });
+});
+
+describe('mapSignalKKeel', () => {
+  it('maps Signal K keel types', () => {
+    expect(mapSignalKKeel('centerboard')).toBe('lifting');
+    expect(mapSignalKKeel('daggerboard')).toBe('lifting');
+    expect(mapSignalKKeel('lifting')).toBe('lifting');
+    expect(mapSignalKKeel('kanting')).toBe('fin');
+    expect(mapSignalKKeel('flare')).toBe('wing');
+    expect(mapSignalKKeel('fin')).toBe('fin');
+    expect(mapSignalKKeel('catamaran')).toBeNull();
   });
 });
