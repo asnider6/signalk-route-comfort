@@ -44,7 +44,8 @@ export type RuleId =
   | 'crossSea'
   | 'seasickness'
   | 'rollResonance'
-  | 'noWaveData';
+  | 'noWaveData'
+  | 'combinedSea';
 
 export interface Finding {
   rule: RuleId;

@@ -204,10 +204,10 @@ describe('combined wave height without a breakdown (design §15.19)', () => {
       [null, bad],
     ];
     for (const [waves, all] of cases) {
-      const fs = evaluateOption(waves, all, boat, t, 2.8);
+      const fs = evaluateOption(waves, all, boat, t, 1.2);
       seen.push(...fs);
       expect(fs.map((f) => f.rule)).toEqual(['noWaveData']);
-      expect(fs[0]?.reason).toContain('2.8 m combined sea');
+      expect(fs[0]?.reason).toContain('1.2 m combined sea');
     }
   });
 
@@ -215,6 +215,23 @@ describe('combined wave height without a breakdown (design §15.19)', () => {
     const fs = evaluateOption(null, null, boat, t, 0.9, 'ECMWF WAM');
     seen.push(...fs);
     expect(fs[0]?.reason).toBe('0.9 m combined sea (ECMWF WAM) with no breakdown by wave system: wave rules not applied');
+  });
+
+  it('cautions on a combined sea above the smallest wave-height caution threshold (design §15.23)', () => {
+    const fs = evaluateOption(null, null, boat, t, 1.8, 'ECMWF WAM');
+    seen.push(...fs);
+    expect(fs).toHaveLength(1);
+    expect(fs[0]).toMatchObject({ rule: 'combinedSea', severity: 'caution', category: 'safety' });
+    expect(fs[0]?.reason).toBe(
+      '1.8 m combined sea (ECMWF WAM), direction and period unknown: could be head or beam seas; wave rules not applied',
+    );
+  });
+
+  it('warns on a combined sea above the smallest wave-height warning threshold, so it never reads as easy', () => {
+    const fs = evaluateOption([], [], boat, t, 4);
+    seen.push(...fs);
+    expect(fs[0]).toMatchObject({ rule: 'combinedSea', severity: 'warning', category: 'safety' });
+    expect(fs[0]?.reason).toContain('4 m combined sea, direction and period unknown');
   });
 
   it('stays quiet when the systems are just small', () => {

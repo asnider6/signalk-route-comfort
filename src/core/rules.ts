@@ -182,14 +182,30 @@ export function evaluateOption(
 ): Finding[] {
   // §15.19: a combined height with no usable breakdown by system must not read as a calm sea.
   const combined = combinedHsM !== null && Number.isFinite(combinedHsM) && combinedHsM >= t.minSystemHsM;
+  const source = combinedHsSource === undefined ? '' : ` (${combinedHsSource})`;
+  const hs = combinedHsM ?? 0;
+  // §15.23: with no direction or period, a big combined sea could be head or beam seas, so it is rated on height
+  // alone against the smallest wave-height thresholds, as safety; a small one stays a note with no penalty.
+  const combinedSeverity: Severity | undefined =
+    hs > Math.min(t.headWarningHsM, t.beamWarningHsM, t.followingWarningHsM)
+      ? 'warning'
+      : hs > Math.min(t.headCautionHsM, t.beamCautionHsM)
+        ? 'caution'
+        : undefined;
   const combinedNote = (): Finding[] => [
-    finding(
-      'noWaveData',
-      'info',
-      'comfort',
-      `${fmtM(combinedHsM ?? 0)} combined sea${combinedHsSource === undefined ? '' : ` (${combinedHsSource})`} ` +
-        'with no breakdown by wave system: wave rules not applied',
-    ),
+    combinedSeverity === undefined
+      ? finding(
+          'noWaveData',
+          'info',
+          'comfort',
+          `${fmtM(hs)} combined sea${source} with no breakdown by wave system: wave rules not applied`,
+        )
+      : finding(
+          'combinedSea',
+          combinedSeverity,
+          'safety',
+          `${fmtM(hs)} combined sea${source}, direction and period unknown: could be head or beam seas; wave rules not applied`,
+        ),
   ];
   if (waves === null) return combined ? combinedNote() : [finding('noWaveData', 'info', 'comfort', NO_WAVE_DATA_REASON)];
   const valid = waves.filter(isValidWaveSystem);

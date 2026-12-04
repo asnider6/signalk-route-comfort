@@ -119,6 +119,8 @@ describe('assessRoute', () => {
     const combinedOnly: ConditionsLookup = () => ({ ...westerly, combinedHsM: 2.8, waves: [] });
     const s = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, combinedOnly).departures[0]?.segments[0];
     expect(s?.options[s.recommended]?.findings[0]?.reason).toContain('2.8 m combined sea');
+    expect(s?.safety).toBe('warning');
+    expect(s?.band).not.toBe('easy');
   });
 
   it('assesses a 200 nm route × 4 departures in under a second (§4)', () => {
