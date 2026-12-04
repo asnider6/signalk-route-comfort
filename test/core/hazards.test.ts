@@ -73,6 +73,16 @@ describe("evaluateHazards: design envelope", () => {
     );
   });
 
+  it("applies to a combined-only sea", () => {
+    const h = ofKind("outsideDesignEnvelope", {
+      boat: PS37_CAT_B,
+      waves: null,
+      combinedHsM: 4.5,
+    });
+    expect(h?.severity).toBe("warning");
+    expect(h?.reason).toContain("4.5 m");
+  });
+
   it("never fires for category A", () => {
     expect(
       ofKind("outsideDesignEnvelope", {
@@ -150,9 +160,15 @@ describe("evaluateHazards: broaching", () => {
     expect(h?.source).toContain("Circ.1228");
   });
 
-  it("cautions when riding with the waves", () => {
-    const h = ofKind("broaching", stern(2, 5, celerityMps(5)));
+  it("cautions when riding with the waves, even below the surf-riding speed", () => {
+    // 2.5 m/s is below the IMO surf speed (about 2.7 m/s) but equals this wave's speed.
+    const h = ofKind("broaching", stern(0.4, 1.6, celerityMps(1.6)));
     expect(h?.severity).toBe("caution");
+    expect(h?.reason).toContain("riding with the waves");
+  });
+
+  it("is silent when both speed tests pass but the sea is gentle", () => {
+    expect(ofKind("broaching", stern(1.5, 5, 5))).toBeUndefined();
   });
 
   it("warns above the following-sea Hs limit", () => {
