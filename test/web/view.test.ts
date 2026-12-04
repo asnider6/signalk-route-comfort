@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bandClass,
+  creditLine,
   DEFAULT_OFFSETS_HOURS,
   defaultDepartureInputs,
   departureCards,
@@ -89,6 +90,19 @@ describe('departureCards', () => {
     expect(cards[1]?.roughLabel).toBe('2 h 30 min');
     expect(cards[0]?.roughLabel).toBe('None');
     expect(cards[0]?.nightLabel).toBe('None');
+  });
+});
+
+describe('creditLine', () => {
+  it('credits Open-Meteo under CC BY 4.0 and the provider behind each model used (design §9.1)', () => {
+    expect(creditLine(['meteofrance_wave', 'gfs_seamless', 'ecmwf_wam025'])).toBe(
+      'Forecast data from Open-Meteo.com, CC BY 4.0, free for non-commercial use only. ' +
+        'Models: Météo-France (meteofrance_wave), NOAA (gfs_seamless), ECMWF (ecmwf_wam025).',
+    );
+  });
+
+  it('names an unrecognised model without guessing its provider', () => {
+    expect(creditLine(['meteofrance_wave', 'mystery_model'])).toContain('Météo-France (meteofrance_wave), mystery_model.');
   });
 });
 

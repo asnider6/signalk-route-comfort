@@ -96,6 +96,7 @@ button:disabled {
 }
 
 .hint,
+.credit,
 figcaption {
   color: var(--muted);
   font-size: 0.875rem;
@@ -211,4 +212,12 @@ figcaption {
 
 .reasons ul {
   margin: 0;
+}
+
+.credit {
+  margin-top: 1.5rem;
+}
+
+.credit a {
+  color: var(--accent);
 }

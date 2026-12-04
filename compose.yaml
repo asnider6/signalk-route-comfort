@@ -1,0 +1,16 @@
+# Local Signal K server for developing this plugin. See README → Development.
+#   npm run build && docker compose up -d
+# Then link the plugin once (see README) and open http://localhost:3000.
+services:
+  signalk:
+    image: signalk/signalk-server:latest
+    # Sample NMEA 0183 data gives the server a moving boat; timestamps are rewritten to now.
+    command: ['--sample-nmea0183-data', '--override-timestamps']
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      # Server settings, users, routes and plugin data. Git-ignored.
+      - ./dev/signalk-data:/home/node/.signalk
+      # This repository, read-only: the server loads the built plugin (dist/) and web app (public/) from here.
+      - ./:/plugin:ro
+    restart: unless-stopped

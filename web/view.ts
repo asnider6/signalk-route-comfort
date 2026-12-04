@@ -254,3 +254,39 @@ export function requestDepartures(inputs: readonly string[], timeZone: string): 
   });
   return isos.length === 0 ? undefined : isos;
 }
+
+/** Who runs each forecast model, by model-name prefix (Open-Meteo's naming). */
+const PROVIDERS: readonly (readonly [RegExp, string])[] = [
+  [/^meteofrance/, 'Météo-France'],
+  [/^(gfs|ncep|hrrr)/, 'NOAA'],
+  [/^ecmwf/, 'ECMWF'],
+  [/^(icon|dwd)/, 'DWD'],
+  [/^gem/, 'Environment and Climate Change Canada'],
+  [/^(ukmo|metoffice)/, 'Met Office'],
+  [/^jma/, 'JMA'],
+];
+
+const modelCredit = (model: string): string => {
+  const provider = PROVIDERS.find(([re]) => re.test(model))?.[1];
+  return provider === undefined ? model : `${provider} (${model})`;
+};
+
+export interface CreditParts {
+  readonly before: string;
+  readonly link: string;
+  readonly href: string;
+  readonly after: string;
+}
+
+/** The CC BY 4.0 credit the data's licence requires (design §9.1), in parts so the page can link Open-Meteo. */
+export const creditParts = (models: readonly string[]): CreditParts => ({
+  before: 'Forecast data from ',
+  link: 'Open-Meteo.com',
+  href: 'https://open-meteo.com/',
+  after: `, CC BY 4.0, free for non-commercial use only. Models: ${models.map(modelCredit).join(', ')}.`,
+});
+
+export const creditLine = (models: readonly string[]): string => {
+  const p = creditParts(models);
+  return `${p.before}${p.link}${p.after}`;
+};

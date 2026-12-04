@@ -151,6 +151,14 @@ describe('App', () => {
     expect(screen.queryByRole('list', { name: 'Departures' })).toBeNull();
   });
 
+  it('credits Open-Meteo and the model providers, with a link', async () => {
+    await runAssessment(fakeApi().api);
+    const credit = screen.getByRole('contentinfo');
+    expect(credit.textContent).toContain('CC BY 4.0');
+    expect(credit.textContent).toContain('Météo-France (meteofrance_wave)');
+    expect(within(credit).getByRole('link', { name: 'Open-Meteo.com' }).getAttribute('href')).toBe('https://open-meteo.com/');
+  });
+
   it('draws the comfort timeline for the selected departure', async () => {
     await runAssessment(fakeApi().api);
     const chart = screen.getByRole('img', { name: 'Comfort over time' });

@@ -16,6 +16,7 @@ import {
 } from '../view';
 import { AdvisoryBanner } from './AdvisoryBanner';
 import { ComfortTimeline } from './ComfortTimeline';
+import { Credit } from './Credit';
 import { DepartureCards } from './DepartureCards';
 import { RoutePicker } from './RoutePicker';
 import { SegmentTable } from './SegmentTable';
@@ -124,6 +125,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
               <SegmentTable rows={rows} onChooseTack={(index, option) => setTacks((t) => ({ ...t, [index]: option }))} />
             </>
           )}
+          <Credit models={result.forecast.models} />
         </>
       )}
     </main>
