@@ -17,6 +17,7 @@ const Fact = ({ label, value }: { readonly label: string; readonly value: string
 );
 
 export function DepartureCards({ cards, selected, onSelect, chartDrawing, onShowOnChart }: DepartureCardsProps) {
+  if (cards.length === 0) return <p class="hint">No departures to show</p>;
   return (
     <ol class="cards" aria-label="Departures">
       {cards.map((c) => (

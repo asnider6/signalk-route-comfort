@@ -258,7 +258,7 @@ const FIGURES: readonly { readonly field: keyof BoatFields; readonly label: stri
   { field: 'rollPeriodS', label: 'Roll period', format: (v) => `${trimmed(Number(v), 1)} s` },
 ];
 
-const FIELD_VALUES = (b: BoatProfile): Readonly<Record<keyof BoatFields, Valued<number | string> | null>> => ({
+const fieldValues = (b: BoatProfile): Readonly<Record<keyof BoatFields, Valued<number | string> | null>> => ({
   loaM: b.loaM,
   lwlM: b.lwlM,
   beamM: b.beamM,
@@ -271,11 +271,13 @@ const FIELD_VALUES = (b: BoatProfile): Readonly<Record<keyof BoatFields, Valued<
   rollPeriodS: b.rollPeriodS,
 });
 
-const boatFigures = (b: BoatProfile): readonly { readonly label: string; readonly value: string; readonly provenance: Provenance }[] =>
-  FIGURES.flatMap((f) => {
-    const v = FIELD_VALUES(b)[f.field];
+const boatFigures = (b: BoatProfile): readonly { readonly label: string; readonly value: string; readonly provenance: Provenance }[] => {
+  const values = fieldValues(b);
+  return FIGURES.flatMap((f) => {
+    const v = values[f.field];
     return v === null ? [] : [{ label: f.label, value: f.format(v.value), provenance: v.provenance }];
   });
+};
 
 const fmtField = (field: keyof BoatFields, value: number): string => FIGURES.find((f) => f.field === field)?.format(value) ?? String(value);
 const labelOf = (field: keyof BoatFields): string => FIGURES.find((f) => f.field === field)?.label ?? field;

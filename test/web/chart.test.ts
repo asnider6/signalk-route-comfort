@@ -37,11 +37,35 @@ describe('discomfortLanes', () => {
   });
 
   it('puts a hazard mark at the start of its segment with its severity and reason', () => {
-    const { hazards } = discomfortLanes(run(T0, [calm(), rated({ hazards: [hazard('warning', 'broaching')] })]), 400);
+    const strong = { ...hazard('warning', 'broaching'), reason: 'Following 3.1 m sea at 6.2 s, surf-riding speed 8.4 kn' };
+    const { hazards } = discomfortLanes(run(T0, [calm(), rated({ hazards: [strong] })]), 400);
     expect(hazards).toHaveLength(1);
     expect(hazards[0]).toMatchObject({ x: 200, severity: 'warning' });
     expect(hazards[0]?.title).toContain('broaching');
-    expect(hazards[0]?.title).toContain('r');
+    expect(hazards[0]?.title).toContain('Following 3.1 m sea at 6.2 s, surf-riding speed 8.4 kn');
+  });
+
+  it('returns the forecast gaps as spans, merging neighbours, so the hazard lane can say unknown over them', () => {
+    const allUnknown = rated({ levels: { seasickness: 'unknown', slamming: 'unknown', roll: 'unknown', heel: 'unknown', confusedSea: 'unknown' } });
+    const { gaps, hazards } = discomfortLanes(run(T0, [calm(), 'noForecast', allUnknown, rated({ hazards: [hazard('caution')] }), 'noForecast']), 500);
+    expect(gaps).toEqual([
+      { x: 100, width: 200 },
+      { x: 400, width: 100 },
+    ]);
+    // A gap beside a hazard tick: the tick is at its own segment, not inside a gap.
+    expect(hazards.map((h) => h.x)).toEqual([300]);
+  });
+
+  it('has no gaps when every segment has a forecast', () => {
+    expect(discomfortLanes(run(T0, [calm(), calm()]), 100).gaps).toEqual([]);
+  });
+
+  it('summarises each lane in words by segment number, merging runs of one level', () => {
+    const segs = run(T0, [rated({ heel: 'low' }), rated({ heel: 'low' }), rated({ heel: 'high' }), 'noForecast', rated({ heel: 'high' })]);
+    const { lanes } = discomfortLanes(segs, 100);
+    expect(lane(lanes, 'heel')?.summary).toBe('Heel by segment: segments 1–2 low, 3 high, 4 unknown, 5 high');
+    expect(lane(lanes, 'slamming')?.summary).toBe('Slamming by segment: segments 1–3 none, 4 unknown, 5 none');
+    expect(discomfortLanes([], 100).lanes[0]?.summary).toBe('Seasickness by segment: no segments');
   });
 
   it('has no cells and no marks for no segments, and does not divide by zero', () => {

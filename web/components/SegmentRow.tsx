@@ -43,7 +43,7 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
         <td class={row.safetyClass}>{row.safetyLabel}</td>
         <td>
           {allUnknown(row) ? (
-            <span class="badge level-unknown">Unknown: no forecast</span>
+            <span class="badge level-unknown">Unknown</span>
           ) : (
             row.discomfort.map((b) => (
               <span key={b.kind} class={`badge level-${b.level}`}>

@@ -5,6 +5,7 @@ import { resolveBoat } from '../../src/core/boat';
 import type { Assessment } from '../../src/plugin/store';
 import type { Api, AssessBody, RouteChoice } from '../../web/api';
 import { App } from '../../web/components/App';
+import { DepartureCards } from '../../web/components/DepartureCards';
 import { DiscomfortStrip } from '../../web/components/DiscomfortStrip';
 import { hazard } from '../helpers/reports';
 import { assessmentOf, calm, H, rated, run, T0, TZ } from '../helpers/web';
@@ -136,6 +137,7 @@ describe('App', () => {
     expect(row.querySelector('.level-unknown')).not.toBeNull();
     expect(row.querySelector('.safety-unknown')).not.toBeNull();
     expect(row.querySelector('.level-none')).toBeNull();
+    expect(row.textContent).not.toContain('Unknown: no forecast');
   });
 
   it('opens the working with "Why": grouped lines with their provenance, and the notes', async () => {
@@ -298,6 +300,48 @@ describe('DiscomfortStrip', () => {
     expect(container.querySelectorAll('svg.lane')).toHaveLength(5);
     const heel = container.querySelector('svg.lane[data-kind="heel"]');
     expect(heel?.querySelector('.level-moderate title')?.textContent).toBe('Heel: moderate');
-    expect(heel?.querySelector('.level-unknown title')?.textContent).toBe('Heel: unknown (no forecast)');
+    expect(heel?.querySelector('.level-unknown title')?.textContent).toBe('Heel: unknown');
+  });
+
+  it('gives each lane a spoken summary of its levels by segment', () => {
+    const { container } = render(<DiscomfortStrip segments={run(T0, [rated({ heel: 'low' }), rated({ heel: 'low' }), rated({ heel: 'high' })])} />);
+    expect(container.querySelector('svg.lane[data-kind="heel"]')?.getAttribute('aria-label')).toBe('Heel by segment: segments 1–2 low, 3 high');
+  });
+
+  it('gives low, moderate, high and unknown each a pattern of its own, beyond fill colour', () => {
+    const { container } = render(
+      <DiscomfortStrip segments={run(T0, [rated({ levels: { heel: 'low', roll: 'moderate', slamming: 'high' } }), 'noForecast'])} />,
+    );
+    expect(container.querySelectorAll('svg.lane[data-kind="heel"] .cell-low')).toHaveLength(1);
+    expect(container.querySelectorAll('svg.lane[data-kind="roll"] .cell-moderate')).toHaveLength(1);
+    expect(container.querySelectorAll('svg.lane[data-kind="slamming"] .cell-high')).toHaveLength(1);
+    expect(container.querySelectorAll('svg.lane[data-kind="heel"] .level-unknown .cell')).toHaveLength(1);
+    expect(container.querySelector('svg.lane[data-kind="seasickness"] .cell-low, svg.lane[data-kind="seasickness"] .cell-moderate, svg.lane[data-kind="seasickness"] .cell-high')).toBeNull();
+  });
+
+  it('hatches the hazard lane over a forecast gap, so it never looks checked and clear', () => {
+    const { container } = render(
+      <DiscomfortStrip segments={run(T0, [calm(), 'noForecast', rated({ hazards: [hazard('warning')] })])} />,
+    );
+    const gap = container.querySelector('svg.hazard-lane .hazard-gap');
+    expect(gap?.querySelector('title')?.textContent).toBe('Hazards: unknown');
+    expect(container.querySelectorAll('svg.hazard-lane .hazard-gap')).toHaveLength(1);
+    expect(container.querySelectorAll('svg.hazard-lane .hazard-mark')).toHaveLength(1);
+    expect(container.querySelector('svg.hazard-lane')?.getAttribute('aria-label')).toBe('Hazards by segment');
+  });
+
+  it('names every pattern in a legend, with plain "unknown"', () => {
+    const { container } = render(<DiscomfortStrip segments={run(T0, [calm()])} />);
+    const items = [...container.querySelectorAll('.legend li')].map((li) => li.textContent.trim());
+    expect(items).toEqual(['none', 'low (top line)', 'moderate (diagonal lines)', 'high (dots)', 'unknown (crosshatch)']);
+    expect(container.textContent).not.toContain('no forecast');
+  });
+});
+
+describe('DepartureCards with nothing to show', () => {
+  it('says so rather than rendering an empty list', () => {
+    const { container } = render(<DepartureCards cards={[]} selected={null} onSelect={() => undefined} chartDrawing={false} onShowOnChart={() => undefined} />);
+    expect(container.textContent).toBe('No departures to show');
+    expect(container.querySelector('ol')).toBeNull();
   });
 });

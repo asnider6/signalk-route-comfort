@@ -230,8 +230,22 @@ figcaption {
   fill: var(--level-high);
 }
 
-.lane .level-unknown .cell {
+.lane .level-unknown .cell,
+.hazard-lane .level-unknown .cell {
   fill: url(#hatch-unknown);
+}
+
+.lane .cell-low {
+  fill: var(--fg);
+}
+
+.lane .cell-moderate {
+  fill: url(#lines-moderate);
+}
+
+.moderate-line {
+  stroke: var(--fg);
+  stroke-width: 1.5;
 }
 
 .lane .cell-high {
@@ -282,10 +296,11 @@ figcaption {
 
 .legend .level-low .swatch {
   background: var(--level-low);
+  border-top: 3px solid var(--fg);
 }
 
 .legend .level-moderate .swatch {
-  background: var(--level-moderate);
+  background: repeating-linear-gradient(-45deg, var(--level-moderate) 0 4px, var(--fg) 4px 5px);
 }
 
 .legend .level-high .swatch {
@@ -295,7 +310,9 @@ figcaption {
 }
 
 .legend .level-unknown .swatch {
-  background: repeating-linear-gradient(45deg, var(--level-unknown) 0 3px, var(--muted) 3px 5px);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 3px, var(--muted) 3px 4px),
+    repeating-linear-gradient(-45deg, var(--level-unknown) 0 3px, var(--muted) 3px 4px);
 }
 
 .table-scroll {

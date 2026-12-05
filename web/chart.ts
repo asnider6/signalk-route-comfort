@@ -4,7 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
 import { HAZARD_LABEL, type HazardSeverity } from '../src/core/hazards';
-import type { SegmentReport } from '../src/core/report';
+import { isForecastGap, type SegmentReport } from '../src/core/report';
 import { sentenceCase } from './text';
 
 export interface LaneCell {
@@ -17,6 +17,14 @@ export interface Lane {
   readonly kind: DiscomfortKind;
   readonly label: string;
   readonly cells: readonly LaneCell[];
+  /** The lane in words for a screen reader: 'Heel by segment: segments 1–21 low, 22–30 high'. */
+  readonly summary: string;
+}
+
+/** A run of forecast gaps (the shared rule): the hazard lane is hatched here, never left blank. */
+export interface GapSpan {
+  readonly x: number;
+  readonly width: number;
 }
 
 export interface HazardMark {
@@ -27,6 +35,24 @@ export interface HazardMark {
 
 const oneDp = (n: number): number => Math.round(n * 10) / 10;
 
+/** Consecutive equal levels as one run of segment numbers. */
+const levelRuns = (levels: readonly { readonly number: number; readonly level: Level }[]): readonly { readonly from: number; readonly to: number; readonly level: Level }[] =>
+  levels.reduce<readonly { readonly from: number; readonly to: number; readonly level: Level }[]>((runs, l) => {
+    const last = runs[runs.length - 1];
+    return last !== undefined && last.level === l.level
+      ? [...runs.slice(0, -1), { ...last, to: l.number }]
+      : [...runs, { from: l.number, to: l.number, level: l.level }];
+  }, []);
+
+const laneSummary = (label: string, levels: readonly { readonly number: number; readonly level: Level }[]): string =>
+  `${label} by segment: ${
+    levels.length === 0
+      ? 'no segments'
+      : levelRuns(levels)
+          .map((r) => `${r.from === r.to ? '' : 'segments '}${r.from === r.to ? r.from : `${r.from}–${r.to}`} ${r.level}`)
+          .join(', ')
+  }`;
+
 /**
  * Time maps linearly across `width`, from the first start to the last end. A segment with no forecast has level
  * `unknown` in every lane: a gap is never drawn as the lowest level.
@@ -34,7 +60,7 @@ const oneDp = (n: number): number => Math.round(n * 10) / 10;
 export function discomfortLanes(
   segments: readonly SegmentReport[],
   width: number,
-): { readonly lanes: readonly Lane[]; readonly hazards: readonly HazardMark[] } {
+): { readonly lanes: readonly Lane[]; readonly hazards: readonly HazardMark[]; readonly gaps: readonly GapSpan[] } {
   const starts = segments.map((s) => Date.parse(s.startTime));
   const t0 = Math.min(...starts);
   const span = Math.max(...segments.map((s) => Date.parse(s.endTime))) - t0;
@@ -42,15 +68,30 @@ export function discomfortLanes(
   const chosen = (s: SegmentReport): SegmentReport['options'][number] | undefined => s.options[s.recommended];
 
   return {
-    lanes: DISCOMFORT_KINDS.map((kind) => ({
-      kind,
-      label: sentenceCase(DISCOMFORT_LABEL[kind]),
-      cells: segments.map((s) => ({
-        x: x(Date.parse(s.startTime)),
-        width: oneDp(x(Date.parse(s.endTime)) - x(Date.parse(s.startTime))),
-        level: chosen(s)?.discomfort[kind].level ?? 'unknown',
-      })),
-    })),
+    lanes: DISCOMFORT_KINDS.map((kind) => {
+      const label = sentenceCase(DISCOMFORT_LABEL[kind]);
+      const levels = segments.map((s) => ({ number: s.index + 1, level: chosen(s)?.discomfort[kind].level ?? 'unknown' }));
+      return {
+        kind,
+        label,
+        cells: segments.map((s, i) => ({
+          x: x(Date.parse(s.startTime)),
+          width: oneDp(x(Date.parse(s.endTime)) - x(Date.parse(s.startTime))),
+          level: levels[i]?.level ?? 'unknown',
+        })),
+        summary: laneSummary(label, levels),
+      };
+    }),
+    gaps: segments.reduce<readonly GapSpan[]>((spans, s, i) => {
+      if (!isForecastGap(s)) return spans;
+      const start = x(Date.parse(s.startTime));
+      const end = x(Date.parse(s.endTime));
+      const last = spans[spans.length - 1];
+      const joins = i > 0 && segments[i - 1] !== undefined && isForecastGap(segments[i - 1] as SegmentReport);
+      return joins && last !== undefined
+        ? [...spans.slice(0, -1), { x: last.x, width: oneDp(end - last.x) }]
+        : [...spans, { x: start, width: oneDp(end - start) }];
+    }, []),
     hazards: segments.flatMap((s) =>
       (chosen(s)?.hazards ?? []).map((h) => ({
         x: x(Date.parse(s.startTime)),
