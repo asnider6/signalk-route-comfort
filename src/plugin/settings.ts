@@ -135,9 +135,29 @@ export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** The boat settings that may be left out; the rest have defaults. */
+const OPTIONAL_BOAT_KEYS: ReadonlySet<string> = new Set([
+  'loaM',
+  'lwlM',
+  'beamM',
+  'draftM',
+  'displacementKg',
+  'ballastKg',
+  'designYear',
+  'keelType',
+  'designCategory',
+  'model',
+  'polarPath',
+  'rollPeriodS',
+] satisfies readonly (keyof PluginSettings['boat'])[]);
+
+/** An optional boat setting saved as null (a cleared field in the Admin UI) is one that was not entered (review I5). */
+const withoutNullOptionals = (boat: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(boat).filter(([k, v]) => !(v === null && OPTIONAL_BOAT_KEYS.has(k))));
+
 /**
- * Fill in defaults for whatever the Admin UI didn't save. Values are not checked here: toAssessConfig
- * rejects bad ones by name.
+ * Fill in defaults for whatever the Admin UI didn't save, and drop optional boat settings saved as null. Values are
+ * not checked here: toAssessConfig rejects bad ones by name.
  */
 export function withDefaults(raw: unknown): PluginSettings {
   const r = isRecord(raw) ? raw : {};
@@ -146,7 +166,7 @@ export function withDefaults(raw: unknown): PluginSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...r,
-    boat: { ...DEFAULT_SETTINGS.boat, ...boat },
+    boat: { ...DEFAULT_SETTINGS.boat, ...withoutNullOptionals(boat) },
     tolerance: { ...DEFAULT_SETTINGS.tolerance, ...tolerance },
     departureOffsetsHours: Array.isArray(r.departureOffsetsHours)
       ? [...(r.departureOffsetsHours as number[])]

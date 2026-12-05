@@ -247,3 +247,19 @@ describe('boat.model validation', () => {
     expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, model: 'X' } }), null, NO_SOURCES)).not.toThrow();
   });
 });
+
+describe('null in an optional boat setting (review I5)', () => {
+  // The Admin UI can save a cleared field as null; it must read as not entered, not break start-up.
+  const OPTIONAL = ['loaM', 'lwlM', 'beamM', 'draftM', 'displacementKg', 'ballastKg', 'designYear', 'keelType', 'designCategory', 'model', 'polarPath', 'rollPeriodS'] as const;
+
+  it.each(OPTIONAL)('treats boat.%s: null as absent', (key) => {
+    const s = withDefaults({ boat: { loaM: 11.25, [key]: null } });
+    expect(key === 'loaM' ? s.boat.loaM : key in s.boat).toBe(key === 'loaM' ? undefined : false);
+    const sources = key === 'loaM' ? { ...NO_SOURCES, signalK: { loaM: { value: 11.25, path: 'design.length' } } } : NO_SOURCES;
+    expect(() => toAssessConfig(s, null, sources)).not.toThrow();
+  });
+
+  it('still rejects a bad value that is not null', () => {
+    expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, draftM: 0 } }), null, NO_SOURCES)).toThrow(/boat.draftM/);
+  });
+});
