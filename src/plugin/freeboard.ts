@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { destinationPoint, initialBearingRad } from '../core/geo';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
-import type { SegmentReport } from '../core/report';
+import { isForecastGap as isGap, type SegmentReport } from '../core/report';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
@@ -45,15 +45,6 @@ const isHigh = (level: string): boolean => level === 'high';
 const isFlagged = (s: SegmentReport): boolean => {
   const o = recommendedOf(s);
   return o !== undefined && (o.hazards.length > 0 || DISCOMFORT_KINDS.some((k) => isHigh(o.discomfort[k].level)));
-};
-
-/**
- * A gap: no forecast for the segment, or nothing known about its discomfort and no hazard found. A chart with
- * no mark over a gap reads as calm.
- */
-const isGap = (s: SegmentReport): boolean => {
-  const o = recommendedOf(s);
-  return o === undefined || (o.hazards.length === 0 && DISCOMFORT_KINDS.every((k) => o.discomfort[k].level === 'unknown'));
 };
 
 const HOUR_MS = 3_600_000;

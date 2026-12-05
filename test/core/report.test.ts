@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { assessOption, chooseOption } from "../../src/core/report";
+import { assessOption, chooseOption, isForecastGap } from "../../src/core/report";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { MODERATE } from "../../src/core/thresholds";
 import { PS37_PROFILE } from "../helpers/records";
-import { hazard, quietInput, rated } from "../helpers/reports";
+import { hazard, noForecast, quietInput, rated, segment } from "../helpers/reports";
 
 describe("assessOption", () => {
   it("composes the record, hazards, discomfort and description for the same input", () => {
@@ -56,5 +56,32 @@ describe("chooseOption", () => {
 
   it("keeps the first of two identical options", () => {
     expect(chooseOption([rated({}), rated({})])).toBe(0);
+  });
+});
+
+describe("isForecastGap", () => {
+  const unknownAll = rated({
+    levels: { seasickness: "unknown", slamming: "unknown", roll: "unknown", heel: "unknown", confusedSea: "unknown" },
+  });
+
+  it("is true for a segment with no forecast", () => {
+    expect(isForecastGap(noForecast(0))).toBe(true);
+  });
+
+  it("is true when every discomfort kind is unknown and there is no hazard", () => {
+    expect(isForecastGap(segment(0, { options: [unknownAll] }))).toBe(true);
+  });
+
+  it("is false when one kind is known", () => {
+    expect(isForecastGap(segment(0, { options: [rated({ levels: { seasickness: "unknown", slamming: "unknown", roll: "unknown", confusedSea: "unknown" } })] }))).toBe(false);
+  });
+
+  it("is false for a segment with a hazard, even with every kind unknown", () => {
+    expect(isForecastGap(segment(0, { options: [{ ...unknownAll, hazards: [hazard("caution")] }] }))).toBe(false);
+  });
+
+  it("judges the recommended option", () => {
+    expect(isForecastGap(segment(0, { options: [rated({}), unknownAll], recommended: 1 }))).toBe(true);
+    expect(isForecastGap(segment(0, { options: [rated({}), unknownAll], recommended: 0 }))).toBe(false);
   });
 });

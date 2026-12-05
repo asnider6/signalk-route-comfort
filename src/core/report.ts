@@ -73,3 +73,12 @@ export function chooseOption(options: readonly AssessedOption[]): number {
     -1,
   );
 }
+
+/**
+ * A forecast gap: no forecast for the segment, or nothing known about its discomfort (every kind unknown) and no
+ * hazard found. A chart or table with no mark over a gap reads as calm, so every layer marks it the same way.
+ */
+export const isForecastGap = (s: SegmentReport): boolean => {
+  const o = s.options[s.recommended];
+  return o === undefined || (o.hazards.length === 0 && DISCOMFORT_KINDS.every((k) => o.discomfort[k].level === "unknown"));
+};
