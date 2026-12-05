@@ -8,10 +8,13 @@ import { describe, expect, it } from 'vitest';
 import { registerRoutes } from '../../src/plugin/router';
 import { ServiceError, type AssessmentService } from '../../src/plugin/service';
 import { createStore } from '../../src/plugin/store';
-import { assessment } from '../helpers/assessment';
+import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from '../../src/plugin/settings';
+import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
+import { segment } from '../helpers/reports';
 import { pluginRouter } from '../helpers/pluginRouter';
 
-function setup() {
+function setup(settings: PluginSettings = DEFAULT_SETTINGS as PluginSettings) {
+  const chart: string[] = [];
   const store = createStore(mkdtempSync(join(tmpdir(), 'route-comfort-')));
   const service: AssessmentService = {
     async assess(req) {
@@ -21,14 +24,23 @@ function setup() {
       await store.save(a);
       return a;
     },
+    async showOnChart(id, departure) {
+      if (id === 'off') throw new ServiceError(400, 'Drawing on the chart is turned off in the plugin settings');
+      if (id === 'unknown') throw new ServiceError(404, 'No assessment "unknown"');
+      chart.push(`show ${id} ${departure}`);
+    },
+    clearChart(routeId) {
+      chart.push(`clear ${routeId}`);
+      return Promise.resolve();
+    },
   };
   const levels: string[] = [];
   const router = pluginRouter(levels);
-  registerRoutes(router, service, store);
+  registerRoutes(router, service, store, () => settings);
   const app = express();
   app.use(express.json());
   app.use(router);
-  return { app, store, levels };
+  return { app, store, levels, chart };
 }
 
 describe('registerRoutes', () => {
@@ -68,20 +80,61 @@ describe('registerRoutes', () => {
 
   it('GET /assessments?routeId= lists only that route, newest first, as summaries', async () => {
     const { app, store } = setup();
-    const a = assessment({ routeId: 'x' }, 1);
+    const a = assessment({ routeId: 'x', departures: [departureOf(NOON_MS, [segment(0)])] }, 1);
     const b = assessment({ routeId: 'y' }, 2);
     const c = assessment({ routeId: 'x' }, 3);
     for (const s of [a, b, c]) await store.save(s);
     const res = await request(app).get('/assessments').query({ routeId: 'x' });
-    const body = res.body as { id: string; departures?: unknown }[];
+    const body = res.body as { id: string; departures?: unknown; ranking?: unknown }[];
     expect(body.map((s) => s.id)).toEqual([c.id, a.id]);
     expect(body[0]).toMatchObject({ id: c.id, routeId: 'x', routeName: c.routeName, createdAt: c.createdAt });
-    expect(body[0]?.departures).toBeUndefined();
+    expect(body[0]).not.toHaveProperty('ranking');
+    expect(body[1]?.departures).toEqual([
+      { departure: new Date(NOON_MS).toISOString(), headline: a.departures[0]?.summary.headline, hazards: 0 },
+    ]);
+    expect(body[0]?.departures).toEqual([]);
     expect(((await request(app).get('/assessments')).body as unknown[]).length).toBe(3);
   });
 
-  it('lets crew assess and read, not just admins', () => {
+  it('GET /capabilities says whether the chart may be drawn on, from the settings', async () => {
+    expect((await request(setup().app).get('/capabilities')).body).toEqual({ chartDrawing: false });
+    const on = withDefaults({ writeFreeboard: true });
+    expect((await request(setup(on).app).get('/capabilities')).body).toEqual({ chartDrawing: true });
+  });
+
+  it('POST /assessments/:id/chart draws a departure and answers 204', async () => {
+    const { app, chart } = setup();
+    const res = await request(app).post('/assessments/abc/chart').send({ departure: '2026-12-03T06:00:00.000Z' });
+    expect(res.status).toBe(204);
+    expect(chart).toEqual(['show abc 2026-12-03T06:00:00.000Z']);
+  });
+
+  it('POST /assessments/:id/chart passes the service status through, and 400s a body without a departure', async () => {
+    const { app, chart } = setup();
+    const off = await request(app).post('/assessments/off/chart').send({ departure: 'x' });
+    expect(off.status).toBe(400);
+    expect(off.body).toEqual({ error: 'Drawing on the chart is turned off in the plugin settings' });
+    expect((await request(app).post('/assessments/unknown/chart').send({ departure: 'x' })).status).toBe(404);
+    expect((await request(app).post('/assessments/abc/chart').send({})).status).toBe(400);
+    expect((await request(app).post('/assessments/abc/chart').send({ departure: 5 })).status).toBe(400);
+    expect(chart).toEqual([]);
+  });
+
+  it('DELETE /chart/:routeId clears the route and answers 204', async () => {
+    const { app, chart } = setup();
+    expect((await request(app).delete('/chart/route-a')).status).toBe(204);
+    expect(chart).toEqual(['clear route-a']);
+  });
+
+  it('lets crew assess, read and draw, not just admins', () => {
     const { levels } = setup();
-    expect(levels).toEqual(['POST /assess readwrite', 'GET /assessments/:id readonly', 'GET /assessments readonly']);
+    expect(levels).toEqual([
+      'POST /assess readwrite',
+      'GET /assessments/:id readonly',
+      'GET /assessments readonly',
+      'GET /capabilities readonly',
+      'POST /assessments/:id/chart readwrite',
+      'DELETE /chart/:routeId readwrite',
+    ]);
   });
 });

@@ -10,8 +10,8 @@ import { resolveThresholds, type Preset } from '../core/thresholds';
 import type { LatLon } from '../core/types';
 import type { ForecastMeta, SeaStateSource } from '../sources/SeaStateSource';
 import type { FreeboardWriter } from './freeboard';
-import { MAX_DEPARTURES, overridesToSi, toAssessConfig, type PluginSettings, type UserThresholds } from './settings';
-import type { Assessment, AssessmentStore } from './store';
+import { MAX_DEPARTURES, overridesToSi, retiredOverrideWarnings, toAssessConfig, type PluginSettings, type UserThresholds } from './settings';
+import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from './store';
 
 const HOUR_MS = 3_600_000;
 /** Segments per route: about 1000 nm at the default 5 nm segments, and a fair day's work for a Pi. */
@@ -39,6 +39,10 @@ export interface AssessRequest {
 
 export interface AssessmentService {
   assess(req: AssessRequest): Promise<Assessment>;
+  /** Draw one departure of a stored assessment on the chart, replacing that route's earlier notes. */
+  showOnChart(assessmentId: string, departureIso: string): Promise<void>;
+  /** Remove a route's notes from the chart. Allowed with drawing turned off, so stale notes can always go. */
+  clearChart(routeId: string): Promise<void>;
 }
 
 export interface ServiceDeps {
@@ -48,7 +52,7 @@ export interface ServiceDeps {
   settings: () => PluginSettings;
   polarText: () => string | null;
   now: () => number;
-  freeboard?: FreeboardWriter;
+  freeboard: FreeboardWriter;
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -109,6 +113,21 @@ export function createService(deps: ServiceDeps): AssessmentService {
         busy = false;
       }
     },
+
+    async showOnChart(assessmentId, departureIso) {
+      if (!deps.settings().writeFreeboard) {
+        throw new ServiceError(400, 'Drawing on the chart is turned off in the plugin settings');
+      }
+      const assessment = await deps.store.get(assessmentId);
+      if (assessment === undefined) throw new ServiceError(404, `No assessment "${assessmentId}"`);
+      const wanted = Date.parse(departureIso);
+      if (!assessment.departures.some((d) => Date.parse(d.summary.departure) === wanted)) {
+        throw new ServiceError(404, `Assessment "${assessmentId}" has no departure at ${departureIso}`);
+      }
+      await deps.freeboard.write(assessment, departureIso);
+    },
+
+    clearChart: (routeId) => deps.freeboard.clear(routeId),
   };
 
   async function assessOne(req: AssessRequest): Promise<Assessment> {
@@ -177,6 +196,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     const result = assessRoute(route.points, departuresMs, config, grid.lookup);
     const assessment: Assessment = {
+      schemaVersion: SCHEMA_VERSION,
       id: randomUUID(),
       routeId,
       routeName: route.name,
@@ -189,23 +209,11 @@ export function createService(deps: ServiceDeps): AssessmentService {
       },
       forecast: grid.meta,
       advisory: advisoryText(grid.meta),
-      warnings: [...base.warnings],
+      warnings: [...base.warnings, ...retiredOverrideWarnings(req.tolerance?.overrides)],
+      boat: config.boat,
       departures: result.departures,
-      ranking: result.ranking,
     };
 
-    if (deps.freeboard !== undefined) {
-      try {
-        // With the setting off, the route's old flags come off the chart too: stale flags mislead.
-        if (settings.writeFreeboard) await deps.freeboard.write(assessment);
-        else await deps.freeboard.clear(routeId);
-      } catch (e) {
-        // Freeboard is a convenience: the assessment stands without it.
-        assessment.warnings.push(
-          `Could not ${settings.writeFreeboard ? 'write to' : 'clear'} Freeboard: ${message(e)}`,
-        );
-      }
-    }
     await deps.store.save(assessment);
     return assessment;
   }

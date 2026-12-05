@@ -26,6 +26,7 @@ export interface PluginDeps {
 interface Running {
   service: AssessmentService;
   store: AssessmentStore;
+  settings: PluginSettings;
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -70,7 +71,11 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     return running;
   };
   // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
-  const service: AssessmentService = { assess: (req) => Promise.resolve().then(() => current().service.assess(req)) };
+  const service: AssessmentService = {
+    assess: (req) => Promise.resolve().then(() => current().service.assess(req)),
+    showOnChart: (id, departure) => Promise.resolve().then(() => current().service.showOnChart(id, departure)),
+    clearChart: (routeId) => Promise.resolve().then(() => current().service.clearChart(routeId)),
+  };
   const store: AssessmentStore = {
     save: (a) => Promise.resolve().then(() => current().store.save(a)),
     get: (id) => Promise.resolve().then(() => current().store.get(id)),
@@ -122,6 +127,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
 
       running = {
         store: assessments,
+        settings,
         service: createService({
           async getRoute(id) {
             let route: unknown;
@@ -153,7 +159,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     },
 
     registerWithRouter(router: PluginRouter) {
-      registerRoutes(router, service, store);
+      registerRoutes(router, service, store, () => current().settings);
     },
   };
 }

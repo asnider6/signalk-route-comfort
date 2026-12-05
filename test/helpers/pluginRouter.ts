@@ -11,7 +11,7 @@ export function pluginRouter(levels: string[] = []): PluginRouter {
         post: (path: string, ...h: express.RequestHandler[]) => (levels.push(`POST ${path} ${level}`), router.post(path, ...h), scoped),
         put: () => scoped,
         patch: () => scoped,
-        delete: () => scoped,
+        delete: (path: string, ...h: express.RequestHandler[]) => (levels.push(`DELETE ${path} ${level}`), router.delete(path, ...h), scoped),
       };
       return scoped;
     },

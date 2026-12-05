@@ -1,76 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { distanceM, initialBearingRad } from '../../src/core/geo';
-import type { ComfortBand, SafetyLevel } from '../../src/core/score';
-import type { DepartureSummary, SegmentResult } from '../../src/core/summary';
-import type { Finding, LatLon } from '../../src/core/types';
+import type { SegmentReport } from '../../src/core/report';
+import type { LatLon } from '../../src/core/types';
 import { radToDeg } from '../../src/core/units';
 import { createFreeboardWriter, CORRIDOR_HALF_WIDTH_M } from '../../src/plugin/freeboard';
 import type { Assessment } from '../../src/plugin/store';
-import { assessment } from '../helpers/assessment';
+import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
+import { HOUR_MS, hazard, noForecast, rated, segment } from '../helpers/reports';
 
-const D1 = '2026-12-03T00:00:00.000Z';
-const D2 = '2026-12-03T06:00:00.000Z';
+const D1_MS = NOON_MS;
+const D2_MS = NOON_MS + 6 * HOUR_MS;
+const D1 = new Date(D1_MS).toISOString();
+const D2 = new Date(D2_MS).toISOString();
 
-function seg(index: number, safety: SafetyLevel, band: ComfortBand, reasons: string[] = []): SegmentResult {
+/** A northbound segment, so its corridor is square to due east and west. */
+function seg(index: number, options: SegmentReport['options'], over: Partial<SegmentReport> = {}): SegmentReport {
   const start: LatLon = { lat: 48.1 + index * 0.05, lon: -123.4 };
   const end: LatLon = { lat: 48.15 + index * 0.05, lon: -123.4 };
-  const windFindings: Finding[] = reasons.map((reason) => ({
-    rule: 'wind',
-    severity: safety === 'none' ? 'info' : safety,
-    category: 'safety',
-    reason,
-  }));
-  return {
-    index,
-    legIndex: 0,
-    start,
-    end,
-    mid: { lat: (start.lat + end.lat) / 2, lon: -123.4 },
-    distanceM: distanceM(start, end),
-    startTime: D1,
-    endTime: D1,
-    mode: 'direct',
-    twsMps: 10,
-    twdRad: 0,
-    gustMps: null,
-    notes: [],
-    windFindings,
-    options: [],
-    recommended: -1,
-    comfort: 50,
-    band,
-    safety,
-  };
+  const mid: LatLon = { lat: (start.lat + end.lat) / 2, lon: -123.4 };
+  return segment(index, { start, end, mid, distanceM: distanceM(start, end), options, ...over });
 }
 
-function summary(departure: string): DepartureSummary {
-  return {
-    departure,
-    arrival: departure,
-    totalHours: 1,
-    complete: true,
-    worstSegment: null,
-    worstSafety: 'none',
-    roughHours: 0,
-    nightRoughHours: 0,
-    warnings: 0,
-    legTacks: [],
-  };
-}
+const windy = { ...rated({ hazards: [{ ...hazard('warning'), reason: 'Wind 31 kn, above the 30 kn warning' }] }), onBoard: 'A strong wind.' };
+const heelHigh = rated({ heel: 'high' });
+const swelly = rated({ hazards: [{ ...hazard('caution', 'breakingSeas'), reason: '2.4 m swell on the beam is steep' }] });
 
-function withSegments(routeId: string, best: SegmentResult[], other: SegmentResult[] = []): Assessment {
-  return assessment({
-    routeId,
-    departures: [
-      { summary: summary(D1), segments: other },
-      { summary: summary(D2), segments: best },
-    ],
-    // D2 ranks first.
-    ranking: [
-      { departure: D2, rank: 1, timeCostHours: 0 },
-      { departure: D1, rank: 2, timeCostHours: 0 },
-    ],
-  });
+function withDepartures(routeId: string, first: SegmentReport[], second: SegmentReport[] = []): Assessment {
+  return assessment({ routeId, departures: [departureOf(D1_MS, first), departureOf(D2_MS, second)] });
 }
 
 interface Call {
@@ -94,31 +50,93 @@ function fakes() {
   return { calls, resources, state, saved: () => saved };
 }
 
-const flagged = (): SegmentResult[] => [
-  seg(0, 'warning', 'severe', ['Wind 31.0 kn (warning above 30.0 kn)']),
-  seg(1, 'none', 'easy'),
-  seg(2, 'none', 'rough', ['2.4 m primary swell at 6 s on the starboard beam (steepness 0.043)']),
-];
+/** Two flagged segments and a quiet one, for the departure at D2. */
+const flagged = (): SegmentReport[] => [seg(0, [windy]), seg(1, [rated({})]), seg(2, [swelly])];
+
+/** Draw the second departure of a route whose first departure is `other`. */
+const draw = (
+  w: ReturnType<typeof createFreeboardWriter>,
+  routeId: string,
+  segments: SegmentReport[],
+  other: SegmentReport[] = [],
+): Promise<void> => w.write(withDepartures(routeId, other, segments), D2);
 
 describe('createFreeboardWriter', () => {
-  it('writes a note and a region for each flagged segment of the best-ranked departure', async () => {
+  it('writes a note and a region for each flagged segment of the chosen departure only', async () => {
     const f = fakes();
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', flagged(), [seg(0, 'warning', 'severe', ['other'])]));
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', flagged(), [seg(0, [{ ...windy, onBoard: 'other departure' }])]);
     const notes = f.calls.filter((c) => c.type === 'notes');
     const regions = f.calls.filter((c) => c.type === 'regions');
     expect(notes).toHaveLength(2);
     expect(regions).toHaveLength(2);
-    expect(notes.map((n) => n.value?.name)).toEqual(['Safety: warning', 'Comfort: rough']);
-    expect(String(notes[0]?.value?.description)).toContain('Wind 31.0 kn (warning above 30.0 kn)');
-    expect(String(notes[1]?.value?.description)).toContain('2.4 m primary swell at 6 s');
-    expect(String(regions[0]?.value?.description)).toContain('Wind 31.0 kn');
-    expect(JSON.stringify(f.calls)).not.toContain('"other"');
+    expect(notes.map((n) => n.value?.name)).toEqual(['Safety warning: strong wind', 'Safety caution: breaking seas']);
+    expect(String(notes[0]?.value?.description)).toContain('Wind 31 kn, above the 30 kn warning');
+    expect(String(regions[0]?.value?.description)).toContain('Wind 31 kn');
+    expect(JSON.stringify(f.calls)).not.toContain('other departure');
+  });
+
+  it('puts the departure time in the note title', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', flagged());
+    const note = f.calls.find((c) => c.type === 'notes');
+    expect(note?.value).toMatchObject({
+      title: 'Safety warning: strong wind (departure 2026-06-02 01:00 UTC)',
+      name: 'Safety warning: strong wind',
+    });
+  });
+
+  it('describes a segment by route, departure, position in the route, ETA, the on-board text, hazards and discomfort', async () => {
+    const f = fakes();
+    const both = { ...rated({ hazards: [hazard('warning')], levels: { heel: 'high', slamming: 'moderate', roll: 'low' } }), onBoard: 'A hard beat.' };
+    const both2 = { ...both, hazards: [{ ...hazard('warning'), reason: 'Wind 31 kn' }, { ...hazard('caution', 'breakingSeas'), reason: 'Steep swell' }] };
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [both2])]);
+    const note = f.calls.find((c) => c.type === 'notes');
+    expect(note?.value?.description).toBe(
+      'Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 1, ETA 2026-06-01 19:00 UTC. A hard beat. ' +
+        'Hazards: warning: Wind 31 kn; caution: Steep swell. Discomfort: slamming moderate, heel high.',
+    );
+    // The name carries the worst severity and every kind.
+    expect(note?.value?.name).toBe('Safety warning: strong wind, breaking seas');
+  });
+
+  it('leaves out the parts a segment does not have', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [{ ...heelHigh, onBoard: 'Heeled hard.' }])]);
+    const text = String(f.calls.find((c) => c.type === 'notes')?.value?.description);
+    expect(text).toBe(
+      'Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 1, ETA 2026-06-01 19:00 UTC. Heeled hard. Discomfort: heel high.',
+    );
+    expect(text).not.toContain('Hazards');
+  });
+
+  it('flags a segment with only high heel, named for the discomfort', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [heelHigh])]);
+    expect(f.calls.filter((c) => c.type === 'notes').map((n) => n.value?.name)).toEqual(['Discomfort high: heel']);
+  });
+
+  it('names every kind of discomfort that is high', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [rated({ levels: { heel: 'high', confusedSea: 'high', roll: 'moderate' } })])]);
+    expect(f.calls.find((c) => c.type === 'notes')?.value?.name).toBe('Discomfort high: heel, confused sea');
+  });
+
+  it('does not flag a quiet segment, or one with only moderate discomfort', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [rated({})]), seg(1, [rated({ heel: 'moderate', levels: { slamming: 'moderate' } })])]);
+    expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
+  });
+
+  it('flags the recommended option, not another', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [windy, rated({})], { recommended: 1 })]);
+    expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
   });
 
   it('puts the note at the segment midpoint', async () => {
     const f = fakes();
     const segs = flagged();
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', segs));
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', segs);
     const note = f.calls.find((c) => c.type === 'notes');
     expect(note?.value?.position).toEqual({ latitude: segs[0]?.mid.lat, longitude: segs[0]?.mid.lon });
   });
@@ -126,7 +144,7 @@ describe('createFreeboardWriter', () => {
   it('draws a closed corridor ±0.5 nm either side of the segment', async () => {
     const f = fakes();
     const s = flagged()[0];
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', flagged()));
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', flagged());
     const region = f.calls.find((c) => c.type === 'regions')?.value as {
       feature: { type: string; geometry: { type: string; coordinates: [number, number][][] } };
     };
@@ -146,11 +164,11 @@ describe('createFreeboardWriter', () => {
   it('deletes what it wrote for the same route before writing again, and leaves other routes alone', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
-    await w.write(withSegments('r2', flagged()));
+    await draw(w, 'r1', flagged());
+    await draw(w, 'r2', flagged());
     const first = f.calls.filter((c) => c.op === 'set').slice(0, 4);
     f.calls.length = 0;
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     const deleted = f.calls.filter((c) => c.op === 'delete');
     expect(deleted.map((c) => `${c.type}/${c.id}`).sort()).toEqual(first.map((c) => `${c.type}/${c.id}`).sort());
     const lastDelete = Math.max(...f.calls.map((c, i) => (c.op === 'delete' ? i : -1)));
@@ -159,12 +177,27 @@ describe('createFreeboardWriter', () => {
     expect(f.saved().r1).toHaveLength(4);
   });
 
+  it('replaces the first departure with the second when the same route is drawn for another departure', async () => {
+    const f = fakes();
+    const w = createFreeboardWriter(f.resources, f.state);
+    const a = withDepartures('r1', [seg(0, [windy])], flagged());
+    await w.write(a, D2);
+    const onChart = (): string[] =>
+      f.calls.reduce<string[]>((live, c) => (c.op === 'set' ? [...live, `${c.type}/${c.id}`] : live.filter((x) => x !== `${c.type}/${c.id}`)), []);
+    expect(onChart().filter((x) => x.startsWith('notes/'))).toHaveLength(2);
+    await w.write(a, D1);
+    const notes = onChart().filter((x) => x.startsWith('notes/'));
+    expect(notes).toHaveLength(1);
+    const kept = f.calls.find((c) => `${c.type}/${c.id}` === notes[0]);
+    expect(String(kept?.value?.title)).toContain('departure 2026-06-01 19:00 UTC');
+  });
+
   it('writes nothing when nothing is flagged, but still clears the old set', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     f.calls.length = 0;
-    await w.write(withSegments('r1', [seg(0, 'info', 'moderate'), seg(1, 'none', 'easy')]));
+    await draw(w, 'r1', [seg(0, [rated({ heel: 'moderate' })]), seg(1, [rated({})])]);
     expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
     expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(4);
     expect(f.saved().r1).toEqual([]);
@@ -172,44 +205,45 @@ describe('createFreeboardWriter', () => {
 
   it('ignores a segment with no forecast', async () => {
     const f = fakes();
-    const unscored = { ...seg(0, 'none', 'easy'), band: null, safety: null, comfort: null };
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', [unscored]));
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [noForecast(0)]);
+    expect(f.calls).toEqual([]);
+  });
+
+  it('refuses a departure the assessment does not hold, before it deletes anything', async () => {
+    const f = fakes();
+    const w = createFreeboardWriter(f.resources, f.state);
+    await draw(w, 'r1', flagged());
+    f.calls.length = 0;
+    await expect(w.write(withDepartures('r1', [], flagged()), '2030-01-01T00:00:00.000Z')).rejects.toThrow(
+      /no departure at 2030-01-01T00:00:00.000Z/i,
+    );
     expect(f.calls).toEqual([]);
   });
 
   it('carries on when an old resource is already gone', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     f.resources.delete = () => Promise.reject(Object.assign(new Error('gone'), { code: 'ENOENT' }));
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     expect(f.calls.filter((c) => c.op === 'set')).toHaveLength(8);
   });
 
   it('only ever touches notes and regions', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
+    await draw(w, 'r1', flagged());
     expect(new Set(f.calls.map((c) => c.type))).toEqual(new Set(['notes', 'regions']));
   });
 
-  // ---- M6 review fixes ----
-
-  it('titles notes the way the server schema and Freeboard read them', async () => {
-    const f = fakes();
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', flagged()));
-    const note = f.calls.find((c) => c.type === 'notes');
-    expect(note?.value).toMatchObject({ title: 'Safety: warning', name: 'Safety: warning' });
-  });
-
-  it('keeps track of every set when two assessments run at once', async () => {
+  it('keeps track of every set when two writes run at once', async () => {
     const f = fakes();
     // Slow resources, so two writes interleave.
     const slow = f.resources.set;
     f.resources.set = (t, id, v) => new Promise((r) => setTimeout(r, 1)).then(() => slow(t, id, v));
     const w = createFreeboardWriter(f.resources, f.state);
-    await Promise.all([w.write(withSegments('r1', flagged())), w.write(withSegments('r2', flagged()))]);
+    await Promise.all([draw(w, 'r1', flagged()), draw(w, 'r2', flagged())]);
     expect(f.saved().r1).toHaveLength(4);
     expect(f.saved().r2).toHaveLength(4);
   });
@@ -217,7 +251,7 @@ describe('createFreeboardWriter', () => {
   it('two writes of the same route leave only the last set', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await Promise.all([w.write(withSegments('r1', flagged())), w.write(withSegments('r1', flagged()))]);
+    await Promise.all([draw(w, 'r1', flagged()), draw(w, 'r1', flagged())]);
     const live = new Set(f.calls.filter((c) => c.op === 'set').map((c) => `${c.type}/${c.id}`));
     for (const c of f.calls.filter((x) => x.op === 'delete')) live.delete(`${c.type}/${c.id}`);
     expect([...live].sort()).toEqual([...(f.saved().r1 ?? [])].sort());
@@ -229,17 +263,17 @@ describe('createFreeboardWriter', () => {
     let n = 0;
     f.resources.set = (t, id, v) => (++n === 3 ? Promise.reject(new Error('provider down')) : ok(t, id, v));
     const w = createFreeboardWriter(f.resources, f.state);
-    await expect(w.write(withSegments('r1', flagged()))).rejects.toThrow('provider down');
+    await expect(draw(w, 'r1', flagged())).rejects.toThrow('provider down');
     expect(f.saved().r1).toHaveLength(2);
   });
 
   it('keeps refs it could not delete for a reason other than "already gone"', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     const old = [...(f.saved().r1 ?? [])];
     f.resources.delete = () => Promise.reject(new Error('provider unavailable'));
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     expect(f.saved().r1).toEqual(expect.arrayContaining(old));
     expect(f.saved().r1).toHaveLength(8);
   });
@@ -247,14 +281,22 @@ describe('createFreeboardWriter', () => {
   it('never deletes anything but notes and regions, whatever the saved state says', async () => {
     const f = fakes();
     await f.state.save({ r1: ['routes/1f3c5a3e-0000-4000-8000-000000000000', 'notes/../x', 'regions'] });
-    await createFreeboardWriter(f.resources, f.state).write(withSegments('r1', []));
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', []);
     expect(f.calls).toEqual([]);
+  });
+
+  it('never writes a Course API or navigation.course path, nor NaN or undefined, into a note', async () => {
+    const f = fakes();
+    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [...flagged(), seg(3, [heelHigh])]);
+    const text = JSON.stringify(f.calls);
+    expect(text).not.toMatch(/navigation\.course|vessels\/self\/navigation|\/course\//);
+    expect(text).not.toMatch(/NaN|undefined/);
   });
 
   it('clears a route\'s flags', async () => {
     const f = fakes();
     const w = createFreeboardWriter(f.resources, f.state);
-    await w.write(withSegments('r1', flagged()));
+    await draw(w, 'r1', flagged());
     f.calls.length = 0;
     await w.clear('r1');
     expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(4);

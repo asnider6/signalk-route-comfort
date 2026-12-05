@@ -3,13 +3,17 @@
  * and their conversion to the core's SI config. Units are converted here and nowhere else.
  */
 import type { AssessConfig } from '../core/assess';
+import { resolveBoat, type DesignCategory, type KeelType } from '../core/boat';
 import { parsePolar, type Polar } from '../core/polar';
 import { segmentMaxLengthM } from '../core/segment';
-import { MODERATE, resolveThresholds, type Preset, type Thresholds } from '../core/thresholds';
+import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from '../core/thresholds';
 import { degToRad, knToMps } from '../core/units';
 import { DEFAULT_WIND_MODEL } from '../sources/openMeteo';
+import { thresholdDescription } from './thresholdNotes';
 
 const PRESETS: readonly Preset[] = ['conservative', 'moderate', 'bold'];
+const KEEL_TYPES: readonly KeelType[] = ['fin', 'bulb', 'wing', 'long', 'lifting'];
+const DESIGN_CATEGORIES: readonly DesignCategory[] = ['A', 'B', 'C', 'D'];
 /** Each departure is a full timeline; a dozen is plenty to compare and keeps a Pi responsive. */
 export const MAX_DEPARTURES = 12;
 /** Shorter segments than this add work without adding detail: the forecast grid is about 15 nm. */
@@ -37,26 +41,17 @@ const same: Conversion = { toSi: (v) => v, fromSi: (v) => v, unit: null };
 
 /** Titles for the Admin UI; the unit, if any, goes in the title. */
 const TITLES: Record<keyof Thresholds, string> = {
-  windCautionMps: 'Wind caution',
   windWarningMps: 'Wind warning',
   gustWarningMps: 'Gust warning',
   headCautionHsM: 'Head/bow seas caution height (m)',
-  headCautionSteepness: 'Head/bow seas caution steepness',
   headWarningHsM: 'Head/bow seas warning height (m)',
   beamCautionHsM: 'Beam seas caution height (m)',
   beamWarningHsM: 'Beam seas warning height (m)',
-  beamWarningSteepness: 'Beam seas warning steepness',
   surfSpeedRatio: 'Surfing when boat speed down-wave reaches this fraction of wave speed',
   surfCautionSteepness: 'Surfing caution steepness',
   followingWarningHsM: 'Following seas warning height (m)',
-  followingWarningSteepness: 'Following seas warning steepness',
-  steepCaution: 'Steep sea caution steepness',
-  steepWarning: 'Steep sea warning steepness',
   crossSeaMinHsM: 'Cross sea: smallest system that counts (m)',
   crossSeaMinAngleRad: 'Cross sea: smallest angle between systems',
-  seasickMinHz: 'Seasickness band lower edge (Hz)',
-  seasickMaxHz: 'Seasickness band upper edge (Hz)',
-  seasickMinHsM: 'Seasickness: smallest height that counts (m)',
   rollWindow: 'Roll resonance window (fraction of the roll period)',
   minSystemHsM: 'Ignore wave systems smaller than (m)',
   ridingWithWavesEpsilon: 'Riding with the waves: speed match tolerance (fraction)',
@@ -95,10 +90,18 @@ const THRESHOLD_FIELDS: Record<string, ThresholdField> = Object.fromEntries(
 
 export interface PluginSettings {
   boat: {
+    /** Optional here: LOA can also come from Signal K or the boat model. Without any, the assessment says so. */
     loaM?: number;
     lwlM?: number;
     beamM?: number;
+    draftM?: number;
     displacementKg?: number;
+    ballastKg?: number;
+    designYear?: number;
+    keelType?: KeelType;
+    designCategory?: DesignCategory;
+    /** Metacentric height used to estimate a roll period nobody entered. */
+    assumedGmM: number;
     /** An ORC/OpenCPN CSV polar; without one the boat sails at fallbackSpeedKn. */
     polarPath?: string;
     fallbackSpeedKn: number;
@@ -117,7 +120,7 @@ export interface PluginSettings {
 }
 
 export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
-  boat: Object.freeze({ fallbackSpeedKn: 5, minSailSpeedKn: 3 }),
+  boat: Object.freeze({ fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1 }),
   tolerance: Object.freeze({ preset: 'moderate' }),
   segmentMaxNm: 5,
   segmentMaxMinutes: 60,
@@ -155,13 +158,37 @@ function check(name: string, value: unknown, ok: (v: number) => boolean, rule: s
   }
 }
 
+function checkOneOf(name: string, value: unknown, allowed: readonly string[]): void {
+  if (value !== undefined && !allowed.some((a) => a === value)) {
+    throw new RangeError(`Setting ${name} must be one of ${allowed.join(', ')}, got ${String(value)}`);
+  }
+}
+
 /** Reject settings the core can't run with, naming the setting. The schema says the same to the Admin UI. */
 export function validateSettings(s: PluginSettings): void {
   const positive = (v: number): boolean => v > 0;
   const nonNegative = (v: number): boolean => v >= 0;
   check('boat.fallbackSpeedKn', s.boat.fallbackSpeedKn, positive, 'greater than 0');
   check('boat.minSailSpeedKn', s.boat.minSailSpeedKn, nonNegative, '0 or more');
-  if (s.boat.rollPeriodS !== undefined) check('boat.rollPeriodS', s.boat.rollPeriodS, positive, 'greater than 0');
+  // Every length, mass and period the owner entered must be a real, positive figure.
+  const positives = {
+    'boat.loaM': s.boat.loaM,
+    'boat.lwlM': s.boat.lwlM,
+    'boat.beamM': s.boat.beamM,
+    'boat.draftM': s.boat.draftM,
+    'boat.displacementKg': s.boat.displacementKg,
+    'boat.ballastKg': s.boat.ballastKg,
+    'boat.rollPeriodS': s.boat.rollPeriodS,
+  };
+  for (const [name, value] of Object.entries(positives)) {
+    if (value !== undefined) check(name, value, positive, 'greater than 0');
+  }
+  check('boat.assumedGmM', s.boat.assumedGmM, positive, 'greater than 0');
+  if (s.boat.designYear !== undefined) {
+    check('boat.designYear', s.boat.designYear, (v) => v >= 1850 && v <= 2100, 'a year from 1850 to 2100');
+  }
+  checkOneOf('boat.keelType', s.boat.keelType, KEEL_TYPES);
+  checkOneOf('boat.designCategory', s.boat.designCategory, DESIGN_CATEGORIES);
   check('segmentMaxNm', s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
   check('segmentMaxMinutes', s.segmentMaxMinutes, positive, 'greater than 0');
   check('maxPassageHours', s.maxPassageHours, positive, 'greater than 0');
@@ -178,18 +205,31 @@ export function validateSettings(s: PluginSettings): void {
   }
 }
 
+const toUserKey = (key: string): string => key.replace(/Mps$/, 'Kn').replace(/Rad$/, 'Deg');
+
+/** The names of limits the v1 rules had, as the settings form (user units) and the threshold names spell them. */
+const RETIRED_KEYS: ReadonlySet<string> = new Set([...RETIRED_THRESHOLDS, ...RETIRED_THRESHOLDS.map(toUserKey)]);
+
+/** One warning for each retired override, so a saved setting that no longer does anything doesn't go unnoticed. */
+export const retiredOverrideWarnings = (overrides: Readonly<Record<string, unknown>> = {}): readonly string[] =>
+  Object.keys(overrides)
+    .filter((key) => RETIRED_KEYS.has(key))
+    .map((key) => `Threshold override ${key} is no longer used and was ignored`);
+
 /** Convert user-unit overrides to SI threshold overrides. They come from saved JSON, so anything may be there. */
 export function overridesToSi(overrides: Partial<UserThresholds> = {}): Partial<Thresholds> {
-  const out: Partial<Thresholds> = {};
   const raw: Record<string, unknown> = overrides;
-  for (const [userKey, value] of Object.entries(raw)) {
-    const field = THRESHOLD_FIELDS[userKey];
-    if (field === undefined) throw new RangeError(`unknown threshold "${userKey}"`);
-    if (value === undefined || value === null) continue;
-    // Non-numbers become NaN and are rejected by resolveThresholds, by name.
-    out[field.key] = typeof value === 'number' ? field.toSi(value) : Number.NaN;
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([userKey]) => !RETIRED_KEYS.has(userKey))
+      .flatMap(([userKey, value]) => {
+        const field = THRESHOLD_FIELDS[userKey];
+        if (field === undefined) throw new RangeError(`unknown threshold "${userKey}"`);
+        if (value === undefined || value === null) return [];
+        // Non-numbers become NaN and are rejected by resolveThresholds, by name.
+        return [[field.key, typeof value === 'number' ? field.toSi(value) : Number.NaN]];
+      }),
+  );
 }
 
 export function toAssessConfig(
@@ -197,7 +237,7 @@ export function toAssessConfig(
   polarText: string | null,
 ): { config: AssessConfig; warnings: string[] } {
   validateSettings(s);
-  const warnings: string[] = [];
+  const warnings: string[] = [...retiredOverrideWarnings(s.tolerance.overrides)];
   let polar: Polar | null = null;
   if (polarText !== null) {
     try {
@@ -215,7 +255,8 @@ export function toAssessConfig(
       minSailSpeedMps: knToMps(s.boat.minSailSpeedKn),
     },
     thresholds: resolveThresholds(s.tolerance.preset, overridesToSi(s.tolerance.overrides)),
-    boat: { rollPeriodS: s.boat.rollPeriodS ?? null },
+    // Signal K and the boat model add their figures in the service (Task 12); settings win over both.
+    boat: resolveBoat({ settings: s.boat, signalK: {}, model: null, assumedGmM: s.boat.assumedGmM }),
   };
   return { config, warnings };
 }
@@ -230,8 +271,7 @@ const num = (title: string, extra: Record<string, unknown> = {}): Record<string,
 
 const overrideProperties = Object.fromEntries(
   Object.entries(THRESHOLD_FIELDS).map(([userKey, f]) => {
-    const moderate = Math.round(f.fromSi(MODERATE[f.key]) * 1000) / 1000;
-    return [userKey, num(f.title, { minimum: 0, description: `Moderate preset: ${moderate}. Leave blank to use the preset.` })];
+    return [userKey, num(f.title, { minimum: 0, description: thresholdDescription(f.key) })];
   }),
 );
 
@@ -243,12 +283,30 @@ export const settingsSchema = {
   properties: {
     boat: {
       type: 'object',
-      title: 'Boat',
+      title: 'Monohull',
       properties: {
-        loaM: num('Length overall (m)', { exclusiveMinimum: 0 }),
+        loaM: num('Length overall (m)', {
+          exclusiveMinimum: 0,
+          description: 'Needed for any assessment. Leave blank if Signal K or your boat model gives it.',
+        }),
         lwlM: num('Waterline length (m)', { exclusiveMinimum: 0 }),
         beamM: num('Beam (m)', { exclusiveMinimum: 0 }),
+        draftM: num('Draft (m)', { exclusiveMinimum: 0 }),
         displacementKg: num('Displacement (kg)', { exclusiveMinimum: 0 }),
+        ballastKg: num('Ballast (kg)', { exclusiveMinimum: 0 }),
+        designYear: num('Design year', { minimum: 1850, maximum: 2100 }),
+        keelType: { type: 'string', title: 'Keel type', enum: [...KEEL_TYPES] },
+        designCategory: {
+          type: 'string',
+          title: 'CE design category',
+          enum: [...DESIGN_CATEGORIES],
+          description: 'ISO 12217-2. Leave blank and it is assumed from the boat, which is coarse.',
+        },
+        assumedGmM: num('Assumed metacentric height GM (m)', {
+          default: DEFAULT_SETTINGS.boat.assumedGmM,
+          exclusiveMinimum: 0,
+          description: 'Used to estimate the roll period when you have not entered one.',
+        }),
         polarPath: {
           type: 'string',
           title: 'Polar file path',
@@ -279,7 +337,8 @@ export const settingsSchema = {
           title: 'Preset',
           enum: [...PRESETS],
           default: DEFAULT_SETTINGS.tolerance.preset,
-          description: 'Conservative flags earlier (×0.75), bold later (×1.25).',
+          description:
+            'Conservative flags earlier (×0.75), bold later (×1.25). Published safety limits and modelling constants stay the same in every preset; each limit below says which it is.',
         },
         overrides: {
           type: 'object',
@@ -311,7 +370,7 @@ export const settingsSchema = {
     },
     writeFreeboard: {
       type: 'boolean',
-      title: 'Show flagged segments in Freeboard (regions and notes)',
+      title: 'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
       default: DEFAULT_SETTINGS.writeFreeboard,
     },
   },

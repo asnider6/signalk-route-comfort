@@ -4,25 +4,30 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LatLon } from '../../src/core/types';
 import { knToMps } from '../../src/core/units';
-import type { Assessment } from '../../src/plugin/store';
+import { createFreeboardWriter, type FreeboardWriter } from '../../src/plugin/freeboard';
 import { createService, ServiceError, type ServiceDeps } from '../../src/plugin/service';
 import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from '../../src/plugin/settings';
-import { createStore } from '../../src/plugin/store';
+import { createStore, SCHEMA_VERSION } from '../../src/plugin/store';
 import { createOpenMeteoSource } from '../../src/sources/openMeteo';
 import { fakeFetch, HOUR, T0, type FakeOptions } from '../helpers/openMeteoFake';
+import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
+import { HOUR_MS, hazard, rated, segment } from '../helpers/reports';
 import { loadFixtureRoute } from '../helpers/routes';
 
 const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
   puget: { name: 'Shilshole to Neah Bay', points: loadFixtureRoute('puget-sound') },
   single: { name: 'One point', points: [{ lat: 47.68, lon: -122.41 }] },
 };
+/** Defaults, plus the one thing a boat must give: its length. */
+const SETTINGS = withDefaults({ boat: { loaM: 11.25 } });
 const POLAR = readFileSync(join(__dirname, '../fixtures/polars/test.csv'), 'utf8');
 
-function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings: PluginSettings = withDefaults({})) {
+function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings: PluginSettings = SETTINGS) {
   const now = (): number => T0;
   const store = createStore(mkdtempSync(join(tmpdir(), 'route-comfort-')));
   const source = createOpenMeteoSource({ fetch: fakeFetch({ now, ...fake }).fetch, now, cacheMinutes: 60 });
   const service = createService({
+    freeboard: { write: () => Promise.resolve(), clear: () => Promise.resolve() },
     getRoute: (id) => Promise.resolve(ROUTES[id]),
     source,
     store,
@@ -52,7 +57,11 @@ describe('createService.assess', () => {
     expect(a.routeName).toBe('Shilshole to Neah Bay');
     expect(a.inputs.departures).toEqual([0, 6, 12, 24].map((h) => new Date(T0 + h * HOUR).toISOString()));
     expect(a.departures).toHaveLength(4);
-    expect(a.ranking).toHaveLength(4);
+    expect(a.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
+    expect(a.boat.draftM.provenance.kind).toBe('estimated');
+    expect(a.departures.map((d) => d.status.safetyLabel)).toHaveLength(4);
+    expect(a).not.toHaveProperty('ranking');
     expect(a.forecast.provider).toBe('Open-Meteo');
     expect(a.forecast.models).toContain('meteofrance_wave');
     expect(a.createdAt).toBe(new Date(T0).toISOString());
@@ -74,14 +83,20 @@ describe('createService.assess', () => {
   });
 
   it('applies a requested tolerance in user units over the settings', async () => {
-    const settings = withDefaults({ tolerance: { preset: 'moderate', overrides: { headWarningHsM: 2 } } });
+    const settings = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'moderate', overrides: { headWarningHsM: 2 } } });
     const a = await setup({}, {}, settings).service.assess({
       routeId: 'puget',
-      tolerance: { preset: 'bold', overrides: { windCautionKn: 20 } },
+      tolerance: { preset: 'bold', overrides: { windWarningKn: 20 } },
     });
     expect(a.inputs.preset).toBe('bold');
-    expect(a.inputs.overrides.windCautionMps).toBeCloseTo(knToMps(20), 9);
+    expect(a.inputs.overrides.windWarningMps).toBeCloseTo(knToMps(20), 9);
     expect(a.inputs.overrides.headWarningHsM).toBe(2);
+  });
+
+  it('warns about a retired override in the request instead of failing', async () => {
+    const a = await setup().service.assess({ routeId: 'puget', tolerance: { overrides: { windCautionKn: 20 } as never } });
+    expect(a.warnings).toContain('Threshold override windCautionKn is no longer used and was ignored');
+    expect(a.inputs.overrides).toEqual({});
   });
 
   it('carries a polar warning and still assesses at the fallback speed', async () => {
@@ -109,8 +124,8 @@ describe('createService.assess', () => {
     ['no departures', { routeId: 'puget', departures: [] }],
     ['too many departures', { routeId: 'puget', departures: Array.from({ length: 13 }, () => new Date(T0).toISOString()) }],
     ['an unknown preset', { routeId: 'puget', tolerance: { preset: 'reckless' } }],
-    ['an unknown threshold', { routeId: 'puget', tolerance: { overrides: { windCautionMps: 10 } } }],
-    ['a negative threshold', { routeId: 'puget', tolerance: { overrides: { windCautionKn: -1 } } }],
+    ['an unknown threshold', { routeId: 'puget', tolerance: { overrides: { bogusMps: 10 } } }],
+    ['a negative threshold', { routeId: 'puget', tolerance: { overrides: { windWarningKn: -1 } } }],
   ])('400s %s', async (_, req) => {
     const e = await failure(setup().service.assess(req as Parameters<ReturnType<typeof setup>['service']['assess']>[0]));
     expect(e.status).toBe(400);
@@ -124,28 +139,16 @@ describe('createService.assess', () => {
 
   it('500s bad plugin settings, naming the setting', async () => {
     const e = await failure(
-      setup({}, {}, withDefaults({ boat: { fallbackSpeedKn: 0 } })).service.assess({ routeId: 'puget' }),
+      setup({}, {}, withDefaults({ boat: { loaM: 11.25, fallbackSpeedKn: 0 } })).service.assess({ routeId: 'puget' }),
     );
     expect(e.status).toBe(500);
     expect(e.message).toMatch(/^Setting boat\.fallbackSpeedKn /);
   });
 
-  it('writes to Freeboard only when the setting is on', async () => {
-    const written: Assessment[] = [];
-    const freeboard = { write: (a: Assessment) => Promise.resolve(void written.push(a)), clear: () => Promise.resolve() };
-    await setup({ freeboard }).service.assess({ routeId: 'puget' });
-    expect(written).toHaveLength(0);
-    const on = withDefaults({ writeFreeboard: true });
-    const a = await setup({ freeboard }, {}, on).service.assess({ routeId: 'puget' });
-    expect(written.map((x) => x.id)).toEqual([a.id]);
-  });
-
-  it('keeps the assessment when Freeboard fails, with a warning', async () => {
-    const freeboard = { write: () => Promise.reject(new Error('resources API down')), clear: () => Promise.resolve() };
-    const { service, store } = setup({ freeboard }, {}, withDefaults({ writeFreeboard: true }));
-    const a = await service.assess({ routeId: 'puget' });
-    expect(a.warnings).toContain('Could not write to Freeboard: resources API down');
-    expect(await store.get(a.id)).toEqual(a);
+  it('500s a boat with no length, with the message that says how to give one', async () => {
+    const e = await failure(setup({}, {}, withDefaults({})).service.assess({ routeId: 'puget' }));
+    expect(e.status).toBe(500);
+    expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
   });
 
   it('runs one assessment at a time and says so to a second caller (M6 review)', async () => {
@@ -171,14 +174,97 @@ describe('createService.assess', () => {
     expect(e.message).toMatch(/^Route needs \d+ segments at \d+(\.\d+)? nm; at most 1000/);
   });
 
-  it('clears a route\'s Freeboard flags when writing them is off', async () => {
-    const cleared: string[] = [];
-    const freeboard = { write: () => Promise.resolve(), clear: (id: string) => Promise.resolve(void cleared.push(id)) };
+  it('makes no Freeboard calls, whether drawing is allowed or not', async () => {
+    const calls: string[] = [];
+    const freeboard: FreeboardWriter = {
+      write: () => Promise.resolve(void calls.push('write')),
+      clear: () => Promise.resolve(void calls.push('clear')),
+    };
     await setup({ freeboard }).service.assess({ routeId: 'puget' });
-    expect(cleared).toEqual(['puget']);
+    await setup({ freeboard }, {}, withDefaults({ boat: { loaM: 11.25 }, writeFreeboard: true })).service.assess({
+      routeId: 'puget',
+    });
+    expect(calls).toEqual([]);
   });
 
   it('leaves the default settings untouched', () => {
     expect(DEFAULT_SETTINGS.tolerance).toEqual({ preset: 'moderate' });
+  });
+});
+
+describe('chart drawing', () => {
+  const D1 = new Date(NOON_MS).toISOString();
+  const D2 = new Date(NOON_MS + 6 * HOUR_MS).toISOString();
+  const warned = (index: number) => segment(index, { options: [rated({ hazards: [hazard('warning')] })] });
+  const stored = assessment({
+    routeId: 'r1',
+    departures: [
+      departureOf(NOON_MS, [warned(0), segment(1)]),
+      departureOf(NOON_MS + 6 * HOUR_MS, [segment(0), warned(1), warned(2)]),
+    ],
+  });
+
+  /** A real writer over fake resources, so what lands on the chart can be read back. */
+  function fakeChart() {
+    const onChart = new Map<string, Record<string, unknown>>();
+    let saved: Record<string, string[]> = {};
+    const freeboard = createFreeboardWriter(
+      {
+        set: (type, id, value) => Promise.resolve(void onChart.set(`${type}/${id}`, value)),
+        delete: (type, id) => Promise.resolve(void onChart.delete(`${type}/${id}`)),
+      },
+      { load: () => Promise.resolve(saved), save: (v) => Promise.resolve(void (saved = v)) },
+    );
+    const notes = (): string[] =>
+      [...onChart.entries()].filter(([k]) => k.startsWith('notes/')).map(([, v]) => String(v.description));
+    return { freeboard, notes, onChart };
+  }
+  const chart = (settings: PluginSettings, freeboard = fakeChart().freeboard) => {
+    const { service, store } = setup({ freeboard }, {}, settings);
+    return { service, store };
+  };
+
+  const on = withDefaults({ boat: { loaM: 11.25 }, writeFreeboard: true });
+  const off = withDefaults({ boat: { loaM: 11.25 } });
+
+  it('400s with the reason when drawing is turned off, and writes nothing', async () => {
+    const w = fakeChart();
+    const c = chart(off, w.freeboard);
+    await c.store.save(stored);
+    const e = await failure(c.service.showOnChart(stored.id, D1));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe('Drawing on the chart is turned off in the plugin settings');
+    expect(w.onChart.size).toBe(0);
+  });
+
+  it('404s an unknown assessment and an unknown departure', async () => {
+    const c = chart(on);
+    await c.store.save(stored);
+    expect((await failure(c.service.showOnChart('00000000-0000-4000-8000-000000000000', D1))).status).toBe(404);
+    const e = await failure(c.service.showOnChart(stored.id, '2030-01-01T00:00:00.000Z'));
+    expect(e.status).toBe(404);
+    expect(e.message).toContain('2030-01-01T00:00:00.000Z');
+  });
+
+  it('draws the chosen departure only, and a second call replaces the first departure\'s notes', async () => {
+    const w = fakeChart();
+    const c = chart(on, w.freeboard);
+    await c.store.save(stored);
+    await c.service.showOnChart(stored.id, D2);
+    expect(w.notes()).toHaveLength(2);
+    expect(w.notes().every((n) => n.includes('departure 2026-06-02 01:00 UTC'))).toBe(true);
+    await c.service.showOnChart(stored.id, D1);
+    expect(w.notes()).toHaveLength(1);
+    expect(w.notes()[0]).toContain('departure 2026-06-01 19:00 UTC');
+  });
+
+  it('clears a route\'s notes even with drawing turned off', async () => {
+    const w = fakeChart();
+    const drawing = chart(on, w.freeboard);
+    await drawing.store.save(stored);
+    await drawing.service.showOnChart(stored.id, D2);
+    expect(w.notes()).toHaveLength(2);
+    await chart(off, w.freeboard).service.clearChart('r1');
+    expect(w.onChart.size).toBe(0);
   });
 });

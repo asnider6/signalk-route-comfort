@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -78,5 +78,53 @@ describe('createStore', () => {
     const a = assessment();
     await store.save(a);
     expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
+  });
+
+  // A v1 document: no schemaVersion, and a score and ranking this plugin no longer makes.
+  const v1 = (): { id: string; routeId: string; createdAt: string; ranking: unknown[] } => ({
+    id: randomUUID(),
+    routeId: 'route-a',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    ranking: [],
+  });
+
+  it('does not list or get a schema 1 document (Review Focus 3)', async () => {
+    const dir = tempDir();
+    const old = v1();
+    writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));
+    const store = createStore(dir);
+    expect(await store.list()).toEqual([]);
+    expect(await store.get(old.id)).toBeUndefined();
+  });
+
+  it('removes a schema 1 document from disk when it saves', async () => {
+    const dir = tempDir();
+    const old = v1();
+    writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));
+    const store = createStore(dir);
+    const a = assessment();
+    await store.save(a);
+    expect(existsSync(join(dir, `${old.id}.json`))).toBe(false);
+    expect(readdirSync(dir)).toEqual([`${a.id}.json`]);
+  });
+
+  it('removes a document of another schema version, but leaves a file that does not parse alone', async () => {
+    const dir = tempDir();
+    const future = { ...v1(), schemaVersion: 3 };
+    const damaged = randomUUID();
+    writeFileSync(join(dir, `${future.id}.json`), JSON.stringify(future));
+    writeFileSync(join(dir, `${damaged}.json`), '{ not json');
+    await createStore(dir).save(assessment());
+    expect(existsSync(join(dir, `${future.id}.json`))).toBe(false);
+    expect(existsSync(join(dir, `${damaged}.json`))).toBe(true);
+  });
+
+  it('keeps a schema 2 document it did not write', async () => {
+    const dir = tempDir();
+    const other = assessment({}, 5);
+    writeFileSync(join(dir, `${other.id}.json`), JSON.stringify(other));
+    const store = createStore(dir);
+    await store.save(assessment({}, 6));
+    expect(await store.get(other.id)).toEqual(other);
   });
 });

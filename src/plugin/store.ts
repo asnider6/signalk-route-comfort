@@ -5,11 +5,16 @@
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RouteAssessment } from '../core/assess';
+import type { BoatProfile } from '../core/boat';
 import type { Preset, Thresholds } from '../core/thresholds';
 import type { ForecastMeta } from '../sources/SeaStateSource';
 import type { PluginSettings } from './settings';
 
+/** 2: conditions, hazards and discomfort by kind, with the boat profile; no score or ranking. */
+export const SCHEMA_VERSION = 2;
+
 export interface Assessment {
+  schemaVersion: typeof SCHEMA_VERSION;
   id: string;
   routeId: string;
   routeName: string | null;
@@ -24,8 +29,9 @@ export interface Assessment {
   forecast: ForecastMeta;
   advisory: string;
   warnings: string[];
+  /** The boat as resolved for this assessment: every figure with where it came from. */
+  boat: BoatProfile;
   departures: RouteAssessment['departures'];
-  ranking: RouteAssessment['ranking'];
 }
 
 export interface AssessmentStore {
@@ -50,7 +56,7 @@ const isMissing = (e: unknown): boolean =>
 function looksLikeAssessment(doc: unknown): doc is Assessment {
   if (typeof doc !== 'object' || doc === null) return false;
   const d = doc as Record<string, unknown>;
-  return typeof d.id === 'string' && typeof d.routeId === 'string' && typeof d.createdAt === 'string';
+  return d.schemaVersion === SCHEMA_VERSION && typeof d.id === 'string' && typeof d.routeId === 'string' && typeof d.createdAt === 'string';
 }
 
 export function createStore(dir: string, maxKept = 50): AssessmentStore {
@@ -82,6 +88,23 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   }
 
+  /** Files of earlier schemas, which parse but which nothing can read: removed on save so they don't pile up. */
+  async function removeOtherSchemas(): Promise<void> {
+    const parsed = await Promise.all(
+      (await ids()).map(async (id) => {
+        try {
+          return { id, doc: JSON.parse(await readFile(file(id), 'utf8')) as unknown };
+        } catch (e) {
+          // Damaged or already gone: not ours to judge. Anything else is a real failure.
+          if (isMissing(e) || e instanceof SyntaxError) return undefined;
+          throw e;
+        }
+      }),
+    );
+    const stale = parsed.filter((p) => p !== undefined && !looksLikeAssessment(p.doc));
+    await Promise.all(stale.map((p) => remove(p?.id ?? '')));
+  }
+
   async function remove(id: string): Promise<boolean> {
     if (!isAssessmentId(id)) return false;
     try {
@@ -101,6 +124,7 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
       const tmp = `${file(a.id)}.tmp`;
       await writeFile(tmp, JSON.stringify(a));
       await rename(tmp, file(a.id));
+      await removeOtherSchemas();
       const kept = await list();
       for (const old of kept.slice(maxKept)) await remove(old.id);
     },

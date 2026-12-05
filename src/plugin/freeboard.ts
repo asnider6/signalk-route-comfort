@@ -1,18 +1,20 @@
 /**
- * Optional Freeboard notes and regions for flagged segments (design §10), off unless writeFreeboard is set.
- * Only the best-ranked departure is drawn. Each assessment of a route replaces the previous set for it.
+ * Optional Freeboard notes and regions for flagged segments (design §10), drawn only when asked for and
+ * only if writeFreeboard is set. One departure is drawn at a time; drawing a route again replaces its notes.
  * Only `notes` and `regions` are ever written: never routes, waypoints or anything on the course.
  */
 import { randomUUID } from 'node:crypto';
 import { destinationPoint, initialBearingRad } from '../core/geo';
-import { segmentFindings, type SegmentResult } from '../core/summary';
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
+import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
+import type { SegmentReport } from '../core/report';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
 
 export interface FreeboardWriter {
-  /** Replace the route's flags with this assessment's. */
-  write(a: Assessment): Promise<void>;
+  /** Replace the route's flags with those of this assessment's departure. */
+  write(a: Assessment, departureIso: string): Promise<void>;
   /** Remove the route's flags. */
   clear(routeId: string): Promise<void>;
 }
@@ -32,24 +34,52 @@ export interface FreeboardState {
 
 export const CORRIDOR_HALF_WIDTH_M = 0.5 * M_PER_NM;
 
-const isFlagged = (s: SegmentResult): boolean =>
-  s.safety === 'caution' || s.safety === 'warning' || s.band === 'rough' || s.band === 'severe';
+/** "2026-12-03T06:00:00.000Z" → "2026-12-03 06:00 UTC". */
+const utc = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-function label(s: SegmentResult): string {
-  if (s.safety === 'caution' || s.safety === 'warning') return `Safety: ${s.safety}`;
-  return `Comfort: ${s.band ?? 'unknown'}`;
+const recommendedOf = (s: SegmentReport): SegmentReport['options'][number] | undefined => s.options[s.recommended];
+
+const isHigh = (level: string): boolean => level === 'high';
+
+/** A segment is drawn when the recommended option has any hazard, or any kind of discomfort at high. */
+const isFlagged = (s: SegmentReport): boolean => {
+  const o = recommendedOf(s);
+  return o !== undefined && (o.hazards.length > 0 || DISCOMFORT_KINDS.some((k) => isHigh(o.discomfort[k].level)));
+};
+
+/** "Safety warning: strong wind, breaking seas", or else "Discomfort high: heel". */
+function label(s: SegmentReport): string {
+  const o = recommendedOf(s);
+  if (o === undefined) return '';
+  const worst = o.hazards.reduce<'caution' | 'warning'>(
+    (w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w),
+    'caution',
+  );
+  const high = DISCOMFORT_KINDS.filter((k) => isHigh(o.discomfort[k].level)).map((k) => DISCOMFORT_LABEL[k]);
+  return o.hazards.length > 0
+    ? `Safety ${worst}: ${o.hazards.map((h) => HAZARD_LABEL[h.kind]).join(', ')}`
+    : `Discomfort high: ${high.join(', ')}`;
 }
 
-function describe(a: Assessment, s: SegmentResult): string {
-  const eta = `${s.startTime.slice(0, 10)} ${s.startTime.slice(11, 16)} UTC`;
-  const reasons = segmentFindings(s).map((f) => f.reason);
-  return `${a.routeName ?? 'Route'}, segment ${s.index + 1}, ETA ${eta}. ${reasons.join('; ')}`;
+function describe(a: Assessment, departureIso: string, s: SegmentReport): string {
+  const o = recommendedOf(s);
+  const hazards = (o?.hazards ?? []).map((h) => `${h.severity}: ${h.reason}`);
+  const discomfort = DISCOMFORT_KINDS.filter((k) => LEVEL_RANK[o?.discomfort[k].level ?? 'none'] >= LEVEL_RANK.moderate).map(
+    (k) => `${DISCOMFORT_LABEL[k]} ${o?.discomfort[k].level ?? ''}`,
+  );
+  const parts = [
+    `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}, ETA ${utc(s.startTime)}.`,
+    o?.onBoard ?? '',
+    hazards.length > 0 ? `Hazards: ${hazards.join('; ')}.` : '',
+    discomfort.length > 0 ? `Discomfort: ${discomfort.join(', ')}.` : '',
+  ];
+  return parts.filter((p) => p !== '').join(' ');
 }
 
 const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
 
 /** A closed ring CORRIDOR_HALF_WIDTH_M either side of the segment, square to its course at each end. */
-function corridor(s: SegmentResult): [number, number][] {
+function corridor(s: SegmentReport): [number, number][] {
   const bearing = initialBearingRad(s.start, s.end);
   // The final bearing at the end: the reverse of the initial bearing from the end back to the start.
   const endBearing = initialBearingRad(s.end, s.start) + Math.PI;
@@ -97,17 +127,19 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
   }
 
   return {
-    write: (a) =>
+    write: (a, departureIso) =>
       exclusive(async () => {
+        const wanted = Date.parse(departureIso);
+        const departure = a.departures.find((d) => Date.parse(d.summary.departure) === wanted);
+        // Checked first, so a bad request leaves the chart as it was.
+        if (departure === undefined) throw new Error(`Assessment has no departure at ${departureIso}`);
+        const when = departure.summary.departure;
         const all = await state.load();
         const written = await remove(all[a.routeId] ?? []);
         try {
-          const best = a.ranking.find((r) => r.rank === 1)?.departure;
-          const departure = a.departures.find((d) => d.summary.departure === best);
-          for (const s of departure?.segments ?? []) {
-            if (!isFlagged(s)) continue;
+          for (const s of departure.segments.filter(isFlagged)) {
             const name = label(s);
-            const description = describe(a, s);
+            const description = describe(a, when, s);
             const noteId = randomUUID();
             const regionId = randomUUID();
             await resources.set('regions', regionId, {
@@ -116,9 +148,9 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
               feature: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [corridor(s)] }, properties: {} },
             });
             written.push(`regions/${regionId}`);
-            // The server's note schema uses title; older clients read name.
+            // The server's note schema uses title; older clients read name. The title says which departure.
             await resources.set('notes', noteId, {
-              title: name,
+              title: `${name} (departure ${utc(when)})`,
               name,
               description,
               position: { latitude: s.mid.lat, longitude: s.mid.lon },

@@ -5,6 +5,7 @@
 import type { PluginRouter } from '@signalk/server-api';
 import type { Request, Response } from 'express';
 import { ServiceError, type AssessRequest, type AssessmentService } from './service';
+import type { PluginSettings } from './settings';
 import type { AssessmentStore } from './store';
 
 function fail(res: Response, e: unknown): void {
@@ -12,7 +13,12 @@ function fail(res: Response, e: unknown): void {
   res.status(status).json({ error: e instanceof Error ? e.message : String(e) });
 }
 
-export function registerRoutes(router: PluginRouter, service: AssessmentService, store: AssessmentStore): void {
+export function registerRoutes(
+  router: PluginRouter,
+  service: AssessmentService,
+  store: AssessmentStore,
+  settings: () => PluginSettings,
+): void {
   router.access('readwrite').post('/assess', (req: Request, res: Response) => {
     const body: unknown = req.body;
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -53,10 +59,46 @@ export function registerRoutes(router: PluginRouter, service: AssessmentService,
             routeName: a.routeName,
             createdAt: a.createdAt,
             forecast: a.forecast,
-            ranking: a.ranking,
+            departures: a.departures.map((d) => ({
+              departure: d.summary.departure,
+              headline: d.summary.headline,
+              hazards: d.summary.hazards.length,
+            })),
           })),
         ),
       )
+      .catch((e: unknown) => {
+        fail(res, e);
+      });
+  });
+
+  // What this plugin may do, so the web app can hide what is turned off.
+  router.access('readonly').get('/capabilities', (_req: Request, res: Response) => {
+    try {
+      res.json({ chartDrawing: settings().writeFreeboard });
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+
+  router.access('readwrite').post('/assessments/:id/chart', (req: Request, res: Response) => {
+    const departure: unknown = (req.body as { departure?: unknown } | undefined)?.departure;
+    if (typeof departure !== 'string' || departure === '') {
+      fail(res, new ServiceError(400, 'departure is required: the ISO 8601 time of the departure to draw'));
+      return;
+    }
+    service
+      .showOnChart(req.params.id ?? '', departure)
+      .then(() => res.status(204).end())
+      .catch((e: unknown) => {
+        fail(res, e);
+      });
+  });
+
+  router.access('readwrite').delete('/chart/:routeId', (req: Request, res: Response) => {
+    service
+      .clearChart(req.params.routeId ?? '')
+      .then(() => res.status(204).end())
       .catch((e: unknown) => {
         fail(res, e);
       });
