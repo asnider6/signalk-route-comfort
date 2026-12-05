@@ -6,10 +6,10 @@
 import { estimatedFields, type BoatFields, type BoatProfile } from '../src/core/boat';
 import type { ConditionsRecord } from '../src/core/conditions';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
-import { fmtDeg, fmtKn, fmtM, fmtS, sideLabel, waveLabel } from '../src/core/format';
+import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from '../src/core/format';
 import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
 import type { Provenance, Valued } from '../src/core/provenance';
-import { isForecastGap, segmentHazards, type AssessedOption, type SegmentReport } from '../src/core/report';
+import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport } from '../src/core/report';
 import type { SegmentMode } from '../src/core/timeline';
 import { mpsToKn, radToDeg } from '../src/core/units';
 import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
@@ -37,7 +37,7 @@ export interface DepartureCard {
   readonly discomfortLines: readonly string[];
   readonly nightLabel: string;
   readonly complete: boolean;
-  /** "Whole passage", or how many segments are past the forecast. */
+  /** "Whole passage", or how many segments have each kind of forecast gap (the shared gap rule). */
   readonly forecastLabel: string;
 }
 
@@ -105,9 +105,6 @@ const formatTime = (iso: string, timeZone: string): string =>
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Whole hours, or "under 1 h" when it rounds to 0: the same rule as the core's unknown-hours text. */
-const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : 'under 1 h');
-
 const PART_ONLY = ' (forecast part only)';
 const NONE_IN_PART = 'None in the forecast part';
 
@@ -125,9 +122,22 @@ function slowerLabel(slowerHours: number | null): string {
   return Math.round(slowerHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(slowerHours)}`;
 }
 
+const GAP_COUNT_TEXT: Readonly<Record<ForecastGap, string>> = {
+  missing: 'without a forecast',
+  noSeaState: 'with the sea state unknown',
+  noWaveDirections: 'with wave directions unknown',
+};
+
+/** "Whole passage", or "2 of 10 segments without a forecast, 3 with the sea state unknown". */
 function forecastLabel(d: Departure): string {
-  const past = d.segments.filter((s) => s.mode === 'noForecast').length;
-  return d.summary.complete ? 'Whole passage' : `${past} of ${d.segments.length} segments without a forecast`;
+  if (d.summary.complete) return 'Whole passage';
+  const coverage = d.segments.map((s) => forecastCoverage(s));
+  const total = d.segments.length;
+  if (total === 0) return 'No segments';
+  return FORECAST_GAPS.map((g) => ({ g, n: coverage.filter((c) => c === g).length }))
+    .filter(({ n }) => n > 0)
+    .map(({ g, n }, i) => (i === 0 ? `${n} of ${total} segments ${GAP_COUNT_TEXT[g]}` : `${n} ${GAP_COUNT_TEXT[g]}`))
+    .join(', ');
 }
 
 /** "Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00": which route and run the page is showing. */
@@ -206,13 +216,15 @@ const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
 
 const SEVERITY_WORD: Readonly<Record<Hazard['severity'], string>> = { caution: 'Caution', warning: 'Warning' };
 
-function safetyOf(hazards: readonly Hazard[], gap: boolean): { readonly label: string; readonly className: string } {
+/** The hazards shown; else the gap (never "None" where a check could not run); else None. */
+function safetyOf(hazards: readonly Hazard[], coverage: ForecastCoverage): { readonly label: string; readonly className: string } {
   if (hazards.length > 0) {
     const worst = hazards.reduce((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w.severity] ? h : w));
     const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
     return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(', ')}`, className: `safety-${worst.severity}` };
   }
-  return gap ? { label: 'Unknown', className: 'safety-unknown' } : { label: 'None', className: 'safety-none' };
+  if (coverage === 'complete') return { label: 'None', className: 'safety-none' };
+  return { label: coverage === 'missing' ? 'Unknown' : GAP_TEXT[coverage], className: 'safety-unknown' };
 }
 
 const SHOWN_LEVELS: readonly Level[] = ['moderate', 'high', 'unknown'];
@@ -381,10 +393,9 @@ const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
 function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string): SegmentRow {
   const chosen = chosenOption(s, selection);
   const picked = s.options[chosen];
-  // The same gap rule as the Freeboard notes, applied to the option shown.
-  const gap = picked === undefined || isForecastGap({ ...s, recommended: chosen });
+  // The same gap rule as the Freeboard notes and the departure summary, applied to the option shown.
   const hazards = picked?.hazards ?? [];
-  const safety = safetyOf(hazards, gap);
+  const safety = safetyOf(hazards, forecastCoverage(s, chosen));
   return {
     index: s.index,
     number: s.index + 1,

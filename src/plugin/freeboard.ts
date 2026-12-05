@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { destinationPoint, initialBearingRad } from '../core/geo';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
-import { isForecastGap as isGap, segmentHazards, type SegmentReport } from '../core/report';
+import { hoursPhrase } from '../core/format';
+import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from '../core/report';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
@@ -49,26 +50,42 @@ const isFlagged = (s: SegmentReport): boolean => {
 
 const HOUR_MS = 3_600_000;
 
-/** Whole hours, or "under 1 h" when it rounds to 0: the same rule as the headline's unknown-hours text. */
-const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : 'under 1 h');
+interface GapRun {
+  readonly gap: ForecastGap;
+  readonly segments: readonly SegmentReport[];
+}
 
-/** Runs of consecutive gap segments, in order. */
-const gapRuns = (segments: readonly SegmentReport[]): readonly (readonly SegmentReport[])[] =>
-  segments.reduce<readonly (readonly SegmentReport[])[]>((runs, s, i) => {
-    if (!isGap(s)) return runs;
+/** Runs of consecutive segments with the same kind of forecast gap (the shared gap rule), in order. */
+const gapRuns = (segments: readonly SegmentReport[]): readonly GapRun[] =>
+  segments.reduce<readonly GapRun[]>((runs, s, i) => {
+    const gap = forecastCoverage(s);
+    if (gap === 'complete') return runs;
     const previous = segments[i - 1];
     const last = runs[runs.length - 1];
-    return previous !== undefined && isGap(previous) && last !== undefined
-      ? [...runs.slice(0, -1), [...last, s]]
-      : [...runs, [s]];
+    return previous !== undefined && forecastCoverage(previous) === gap && last !== undefined
+      ? [...runs.slice(0, -1), { gap, segments: [...last.segments, s] }]
+      : [...runs, { gap, segments: [s] }];
   }, []);
 
-const gapDescription = (a: Assessment, departureIso: string, run: readonly SegmentReport[]): string => {
-  const hours = run.reduce((sum, s) => sum + (Date.parse(s.endTime) - Date.parse(s.startTime)) / HOUR_MS, 0);
-  const first = (run[0]?.index ?? 0) + 1;
-  const last = (run[run.length - 1]?.index ?? 0) + 1;
+/** The note's name for each kind of gap. */
+const GAP_NAME: Readonly<Record<ForecastGap, string>> = {
+  missing: 'Forecast unknown',
+  noSeaState: 'Sea state unknown',
+  noWaveDirections: 'Wave directions unknown',
+};
+
+const GAP_NOTE: Readonly<Record<ForecastGap, (hours: string, where: string) => string>> = {
+  missing: (h, w) => `No forecast for ${h}, ${w}.`,
+  noSeaState: (h, w) => `Sea state unknown for ${h}, ${w}: only the wind checks ran.`,
+  noWaveDirections: (h, w) => `Wave directions unknown for ${h}, ${w}: only the wind and sea height checks ran.`,
+};
+
+const gapDescription = (a: Assessment, departureIso: string, run: GapRun): string => {
+  const hours = run.segments.reduce((sum, s) => sum + (Date.parse(s.endTime) - Date.parse(s.startTime)) / HOUR_MS, 0);
+  const first = (run.segments[0]?.index ?? 0) + 1;
+  const last = (run.segments[run.segments.length - 1]?.index ?? 0) + 1;
   const where = first === last ? `segment ${first}` : `segments ${first}\u2013${last}`;
-  return `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}. No forecast for ${hoursPhrase(hours)}, ${where}.`;
+  return `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}. ${GAP_NOTE[run.gap](hoursPhrase(hours), where)}`;
 };
 
 /** "Safety warning: strong wind, breaking seas", or else "Discomfort high: heel". */
@@ -163,12 +180,12 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
         const written = await remove(all[a.routeId] ?? []);
         try {
           for (const run of gapRuns(departure.segments)) {
-            const first = run[0];
+            const first = run.segments[0];
             if (first === undefined) continue;
             const noteId = randomUUID();
             await resources.set('notes', noteId, {
-              title: `Forecast unknown (departure ${utc(when)})`,
-              name: 'Forecast unknown',
+              title: `${GAP_NAME[run.gap]} (departure ${utc(when)})`,
+              name: GAP_NAME[run.gap],
               description: gapDescription(a, when, run),
               position: { latitude: first.mid.lat, longitude: first.mid.lon },
             });

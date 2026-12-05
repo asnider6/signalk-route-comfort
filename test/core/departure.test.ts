@@ -8,7 +8,7 @@ import {
 } from "../../src/core/departure";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { MODERATE, resolveThresholds } from "../../src/core/thresholds";
-import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment } from "../helpers/reports";
+import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment, windOnly } from "../helpers/reports";
 
 const heelSeg = (i: number, level: "moderate" | "high", hours = 1) =>
   segment(i, { hours, options: [rated({ heel: level })] });
@@ -60,9 +60,11 @@ describe("summarizeDeparture", () => {
     expect(s.discomfortHours.heel.unknown).toBe(2);
   });
 
-  it("counts a segment with unknown seasickness as unknown, for that kind only", () => {
-    const s = summarize([segment(0, { hours: 3, options: [rated({ levels: { seasickness: "unknown" } })] })]);
+  it("counts a segment with wind but no wave data as unknown hours, and unknown only for the kinds that need waves", () => {
+    const s = summarize([segment(0, { hours: 3, options: [windOnly()] })]);
     expect(s.unknownHours).toBe(3);
+    expect(s.gapHours).toEqual({ missing: 0, noSeaState: 3, noWaveDirections: 0 });
+    expect(s.complete).toBe(false);
     expect(s.discomfortHours.seasickness.unknown).toBe(3);
     expect(s.discomfortHours.heel.unknown).toBe(0);
   });
@@ -90,7 +92,7 @@ describe("summarizeDeparture", () => {
 
   it("does not rank: no score or rank fields", () => {
     expect(Object.keys(summarize([quietSeg(0)])).sort()).toEqual(
-      ["arrival", "complete", "departure", "discomfortHours", "hazards", "headline", "legTacks", "nightHours", "slowerThanFastestHours", "totalHours", "unknownHours"],
+      ["arrival", "complete", "departure", "discomfortHours", "gapHours", "hazards", "headline", "legTacks", "nightHours", "slowerThanFastestHours", "totalHours", "unknownHours"],
     );
   });
 });
@@ -118,20 +120,18 @@ describe("headline", () => {
 
   it("never says No hazards found throughout over unknown hours", () => {
     expect(of([quietSeg(0), quietSeg(1), noForecast(2), noForecast(3)])).toBe(
-      "No hazards where the forecast is complete. Sea state unknown for 2 h. No moderate or worse discomfort where the forecast is complete.",
+      "No hazards where the forecast is complete. No forecast for 2 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
   it("does not say No hazards found throughout over unknown time that rounds to nothing", () => {
     expect(of([quietSeg(0, 5), noForecast(1, 0.4)])).toBe(
-      "No hazards where the forecast is complete. Sea state unknown for under 1 h. No moderate or worse discomfort where the forecast is complete.",
+      "No hazards where the forecast is complete. No forecast for under 1 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
-  it("gives no discomfort sentence when every hour is unknown", () => {
-    expect(of([noForecast(0, 2), noForecast(1, 1)])).toBe(
-      "No hazards where the forecast is complete. Sea state unknown for 3 h.",
-    );
+  it("says only that there is no forecast to assess when every hour is missing: no hazard or discomfort sentence", () => {
+    expect(of([noForecast(0, 2), noForecast(1, 1)])).toBe("No forecast to assess for the whole passage.");
   });
 
   it("says moderate or worse discomfort occurred when no stretch reaches an hour", () => {
@@ -148,7 +148,7 @@ describe("headline", () => {
 
   it("reports unknown hours with hazards present too", () => {
     expect(of([segment(0, { options: [rated({ hazards: [hazard("caution")] })] }), noForecast(1)])).toBe(
-      "Safety hazards on 1 segment: strong wind. Sea state unknown for 1 h. No moderate or worse discomfort where the forecast is complete.",
+      "Safety hazards on 1 segment: strong wind. No forecast for 1 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
@@ -159,7 +159,7 @@ describe("headline", () => {
   it("a noForecast segment breaks a run", () => {
     // 1 h + gap + 1 h: two runs of 1 h; the first is kept (longest, first on a tie). The gap hour is unknown.
     expect(of([heelSeg(0, "moderate"), noForecast(1), heelSeg(2, "moderate")])).toBe(
-      "No hazards where the forecast is complete. Sea state unknown for 1 h. Moderate heel for 1 h from segment 1.",
+      "No hazards where the forecast is complete. No forecast for 1 h. Moderate heel for 1 h from segment 1.",
     );
   });
 
@@ -205,7 +205,7 @@ describe("headline", () => {
   });
 
   it("is a pure function of segments and the summary's hazards and unknown hours", () => {
-    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0 })).toBe("No hazards found throughout. No moderate or worse discomfort.");
+    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0, gapHours: { missing: 0, noSeaState: 0, noWaveDirections: 0 } })).toBe("No hazards found throughout. No moderate or worse discomfort.");
   });
 });
 
@@ -245,9 +245,15 @@ describe("departureStatus", () => {
     ) as DepartureSummary["discomfortHours"],
     nightHours: 0,
     unknownHours: 0,
+    gapHours: { missing: 0, noSeaState: 0, noWaveDirections: 0 },
     headline: "",
     legTacks: [],
   };
+  /** Gap hours with no forecast at all. */
+  const noForecastFor = (hours: number): Pick<DepartureSummary, "unknownHours" | "gapHours"> => ({
+    unknownHours: hours,
+    gapHours: { missing: hours, noSeaState: 0, noWaveDirections: 0 },
+  });
   const hz = (severity: "warning" | "caution", kind: "strongWind" | "breakingSeas", segmentIndex: number) => ({
     ...hazard(severity, kind),
     tack: "direct" as const,
@@ -297,7 +303,7 @@ describe("departureStatus", () => {
   });
 
   it("flags short gaps as under 1 h and says where the forecast is complete", () => {
-    const r = departureStatus({ ...base, unknownHours: 0.4 }, MODERATE);
+    const r = departureStatus({ ...base, ...noForecastFor(0.4) }, MODERATE);
     expect(r.safety).toBe("none");
     expect(r.forecastGaps).toBe(true);
     expect(r.gapsLabel).toBe("Forecast gaps: under 1 h");
@@ -305,14 +311,14 @@ describe("departureStatus", () => {
   });
 
   it("rounds whole gap hours", () => {
-    expect(departureStatus({ ...base, unknownHours: 2 }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
-    expect(departureStatus({ ...base, unknownHours: 1.6 }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
+    expect(departureStatus({ ...base, ...noForecastFor(2) }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
+    expect(departureStatus({ ...base, ...noForecastFor(1.6) }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
   });
 
   it("never says safe in a label or reason", () => {
     const all = [
       base,
-      { ...base, unknownHours: 3 },
+      { ...base, ...noForecastFor(3) },
       { ...base, hazards: [hz("caution", "strongWind", 0)] },
       { ...base, hazards: [hz("warning", "strongWind", 0)] },
     ].flatMap((s) => {
@@ -326,7 +332,7 @@ describe("departureStatus", () => {
 
   it("says nothing to assess for no segments, never no hazards found", () => {
     [0, NaN, Infinity, -1].forEach((totalHours) => {
-      const r = departureStatus({ ...base, totalHours, unknownHours: 3 }, MODERATE);
+      const r = departureStatus({ ...base, totalHours, ...noForecastFor(3) }, MODERATE);
       expect(r).toMatchObject({
         safety: "none",
         safetyLabel: "Nothing to assess",
@@ -338,7 +344,7 @@ describe("departureStatus", () => {
   });
 
   it("says no forecast to assess when every hour is unknown", () => {
-    const r = departureStatus({ ...base, unknownHours: 10 }, MODERATE);
+    const r = departureStatus({ ...base, ...noForecastFor(10) }, MODERATE);
     expect(r).toMatchObject({
       safety: "none",
       safetyLabel: "No forecast to assess",
@@ -347,7 +353,7 @@ describe("departureStatus", () => {
       gapsLabel: "Forecast gaps: 10 h",
     });
     expect(r.safetyReason).not.toMatch(/where the forecast is complete/);
-    expect(departureStatus({ ...base, unknownHours: 12 }, MODERATE).safetyLabel).toBe("No forecast to assess");
+    expect(departureStatus({ ...base, ...noForecastFor(12) }, MODERATE).safetyLabel).toBe("No forecast to assess");
   });
 
   it("reads a wholly unknown passage as unknown despite float noise in the hour sums", () => {
@@ -364,11 +370,11 @@ describe("departureStatus", () => {
   });
 
   it("still reads partial gaps as no hazards where the forecast is complete", () => {
-    expect(departureStatus({ ...base, unknownHours: 9.9 }, MODERATE).safetyLabel).toBe("No hazards found");
+    expect(departureStatus({ ...base, ...noForecastFor(9.9) }, MODERATE).safetyLabel).toBe("No hazards found");
   });
 
   it("never puts NaN in a chip or label", () => {
-    const r = departureStatus(withHeel(NaN, 1, { unknownHours: NaN }), MODERATE);
+    const r = departureStatus(withHeel(NaN, 1, { ...noForecastFor(NaN) }), MODERATE);
     expect(JSON.stringify(r)).not.toMatch(/NaN|null.*NaN/);
     expect(r.gapsLabel).toBeNull();
     expect(r.forecastGaps).toBe(false);
@@ -408,7 +414,7 @@ describe("departureStatus", () => {
   it("gives no chip for kinds without moderate or high hours, or from unknown hours alone", () => {
     const s: DepartureSummary = {
       ...base,
-      unknownHours: 10,
+      ...noForecastFor(10),
       discomfortHours: { ...base.discomfortHours, heel: { moderate: 0, high: 0, unknown: 10 } },
     };
     expect(departureStatus(s, MODERATE).chips).toEqual([]);

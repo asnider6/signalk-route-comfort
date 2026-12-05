@@ -52,7 +52,7 @@ describe('a forecast with waves but no wind, through the whole chain', () => {
     const card = departureCards(a, TZ)[0];
     expect(card?.safetyLabel).toBe('No forecast to assess');
     expect(card?.gapsBadge).not.toBeNull();
-    expect(card?.headline).toContain('Sea state unknown');
+    expect(card?.headline).toBe('No forecast to assess for the whole passage.');
     expect(card?.headline).not.toContain('No hazards found throughout');
   });
 

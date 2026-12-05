@@ -14,6 +14,8 @@ export const fmtM = (m: number): string => `${oneDp(m)} m`;
 export const fmtS = (s: number): string => `${oneDp(s)} s`;
 export const fmtHz = (hz: number): string => `${hz.toFixed(2)} Hz`;
 export const fmtSteep = (x: number): string => x.toFixed(3);
+/** Whole hours, or "under 1 h" when it rounds to 0: the one rule for every hours-of-gap or stretch text. */
+export const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : "under 1 h");
 export const fmtDeg = (rad: number): string => `${((Math.round(radToDeg(rad)) % 360) + 360) % 360}°`;
 
 const WAVE_LABELS: Record<WaveKind, string> = {

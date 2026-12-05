@@ -99,10 +99,35 @@ export function segmentHazards(s: SegmentReport, shown: number = s.recommended):
 }
 
 /**
- * A forecast gap: no forecast for the segment, or nothing known about its discomfort (every kind unknown) and no
- * hazard found. A chart or table with no mark over a gap reads as calm, so every layer marks it the same way.
+ * How much of a segment's forecast the checks could use: the one gap rule (reviews I1, I2). Every layer (rows, lanes,
+ * Freeboard, the departure's unknown hours, completeness, badge and headline) reads it, because a chart or table
+ * with no mark over a gap reads as calm.
+ * - missing: no forecast for the segment, or nothing known about its discomfort (every kind unknown) and no hazard;
+ * - noSeaState: wind but no wave data at all, so only the wind checks ran;
+ * - noWaveDirections: wind and a combined sea height with no direction or period, so only wind and height checks ran;
+ * - complete: wind and a breakdown of the sea by system.
  */
-export const isForecastGap = (s: SegmentReport): boolean => {
-  const o = s.options[s.recommended];
-  return o === undefined || (o.hazards.length === 0 && DISCOMFORT_KINDS.every((k) => o.discomfort[k].level === "unknown"));
+export type ForecastCoverage = "complete" | "noWaveDirections" | "noSeaState" | "missing";
+export type ForecastGap = Exclude<ForecastCoverage, "complete">;
+
+export const FORECAST_GAPS: readonly ForecastGap[] = ["missing", "noSeaState", "noWaveDirections"] as const;
+
+/** The gap for the option shown (the recommended one unless given). */
+export const forecastCoverage = (s: SegmentReport, shown: number = s.recommended): ForecastCoverage => {
+  const o = s.options[shown];
+  if (o === undefined || (o.hazards.length === 0 && DISCOMFORT_KINDS.every((k) => o.discomfort[k].level === "unknown"))) {
+    return "missing";
+  }
+  if (o.conditions.waves !== null) return "complete";
+  return o.conditions.combinedOnly === null ? "noSeaState" : "noWaveDirections";
 };
+
+export const isForecastGap = (s: SegmentReport, shown: number = s.recommended): boolean =>
+  forecastCoverage(s, shown) !== "complete";
+
+/** What each gap is, in a few words, for a row's safety cell, a note or a headline. */
+export const GAP_TEXT: Readonly<Record<ForecastGap, string>> = {
+  missing: "No forecast",
+  noSeaState: "Sea state unknown (wind checks only)",
+  noWaveDirections: "Wave directions unknown (wind and height checks only)",
+} as const;

@@ -22,6 +22,18 @@ export const quietInput = (option: Partial<SailedOption> = {}): RecordInput => (
 
 export const quiet = (option: Partial<SailedOption> = {}): AssessedOption => assessOption(quietInput(option), MODERATE);
 
+/** Wind but no wave data at all (no marine cell near the coast): only the wind checks can run. */
+export const windOnly = (option: Partial<SailedOption> = {}): AssessedOption => {
+  const input = quietInput(option);
+  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE);
+};
+
+/** Wind and a combined sea height with no direction or period. */
+export const combinedOnly = (hsM: number, option: Partial<SailedOption> = {}): AssessedOption => {
+  const input = quietInput(option);
+  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: hsM } }, MODERATE);
+};
+
 export const hazard = (severity: Hazard["severity"], kind: Hazard["kind"] = "strongWind"): Hazard => ({
   kind,
   severity,

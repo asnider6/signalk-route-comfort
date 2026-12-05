@@ -3,9 +3,19 @@
  * The skipper decides; this says what each departure holds.
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
+import { hoursPhrase } from "./format";
 import { HAZARD_LABEL } from "./hazards";
 import type { Thresholds } from "./thresholds";
-import { segmentHazards, type AssessedOption, type SegmentReport, type TackHazard } from "./report";
+import {
+  FORECAST_GAPS,
+  forecastCoverage,
+  isForecastGap,
+  segmentHazards,
+  type AssessedOption,
+  type ForecastGap,
+  type SegmentReport,
+  type TackHazard,
+} from "./report";
 
 const HOUR_MS = 3600_000;
 /** Hours; absorbs float noise when a sum of segment hours is compared with arrival minus departure. */
@@ -36,15 +46,17 @@ export interface DepartureSummary {
   readonly departure: string;
   readonly arrival: string;
   readonly totalHours: number;
-  /** false when any segment is past the forecast. */
+  /** true when every segment's forecast is complete (the shared gap rule, `forecastCoverage`). */
   readonly complete: boolean;
   /** Hours slower than the fastest complete departure; null for an incomplete one. Set by withTimeDifferences. */
   readonly slowerThanFastestHours: number | null;
   readonly hazards: readonly SegmentHazard[];
   readonly discomfortHours: Readonly<Record<DiscomfortKind, DiscomfortHours>>;
   readonly nightHours: number;
-  /** Hours with no wave breakdown or no forecast at all. */
+  /** Hours of forecast gaps of any kind (the shared gap rule): the sum of gapHours. */
   readonly unknownHours: number;
+  /** Hours of each kind of gap. */
+  readonly gapHours: Readonly<Record<ForecastGap, number>>;
   readonly headline: string;
   readonly legTacks: readonly LegTack[];
 }
@@ -86,9 +98,10 @@ const discomfortHoursFor = (segments: readonly SegmentReport[], kind: Discomfort
   unknown: hoursWhere(segments, (s) => (levelOf(s, kind) ?? "unknown") === "unknown"),
 });
 
-/** noForecast segments, and segments whose seasickness level is unknown (no wave breakdown). */
-const unknownHoursOf = (segments: readonly SegmentReport[]): number =>
-  hoursWhere(segments, (s) => (levelOf(s, "seasickness") ?? "unknown") === "unknown");
+const gapHoursOf = (segments: readonly SegmentReport[]): Readonly<Record<ForecastGap, number>> =>
+  Object.fromEntries(
+    FORECAST_GAPS.map((g) => [g, hoursWhere(segments, (s) => forecastCoverage(s) === g)]),
+  ) as Readonly<Record<ForecastGap, number>>;
 
 interface Stretch {
   readonly kind: DiscomfortKind;
@@ -144,20 +157,32 @@ const stretchText = (s: Stretch, first: boolean): string => {
   return `${level} ${DISCOMFORT_LABEL[s.kind]} for ${Math.round(s.hours)} h from segment ${s.startIndex + 1}`;
 };
 
-const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number): string => {
+const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number, totalHours: number): string => {
   if (hazards.length === 0) {
-    return unknownHours === 0 ? "No hazards found throughout." : "No hazards where the forecast is complete.";
+    return unknownHours === 0
+      ? "No hazards found throughout."
+      : allUnknown(unknownHours, totalHours)
+        ? "No hazards found by the checks that could run."
+        : "No hazards where the forecast is complete.";
   }
   const n = new Set(hazards.map((h) => h.segmentIndex)).size;
   const labels = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
   return `Safety hazards on ${n} segment${n === 1 ? "" : "s"}: ${labels.join(", ")}.`;
 };
 
-/** Whole hours, or "under 1 h" when it rounds to 0; the one rule for every unknown-hours text. */
-const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : "under 1 h");
+const GAP_PHRASE: Readonly<Record<ForecastGap, (hours: string) => string>> = {
+  missing: (h) => `no forecast for ${h}`,
+  noSeaState: (h) => `sea state unknown for ${h} (wind checks only)`,
+  noWaveDirections: (h) => `wave directions unknown for ${h} (wind and height checks only)`,
+};
 
-const unknownSentence = (unknownHours: number): readonly string[] =>
-  unknownHours <= 0 ? [] : [`Sea state unknown for ${hoursPhrase(unknownHours)}.`];
+/** "No forecast for 2 h; sea state unknown for 3 h (wind checks only)." Nothing when there is no gap. */
+const gapSentence = (gapHours: Readonly<Record<ForecastGap, number>>): readonly string[] => {
+  const text = FORECAST_GAPS.filter((g) => gapHours[g] > 0)
+    .map((g) => GAP_PHRASE[g](hoursPhrase(gapHours[g])))
+    .join("; ");
+  return text === "" ? [] : [`${text.charAt(0).toUpperCase()}${text.slice(1)}.`];
+};
 
 /** The discomfort sentence, never calm over unknown or short data (spec §10). null when every hour is unknown. */
 const discomfortSentence = (
@@ -175,12 +200,17 @@ const discomfortSentence = (
 
 export function headline(
   segments: readonly SegmentReport[],
-  s: Pick<DepartureSummary, "hazards" | "unknownHours">,
+  s: Pick<DepartureSummary, "hazards" | "unknownHours" | "gapHours">,
 ): string {
   if (segments.length === 0) return "No segments to assess.";
+  const totalHours = sum(segments.map(hoursOf));
+  // A wholly missing forecast has nothing to report: no sentence about hazards, not even a vacuous one.
+  if (s.hazards.length === 0 && allUnknown(s.gapHours.missing, totalHours)) {
+    return "No forecast to assess for the whole passage.";
+  }
   return [
-    safetySentence(s.hazards, s.unknownHours),
-    ...unknownSentence(s.unknownHours),
+    safetySentence(s.hazards, s.unknownHours, totalHours),
+    ...gapSentence(s.gapHours),
     ...[discomfortSentence(segments, stretchesOf(segments), s.unknownHours)].filter((x): x is string => x !== null),
   ].join(" ");
 }
@@ -191,12 +221,13 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
   const hazards = segments.flatMap((s) =>
     segmentHazards(s).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })),
   );
-  const unknownHours = unknownHoursOf(segments);
+  const gapHours = gapHoursOf(segments);
+  const unknownHours = sum(FORECAST_GAPS.map((g) => gapHours[g]));
   return {
     departure: new Date(departureMs).toISOString(),
     arrival: new Date(arrivalMs).toISOString(),
     totalHours: (arrivalMs - departureMs) / HOUR_MS,
-    complete: segments.length > 0 && segments.every((s) => s.mode !== "noForecast"),
+    complete: segments.length > 0 && !segments.some((s) => isForecastGap(s)),
     slowerThanFastestHours: null,
     hazards,
     discomfortHours: Object.fromEntries(
@@ -204,7 +235,8 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
     ) as Readonly<Record<DiscomfortKind, DiscomfortHours>>,
     nightHours: hoursWhere(segments, (s) => chosen(s)?.conditions.night === true),
     unknownHours,
-    headline: headline(segments, { hazards, unknownHours }),
+    gapHours,
+    headline: headline(segments, { hazards, unknownHours, gapHours }),
     legTacks: legTacks(segments),
   };
 }
@@ -255,18 +287,24 @@ const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
 };
 
 /** What a passage with no usable data reads as: never "no hazards found" (review of Task 9b). */
-type DataState = "ok" | "noSegments" | "noForecast";
+type DataState = "ok" | "noSegments" | "noForecast" | "noCompletePart";
 
-const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours">): DataState =>
+const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours" | "gapHours">): DataState =>
   !Number.isFinite(s.totalHours) || s.totalHours <= 0
     ? "noSegments"
-    : allUnknown(s.unknownHours, s.totalHours)
+    : allUnknown(s.gapHours.missing, s.totalHours)
       ? "noForecast"
-      : "ok";
+      : allUnknown(s.unknownHours, s.totalHours)
+        ? "noCompletePart"
+        : "ok";
 
 const NO_DATA_TEXT: Readonly<Record<Exclude<DataState, "ok">, { readonly label: string; readonly reason: string }>> = {
   noSegments: { label: "Nothing to assess", reason: "No segments to assess" },
   noForecast: { label: "No forecast to assess", reason: "No forecast for the whole passage" },
+  noCompletePart: {
+    label: "No complete forecast",
+    reason: "No part of the passage has a complete forecast; the checks that could run found no hazard",
+  },
 };
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
