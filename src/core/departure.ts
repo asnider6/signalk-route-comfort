@@ -3,9 +3,9 @@
  * The skipper decides; this says what each departure holds.
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
-import { HAZARD_LABEL, type Hazard } from "./hazards";
+import { HAZARD_LABEL } from "./hazards";
 import type { Thresholds } from "./thresholds";
-import type { AssessedOption, SegmentReport } from "./report";
+import { segmentHazards, type AssessedOption, type SegmentReport, type TackHazard } from "./report";
 
 const HOUR_MS = 3600_000;
 /** Hours; absorbs float noise when a sum of segment hours is compared with arrival minus departure. */
@@ -13,7 +13,8 @@ const HOURS_EPSILON = 1e-6;
 
 const allUnknown = (unknownHours: number, totalHours: number): boolean => unknownHours >= totalHours - HOURS_EPSILON;
 
-export interface SegmentHazard extends Hazard {
+/** A segment's hazard, from whichever tack it is on (review C1: the boat sails both tacks of a tacking segment). */
+export interface SegmentHazard extends TackHazard {
   readonly segmentIndex: number;
   readonly startTime: string;
 }
@@ -188,7 +189,7 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
   const last = segments[segments.length - 1];
   const arrivalMs = last === undefined ? departureMs : Date.parse(last.endTime);
   const hazards = segments.flatMap((s) =>
-    (chosen(s)?.hazards ?? []).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })),
+    segmentHazards(s).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })),
   );
   const unknownHours = unknownHoursOf(segments);
   return {

@@ -41,7 +41,7 @@ export const SEVERITY_RANK: Readonly<Record<HazardSeverity, number>> = {
   warning: 2,
 } as const;
 
-const HAZARD_ORDER: readonly HazardKind[] = [
+export const HAZARD_ORDER: readonly HazardKind[] = [
   "outsideDesignEnvelope",
   "breakingSeas",
   "broaching",
@@ -286,6 +286,11 @@ const bigSeaUnknown = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
       };
 };
 
+/** Warnings first, then in HazardKind order. */
+export const byHazardOrder = (a: Hazard, b: Hazard): number =>
+  SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
+  HAZARD_ORDER.indexOf(a.kind) - HAZARD_ORDER.indexOf(b.kind);
+
 /** At most one hazard per kind (the worst across systems), warnings first, then in HazardKind order. */
 export function evaluateHazards(
   r: ConditionsRecord,
@@ -300,11 +305,5 @@ export function evaluateHazards(
     strongWind(r, t),
     bigSeaUnknown(r, t),
   ];
-  return all
-    .filter((h): h is Hazard => h !== null)
-    .sort(
-      (a, b) =>
-        SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
-        HAZARD_ORDER.indexOf(a.kind) - HAZARD_ORDER.indexOf(b.kind),
-    );
+  return all.filter((h): h is Hazard => h !== null).sort(byHazardOrder);
 }

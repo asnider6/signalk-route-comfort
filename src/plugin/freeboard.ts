@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { destinationPoint, initialBearingRad } from '../core/geo';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
-import { isForecastGap as isGap, type SegmentReport } from '../core/report';
+import { isForecastGap as isGap, segmentHazards, type SegmentReport } from '../core/report';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
@@ -41,10 +41,10 @@ const recommendedOf = (s: SegmentReport): SegmentReport['options'][number] | und
 
 const isHigh = (level: string): boolean => level === 'high';
 
-/** A segment is drawn when the recommended option has any hazard, or any kind of discomfort at high. */
+/** A segment is drawn when either tack has any hazard, or the recommended option has any kind of discomfort at high. */
 const isFlagged = (s: SegmentReport): boolean => {
   const o = recommendedOf(s);
-  return o !== undefined && (o.hazards.length > 0 || DISCOMFORT_KINDS.some((k) => isHigh(o.discomfort[k].level)));
+  return segmentHazards(s).length > 0 || (o !== undefined && DISCOMFORT_KINDS.some((k) => isHigh(o.discomfort[k].level)));
 };
 
 const HOUR_MS = 3_600_000;
@@ -75,19 +75,20 @@ const gapDescription = (a: Assessment, departureIso: string, run: readonly Segme
 function label(s: SegmentReport): string {
   const o = recommendedOf(s);
   if (o === undefined) return '';
-  const worst = o.hazards.reduce<'caution' | 'warning'>(
+  const hazards = segmentHazards(s);
+  const worst = hazards.reduce<'caution' | 'warning'>(
     (w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w),
     'caution',
   );
   const high = DISCOMFORT_KINDS.filter((k) => isHigh(o.discomfort[k].level)).map((k) => DISCOMFORT_LABEL[k]);
-  return o.hazards.length > 0
-    ? `Safety ${worst}: ${o.hazards.map((h) => HAZARD_LABEL[h.kind]).join(', ')}`
+  return hazards.length > 0
+    ? `Safety ${worst}: ${hazards.map((h) => HAZARD_LABEL[h.kind]).join(', ')}`
     : `Discomfort high: ${high.join(', ')}`;
 }
 
 function describe(a: Assessment, departureIso: string, s: SegmentReport): string {
   const o = recommendedOf(s);
-  const hazards = (o?.hazards ?? []).map((h) => `${h.severity}: ${h.reason}`);
+  const hazards = segmentHazards(s).map((h) => `${h.otherTackOnly ? 'on the other tack, ' : ''}${h.severity}: ${h.reason}`);
   const discomfort = DISCOMFORT_KINDS.filter((k) => LEVEL_RANK[o?.discomfort[k].level ?? 'none'] >= LEVEL_RANK.moderate).map(
     (k) => `${DISCOMFORT_LABEL[k]} ${o?.discomfort[k].level ?? ''}`,
   );

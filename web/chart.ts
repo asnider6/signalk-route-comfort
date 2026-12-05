@@ -4,7 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
 import { HAZARD_LABEL, type HazardSeverity } from '../src/core/hazards';
-import { isForecastGap, type SegmentReport } from '../src/core/report';
+import { isForecastGap, segmentHazards, type SegmentReport } from '../src/core/report';
 import { sentenceCase } from './text';
 
 export interface LaneCell {
@@ -93,10 +93,10 @@ export function discomfortLanes(
         : [...spans, { x: start, width: oneDp(end - start) }];
     }, []),
     hazards: segments.flatMap((s) =>
-      (chosen(s)?.hazards ?? []).map((h) => ({
+      segmentHazards(s).map((h) => ({
         x: x(Date.parse(s.startTime)),
         severity: h.severity,
-        title: `Segment ${s.index + 1}, ${h.severity}, ${HAZARD_LABEL[h.kind]}: ${h.reason}`,
+        title: `Segment ${s.index + 1}, ${h.severity}, ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? ' on the other tack' : ''}: ${h.reason}`,
       })),
     ),
   };

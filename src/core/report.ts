@@ -5,7 +5,7 @@
 import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
 import { describeOnBoard } from "./describe";
 import { DISCOMFORT_KINDS, evaluateDiscomfort, LEVEL_RANK, type DiscomfortSet } from "./discomfort";
-import { evaluateHazards, SEVERITY_RANK, type Hazard } from "./hazards";
+import { byHazardOrder, evaluateHazards, SEVERITY_RANK, type Hazard } from "./hazards";
 import type { Thresholds } from "./thresholds";
 import type { SailedOption, SegmentMode } from "./timeline";
 import type { LatLon } from "./types";
@@ -72,6 +72,30 @@ export function chooseOption(options: readonly AssessedOption[]): number {
     (best, o, i) => (best === -1 || compareOptions(o, options[best] as AssessedOption) < 0 ? i : best),
     -1,
   );
+}
+
+/** A hazard on one of a segment's options, tagged with the tack it is on. */
+export interface TackHazard extends Hazard {
+  readonly tack: SailedOption["tack"];
+  /** The worst of this kind is not on the option shown: it is only there, or worse there, on the other tack. */
+  readonly otherTackOnly: boolean;
+}
+
+/**
+ * A segment's hazards across every option, each kind at its worst severity, tagged with its tack (review C1). On a
+ * tacking or gybing segment the boat sails both tacks, so a hazard on either one is a hazard of the segment. A tie
+ * goes to the option shown (the recommended one unless given), so a single-option segment is unchanged.
+ */
+export function segmentHazards(s: SegmentReport, shown: number = s.recommended): readonly TackHazard[] {
+  const tagged = s.options.flatMap((o, i) =>
+    o.hazards.map((h): TackHazard => ({ ...h, tack: o.option.tack, otherTackOnly: i !== shown })),
+  );
+  const rank = (h: TackHazard): number => SEVERITY_RANK[h.severity] * 2 + Number(!h.otherTackOnly);
+  const worstByKind = tagged.reduce<ReadonlyMap<Hazard["kind"], TackHazard>>((acc, h) => {
+    const held = acc.get(h.kind);
+    return held !== undefined && rank(held) >= rank(h) ? acc : new Map([...acc, [h.kind, h]]);
+  }, new Map());
+  return [...worstByKind.values()].sort(byHazardOrder);
 }
 
 /**

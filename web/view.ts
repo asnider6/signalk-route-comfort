@@ -9,7 +9,7 @@ import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } f
 import { fmtDeg, fmtKn, fmtM, fmtS, sideLabel, waveLabel } from '../src/core/format';
 import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
 import type { Provenance, Valued } from '../src/core/provenance';
-import { isForecastGap, type AssessedOption, type SegmentReport } from '../src/core/report';
+import { isForecastGap, segmentHazards, type AssessedOption, type SegmentReport } from '../src/core/report';
 import type { SegmentMode } from '../src/core/timeline';
 import { mpsToKn, radToDeg } from '../src/core/units';
 import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
@@ -71,6 +71,8 @@ export interface SegmentRow {
   readonly alternative: number | null;
   readonly onBoard: string;
   readonly hazards: readonly Hazard[];
+  /** Hazards found only (or worse) on the tack not shown, each with its reason: the boat sails both tacks. */
+  readonly otherTack: readonly string[];
   readonly safetyLabel: string;
   /** 'safety-none' | 'safety-caution' | 'safety-warning' | 'safety-unknown' */
   readonly safetyClass: string;
@@ -395,6 +397,9 @@ function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string
     alternative: s.options.length > 1 ? (chosen + 1) % s.options.length : null,
     onBoard: picked?.onBoard ?? NO_FORECAST_TEXT,
     hazards,
+    otherTack: segmentHazards(s, chosen)
+      .filter((h) => h.otherTackOnly)
+      .map((h) => `On the other tack: ${h.severity}: ${HAZARD_LABEL[h.kind]}: ${h.reason}`),
     safetyLabel: safety.label,
     safetyClass: safety.className,
     discomfort: discomfortBadges(picked),

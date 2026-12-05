@@ -23,7 +23,7 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
 
   return (
     <>
-      <tr class={row.hazards.length > 0 ? 'has-hazard' : undefined}>
+      <tr class={row.hazards.length > 0 || row.otherTack.length > 0 ? 'has-hazard' : undefined}>
         <td>{row.number}</td>
         <td>{row.eta}</td>
         <td>{row.legLabel}</td>
@@ -40,7 +40,14 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
           )}
         </td>
         <td class="on-board">{row.onBoard}</td>
-        <td class={row.safetyClass}>{row.safetyLabel}</td>
+        <td class={row.safetyClass}>
+          {row.safetyLabel}
+          {row.otherTack.map((t) => (
+            <p key={t} class="other-tack">
+              {t}
+            </p>
+          ))}
+        </td>
         <td>
           {allUnknown(row) ? (
             <span class="badge level-unknown">Unknown</span>

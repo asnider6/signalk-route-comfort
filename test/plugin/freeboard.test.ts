@@ -127,10 +127,15 @@ describe('createFreeboardWriter', () => {
     expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
   });
 
-  it('flags the recommended option, not another', async () => {
+  it('flags a hazard on either tack (the boat sails both), but discomfort only from the recommended option', async () => {
     const f = fakes();
     await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [windy, rated({})], { recommended: 1 })]);
-    expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
+    const note = f.calls.find((c) => c.op === 'set' && c.type === 'notes');
+    expect(note?.value?.name).toBe('Safety warning: strong wind');
+    expect(note?.value?.description).toContain('on the other tack, warning: Wind 31 kn, above the 30 kn warning');
+    const g = fakes();
+    await draw(createFreeboardWriter(g.resources, g.state), 'r1', [seg(0, [heelHigh, rated({})], { recommended: 1 })]);
+    expect(g.calls.filter((c) => c.op === 'set')).toEqual([]);
   });
 
   it('puts the note at the segment midpoint', async () => {

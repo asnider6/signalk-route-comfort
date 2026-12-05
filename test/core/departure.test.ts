@@ -49,7 +49,9 @@ describe("summarizeDeparture", () => {
   it("lists hazards with segment index and start time", () => {
     const h = hazard("caution");
     const s = summarize([quietSeg(0), segment(1, { options: [rated({ hazards: [h] })] })]);
-    expect(s.hazards).toEqual([{ ...h, segmentIndex: 1, startTime: new Date(NOON + HOUR_MS).toISOString() }]);
+    expect(s.hazards).toEqual([
+      { ...h, tack: "starboard", otherTackOnly: false, segmentIndex: 1, startTime: new Date(NOON + HOUR_MS).toISOString() },
+    ]);
   });
 
   it("counts noForecast hours as unknown, in total and for each kind", () => {
@@ -248,6 +250,8 @@ describe("departureStatus", () => {
   };
   const hz = (severity: "warning" | "caution", kind: "strongWind" | "breakingSeas", segmentIndex: number) => ({
     ...hazard(severity, kind),
+    tack: "direct" as const,
+    otherTackOnly: false,
     segmentIndex,
     startTime: base.departure,
   });
