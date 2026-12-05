@@ -87,13 +87,16 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
     }
   });
 
-  it("every departure carries a status; the findings run shows heel and never says no hazards while one exists", () => {
+  it("every departure carries a status; the category A findings run shows heel and has no hazard", () => {
     const departures = assessDepartures(PS37_PROFILE);
     for (const d of departures) expect(d?.status.safetyLabel.length).toBeGreaterThan(0);
     const status = departures[FINDINGS_RUN]?.status;
     expect(status?.chips.map((c) => c.kind)).toContain("heel");
-    const hazardCount = departures[FINDINGS_RUN]?.summary.hazards.length ?? 0;
-    if (hazardCount > 0) expect(status?.safetyLabel).not.toBe("No hazards found");
+    // Category A (the test boat): the recorded run has no hazard on either tack of any segment, and says so.
+    // The hazard case is asserted unconditionally on the category B copy below.
+    expect(departures[FINDINGS_RUN]?.summary.hazards).toEqual([]);
+    expect(status?.safety).toBe("none");
+    expect(status?.safetyLabel).toBe("No hazards found");
   });
 
   it("has no ranking", () => {
