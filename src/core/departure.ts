@@ -249,6 +249,21 @@ const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
   none: "No hazards found",
 };
 
+/** What a passage with no usable data reads as: never "no hazards found" (review of Task 9b). */
+type DataState = "ok" | "noSegments" | "noForecast";
+
+const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours">): DataState =>
+  !Number.isFinite(s.totalHours) || s.totalHours <= 0
+    ? "noSegments"
+    : s.unknownHours >= s.totalHours
+      ? "noForecast"
+      : "ok";
+
+const NO_DATA_TEXT: Readonly<Record<Exclude<DataState, "ok">, { readonly label: string; readonly reason: string }>> = {
+  noSegments: { label: "Nothing to assess", reason: "No segments to assess" },
+  noForecast: { label: "No forecast to assess", reason: "No forecast for the whole passage" },
+};
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const safetyOf = (hazards: readonly SegmentHazard[]): SafetyStatus =>
@@ -265,13 +280,15 @@ const safetyReason = (safety: SafetyStatus, hazards: readonly SegmentHazard[], g
 const extentOf = (share: number, t: Thresholds): DiscomfortExtent =>
   share < t.discomfortBrieflyShare ? "briefly" : share >= t.discomfortMostShare ? "most" : "part";
 
+const finiteHours = (x: number): boolean => Number.isFinite(x) && x > 0;
+
 const chipFor = (kind: DiscomfortKind, h: DiscomfortHours, totalHours: number, t: Thresholds): readonly DiscomfortChip[] => {
   const hours = h.moderate + h.high;
-  if (hours <= 0 || totalHours <= 0) return [];
+  if (!finiteHours(hours) || !finiteHours(totalHours) || !Number.isFinite(h.high)) return [];
   const share = hours / totalHours;
   const level = h.high > 0 ? "high" : "moderate";
   const extent = extentOf(share, t);
-  const highNote = h.high > 0 ? ` (high for ${Math.round(h.high)} h)` : "";
+  const highNote = h.high > 0 ? ` (high for ${hoursPhrase(h.high)})` : "";
   return [
     {
       kind,
@@ -280,18 +297,20 @@ const chipFor = (kind: DiscomfortKind, h: DiscomfortHours, totalHours: number, t
       hours,
       share,
       text: `${DISCOMFORT_LABEL[kind]}: ${level}, ${EXTENT_TEXT[extent]}`,
-      reason: `${Math.round(hours)} h at moderate or worse, ${Math.round(share * 100)}% of the ${Math.round(totalHours)} h passage${highNote}`,
+      reason: `${hoursPhrase(hours)} at moderate or worse, ${Math.round(share * 100)}% of the ${Math.round(totalHours)} h passage${highNote}`,
     },
   ];
 };
 
 export function departureStatus(s: DepartureSummary, t: Thresholds): DepartureStatus {
+  const data = dataStateOf(s);
   const safety = safetyOf(s.hazards);
-  const forecastGaps = s.unknownHours > 0;
+  const noData = data !== "ok" && safety === "none" ? NO_DATA_TEXT[data] : null;
+  const forecastGaps = data !== "noSegments" && s.unknownHours > 0;
   return {
     safety,
-    safetyLabel: SAFETY_LABEL[safety],
-    safetyReason: safetyReason(safety, s.hazards, forecastGaps),
+    safetyLabel: noData?.label ?? SAFETY_LABEL[safety],
+    safetyReason: noData?.reason ?? safetyReason(safety, s.hazards, forecastGaps),
     forecastGaps,
     gapsLabel: forecastGaps ? `Forecast gaps: ${hoursPhrase(s.unknownHours)}` : null,
     chips: DISCOMFORT_KINDS.flatMap((k) => chipFor(k, s.discomfortHours[k], s.totalHours, t)),

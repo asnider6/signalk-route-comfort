@@ -320,6 +320,51 @@ describe("departureStatus", () => {
     });
   });
 
+  it("says nothing to assess for no segments, never no hazards found", () => {
+    [0, NaN, Infinity, -1].forEach((totalHours) => {
+      const r = departureStatus({ ...base, totalHours, unknownHours: 3 }, MODERATE);
+      expect(r).toMatchObject({
+        safety: "none",
+        safetyLabel: "Nothing to assess",
+        safetyReason: "No segments to assess",
+        gapsLabel: null,
+        chips: [],
+      });
+    });
+  });
+
+  it("says no forecast to assess when every hour is unknown", () => {
+    const r = departureStatus({ ...base, unknownHours: 10 }, MODERATE);
+    expect(r).toMatchObject({
+      safety: "none",
+      safetyLabel: "No forecast to assess",
+      safetyReason: "No forecast for the whole passage",
+      forecastGaps: true,
+      gapsLabel: "Forecast gaps: 10 h",
+    });
+    expect(r.safetyReason).not.toMatch(/where the forecast is complete/);
+    expect(departureStatus({ ...base, unknownHours: 12 }, MODERATE).safetyLabel).toBe("No forecast to assess");
+  });
+
+  it("still reads partial gaps as no hazards where the forecast is complete", () => {
+    expect(departureStatus({ ...base, unknownHours: 9.9 }, MODERATE).safetyLabel).toBe("No hazards found");
+  });
+
+  it("never puts NaN in a chip or label", () => {
+    const r = departureStatus(withHeel(NaN, 1, { unknownHours: NaN }), MODERATE);
+    expect(JSON.stringify(r)).not.toMatch(/NaN|null.*NaN/);
+    expect(r.gapsLabel).toBeNull();
+    expect(r.forecastGaps).toBe(false);
+    expect(departureStatus(withHeel(NaN, 0), MODERATE).chips).toEqual([]);
+    expect(departureStatus(withHeel(Infinity, 0), MODERATE).chips).toEqual([]);
+  });
+
+  it("words a short chip stretch as under 1 h", () => {
+    const c = heelChip(withHeel(0.3, 0, { totalHours: 30 }));
+    expect(c?.reason).toBe("under 1 h at moderate or worse, 1% of the 30 h passage");
+    expect(heelChip(withHeel(2, 0.3))?.reason).toContain("(high for under 1 h)");
+  });
+
   it("calls a short share briefly", () => {
     expect(heelChip(withHeel(1, 0))).toMatchObject({ kind: "heel", level: "moderate", extent: "briefly", hours: 1, share: 0.1 });
   });
