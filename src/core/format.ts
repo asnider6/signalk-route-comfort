@@ -10,8 +10,6 @@ const oneDp = (x: number): string => {
 };
 
 export const fmtKn = (mps: number): string => `${Math.round(mpsToKn(mps))} kn`;
-/** One decimal, for values compared against a limit in the same sentence. */
-export const fmtKnPrecise = (mps: number): string => `${mpsToKn(mps).toFixed(1)} kn`;
 export const fmtM = (m: number): string => `${oneDp(m)} m`;
 export const fmtS = (s: number): string => `${oneDp(s)} s`;
 export const fmtHz = (hz: number): string => `${hz.toFixed(2)} Hz`;

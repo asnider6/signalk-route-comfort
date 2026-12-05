@@ -52,7 +52,7 @@ const HAZARD_ORDER: readonly HazardKind[] = [
 
 const SOURCE_ENVELOPE = "ISO 12217-2 design categories";
 const SOURCE_BREAKING =
-  "Sailing yacht capsize model tests after the 1979 Fastnet (SNAME/USYRU); largest wave by the Rayleigh distribution (secondary source)";
+  "Model tests after the 1979 Fastnet (Wolfson Unit, Southampton; USYRU/SNAME): breaking beam seas 30% of LOA capsized some yachts, 60% all; largest wave by the Rayleigh distribution (secondary sources)";
 const SOURCE_BROACHING =
   "IMO MSC.1/Circ.1228 §4.2.1, with the v1 wave-speed test";
 const SOURCE_ROLLING = "IMO MSC.1/Circ.1228 §3.2–3.3, §4.2.3";
@@ -179,7 +179,7 @@ const breakingOne = (
           full === "warning"
             ? `Hs is`
             : `the largest expected wave ${fmtM(w.largestWaveM)} is`
-        } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)})${bowOrHead ? "; one level lower from ahead" : ""}`,
+        } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)}), where model tests capsized some yachts${bowOrHead ? "; one level lower from ahead" : ""}`,
         source: SOURCE_BREAKING,
         wave: w.kind,
       };

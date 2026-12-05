@@ -109,18 +109,27 @@ describe("evaluateHazards: breaking seas", () => {
     expect(ofKind("breakingSeas", { waves: [wave(4, 6, 90)] })).toBeUndefined();
   });
 
-  it("warns for a steep beam sea of 35% of LOA or more", () => {
+  it("warns for a steep beam sea of 30% of LOA or more", () => {
     const h = ofKind("breakingSeas", { waves: [wave(4, 5.5, 90)] });
     expect(h?.severity).toBe("warning");
     expect(h?.wave).toBe("primarySwell");
-    expect(h?.reason).toContain("3.9 m");
+    expect(h?.reason).toContain("3.4 m");
     expect(h?.source).toContain("Fastnet");
+    expect(h?.source).toContain("30% of LOA");
+    expect(h?.reason).toContain("capsized some yachts");
   });
 
-  it("cautions when only the largest expected wave reaches 35% of LOA", () => {
+  it("cautions when only the largest expected wave reaches 30% of LOA", () => {
     expect(
       ofKind("breakingSeas", { waves: [wave(2.2, 4, 90)] })?.severity,
     ).toBe("caution");
+  });
+
+  it("cautions at 30% of LOA where 35% would be silent (1.9 m at 3.6 s: largest 3.53 m >= 3.375 m)", () => {
+    const h = ofKind("breakingSeas", { waves: [wave(1.9, 3.6, 90)] });
+    expect(h?.severity).toBe("caution");
+    expect(h?.reason).toContain("3.4 m");
+    expect(h?.reason).toContain("capsized some yachts");
   });
 
   it("is one severity lower on the bow", () => {

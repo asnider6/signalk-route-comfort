@@ -31,27 +31,3 @@ export interface PointConditions {
 
 /** Synchronous forecast lookup. undefined means the time or place is outside the forecast. */
 export type ConditionsLookup = (pos: LatLon, timeMs: number) => PointConditions | undefined;
-
-export type Severity = 'info' | 'caution' | 'warning';
-export type Category = 'comfort' | 'safety';
-export type RuleId =
-  | 'wind'
-  | 'gust'
-  | 'headSeas'
-  | 'beamSeas'
-  | 'followingSeas'
-  | 'steepSea'
-  | 'crossSea'
-  | 'seasickness'
-  | 'rollResonance'
-  | 'noWaveData'
-  | 'combinedSea';
-
-export interface Finding {
-  rule: RuleId;
-  severity: Severity;
-  category: Category;
-  /** Plain-language reason with the actual numbers. Never empty. */
-  reason: string;
-  wave?: WaveKind;
-}

@@ -1,0 +1,123 @@
+/**
+ * The findings run of 2026-12-03 (Neah Bay to Newport via 100 nm offshore), replayed from recorded
+ * forecast values (design 2026-12-03-conditions-on-board §14). Departure index 3 is the findings run.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { assessRoute, type AssessConfig } from "../../src/core/assess";
+import type { BoatProfile } from "../../src/core/boat";
+import { DISCOMFORT_KINDS, LEVEL_RANK } from "../../src/core/discomfort";
+import { parsePolar } from "../../src/core/polar";
+import { segmentMaxLengthM } from "../../src/core/segment";
+import { resolveThresholds } from "../../src/core/thresholds";
+import { knToMps } from "../../src/core/units";
+import { PS37_CAT_B, PS37_PROFILE } from "../helpers/records";
+import { loadRunFixture } from "../helpers/runFixture";
+
+const FINDINGS_RUN = 3;
+const fixture = loadRunFixture();
+
+const configFor = (boat: BoatProfile): AssessConfig => ({
+  segmentMaxLengthM: segmentMaxLengthM(5, 5, 60),
+  sailing: {
+    polar: parsePolar(readFileSync(join(__dirname, "../fixtures/polars/test.csv"), "utf8")),
+    fallbackSpeedMps: knToMps(5),
+    minSailSpeedMps: knToMps(3),
+  },
+  thresholds: resolveThresholds("moderate"),
+  boat,
+});
+
+/** Each departure carries its own recorded forecast, so assess them one at a time. */
+const assessDepartures = (boat: BoatProfile) =>
+  fixture.departuresMs.map(
+    (ms, i) => assessRoute([...fixture.routePoints], [ms], configFor(boat), fixture.lookupFor(i)).departures[0],
+  );
+
+const findings = (boat: BoatProfile) => assessDepartures(boat)[FINDINGS_RUN];
+const chosen = (s: NonNullable<ReturnType<typeof findings>>["segments"][number]) => s.options[s.recommended];
+
+describe("Neah Bay to Newport, the findings run (departure 3)", () => {
+  const run = findings(PS37_PROFILE);
+  const segments = run?.segments ?? [];
+
+  it("reconstructs the 74 segments of the run", () => {
+    expect(segments).toHaveLength(74);
+  });
+
+  it("segments 1-21: no breaking seas or broaching, and seasickness never high", () => {
+    for (const s of segments.slice(0, 21)) {
+      const o = chosen(s);
+      expect(o, `segment ${s.index + 1}`).toBeDefined();
+      const kinds = (o?.hazards ?? []).map((h) => h.kind);
+      expect(kinds, `segment ${s.index + 1}`).not.toContain("breakingSeas");
+      expect(kinds, `segment ${s.index + 1}`).not.toContain("broaching");
+      expect(["low", "moderate", "none"], `segment ${s.index + 1}`).toContain(o?.discomfort.seasickness.level);
+    }
+  });
+
+  it("segment 22: heel is high and the description says reef likely", () => {
+    const o = segments[21] === undefined ? undefined : chosen(segments[21]);
+    expect(o?.discomfort.heel.level).toBe("high");
+    expect(o?.onBoard).toContain("reef likely");
+  });
+
+  it("the downwind run (segments 42-74) shows roll, not silence", () => {
+    const rolls = segments.slice(41).map((s) => chosen(s)?.discomfort.roll.level ?? "none");
+    expect(rolls.some((l) => LEVEL_RANK[l] >= LEVEL_RANK.moderate)).toBe(true);
+  });
+
+  it("every hazard and discomfort reason carries numbers, and no description is broken", () => {
+    for (const d of assessDepartures(PS37_PROFILE)) {
+      for (const s of d?.segments ?? []) {
+        for (const o of s.options) {
+          for (const h of o.hazards) expect(h.reason, `${h.kind} on segment ${s.index + 1}`).toMatch(/\d/);
+          for (const k of DISCOMFORT_KINDS) {
+            const r = o.discomfort[k];
+            if (r.level !== "none") expect(r.reason, `${k} on segment ${s.index + 1}`).toMatch(/\d/);
+          }
+          expect(o.onBoard).not.toMatch(/NaN|undefined/);
+        }
+      }
+    }
+  });
+
+  it("every departure carries a status; the findings run shows heel and never says no hazards while one exists", () => {
+    const departures = assessDepartures(PS37_PROFILE);
+    for (const d of departures) expect(d?.status.safetyLabel.length).toBeGreaterThan(0);
+    const status = departures[FINDINGS_RUN]?.status;
+    expect(status?.chips.map((c) => c.kind)).toContain("heel");
+    const hazardCount = departures[FINDINGS_RUN]?.summary.hazards.length ?? 0;
+    if (hazardCount > 0) expect(status?.safetyLabel).not.toBe("No hazards found");
+  });
+
+  it("has no ranking", () => {
+    const whole = assessRoute([...fixture.routePoints], [...fixture.departuresMs], configFor(PS37_PROFILE), fixture.lookupFor(FINDINGS_RUN));
+    expect(Object.keys(whole)).toEqual(["departures"]);
+    expect(whole.departures).toHaveLength(4);
+  });
+});
+
+describe("design category envelope (spec §14)", () => {
+  const downwind = (boat: BoatProfile) => (findings(boat)?.segments ?? []).slice(41);
+  const envelope = (boat: BoatProfile) =>
+    downwind(boat).filter((s) =>
+      (chosen(s)?.hazards ?? []).some((h) => h.kind === "outsideDesignEnvelope" && h.severity === "warning"),
+    );
+
+  it("category B warns outside the envelope somewhere in the downwind run", () => {
+    expect(envelope(PS37_CAT_B).length).toBeGreaterThan(0);
+  });
+
+  it("category B reads as a hazard in the departure status, never as no hazards found", () => {
+    const d = assessDepartures(PS37_CAT_B)[FINDINGS_RUN];
+    expect(d?.summary.hazards.some((h) => h.kind === "outsideDesignEnvelope")).toBe(true);
+    expect(d?.status.safety).toBe("warning");
+    expect(d?.status.safetyLabel).not.toBe("No hazards found");
+  });
+
+  it("category A does not", () => {
+    expect(envelope(PS37_PROFILE)).toHaveLength(0);
+  });
+});

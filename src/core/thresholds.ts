@@ -4,27 +4,18 @@
 import { degToRad, knToMps } from './units';
 
 export interface Thresholds {
-  windCautionMps: number;
   windWarningMps: number;
   gustWarningMps: number;
   headCautionHsM: number;
-  headCautionSteepness: number;
   headWarningHsM: number;
   beamCautionHsM: number;
   beamWarningHsM: number;
-  beamWarningSteepness: number;
   /** Surfing when V·cos(π−μ) ≥ surfSpeedRatio·c. */
   surfSpeedRatio: number;
   surfCautionSteepness: number;
   followingWarningHsM: number;
-  followingWarningSteepness: number;
-  steepCaution: number;
-  steepWarning: number;
   crossSeaMinHsM: number;
   crossSeaMinAngleRad: number;
-  seasickMinHz: number;
-  seasickMaxHz: number;
-  seasickMinHsM: number;
   /** Roll resonance when Te is within ±rollWindow (a fraction) of the target period. */
   rollWindow: number;
   minSystemHsM: number;
@@ -69,30 +60,21 @@ export interface Thresholds {
 export type Preset = 'conservative' | 'moderate' | 'bold';
 
 export const MODERATE: Readonly<Thresholds> = Object.freeze({
-  windCautionMps: knToMps(25),
   windWarningMps: knToMps(30),
   gustWarningMps: knToMps(35),
   headCautionHsM: 1.5,
-  headCautionSteepness: 0.04,
   headWarningHsM: 2.5,
   beamCautionHsM: 2,
   beamWarningHsM: 3,
-  beamWarningSteepness: 0.06,
   surfSpeedRatio: 0.6,
   surfCautionSteepness: 0.05,
   followingWarningHsM: 3,
-  followingWarningSteepness: 0.06,
-  steepCaution: 0.06,
-  steepWarning: 0.08,
   crossSeaMinHsM: 1.0,
   crossSeaMinAngleRad: degToRad(60),
-  seasickMinHz: 0.1,
-  seasickMaxHz: 0.3,
-  seasickMinHsM: 1.5,
   rollWindow: 0.2,
   minSystemHsM: 0.3,
   ridingWithWavesEpsilon: 0.1,
-  knockdownLoaRatio: 0.35,
+  knockdownLoaRatio: 0.3,
   breakingSteepness: 1 / (7 * 1.86),
   envelopeCautionHsFraction: 0.75,
   envelopeCautionBeaufortMargin: 1,
@@ -115,24 +97,33 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   discomfortMostShare: 0.6,
 });
 
-/** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
-export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
+/**
+ * Threshold names the v1 rules used and the conditions-on-board rules do not (design 2026-12-03 §13).
+ * An override with one of these names is no longer accepted; the settings layer can say so.
+ */
+export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
   'windCautionMps',
-  'windWarningMps',
-  'gustWarningMps',
-  'headCautionHsM',
   'headCautionSteepness',
-  'headWarningHsM',
-  'beamCautionHsM',
-  'beamWarningHsM',
   'beamWarningSteepness',
-  'surfCautionSteepness',
-  'followingWarningHsM',
   'followingWarningSteepness',
   'steepCaution',
   'steepWarning',
-  'crossSeaMinHsM',
+  'seasickMinHz',
+  'seasickMaxHz',
   'seasickMinHsM',
+]);
+
+/** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
+export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
+  'windWarningMps',
+  'gustWarningMps',
+  'headCautionHsM',
+  'headWarningHsM',
+  'beamCautionHsM',
+  'beamWarningHsM',
+  'surfCautionSteepness',
+  'followingWarningHsM',
+  'crossSeaMinHsM',
   'seasickLowPct',
   'seasickModeratePct',
   'seasickHighPct',

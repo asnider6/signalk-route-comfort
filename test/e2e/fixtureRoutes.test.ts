@@ -1,6 +1,6 @@
 /**
  * Both design fixture routes, end to end: segment → Open-Meteo source (recorded fixtures) → timeline →
- * rules → scores → summaries → ranking. The fake fetch answers every cell with the nearest recorded point
+ * conditions, hazards and discomfort → on-board descriptions → summaries and status. The fake fetch answers every cell with the nearest recorded point
  * (Puget Sound, the Strait, offshore), so the conditions are real Open-Meteo data, just coarsely placed.
  */
 import { readFileSync } from 'node:fs';
@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { assessRoute, type AssessConfig, type RouteAssessment } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
 import { segmentMaxLengthM, segmentRoute } from '../../src/core/segment';
-import { segmentFindings } from '../../src/core/summary';
+import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
 import { resolveThresholds } from '../../src/core/thresholds';
 import type { LatLon } from '../../src/core/types';
 import { knToMps } from '../../src/core/units';
 import { cellKey, createOpenMeteoSource } from '../../src/sources/openMeteo';
+import { PS37_PROFILE } from '../helpers/records';
 import { fakeFetch, fixture, HOUR, nearestFixture, T0, type Fake } from '../helpers/openMeteoFake';
 import { loadFixtureRoute } from '../helpers/routes';
 
@@ -25,7 +26,7 @@ const config: AssessConfig = {
     minSailSpeedMps: knToMps(3),
   },
   thresholds: resolveThresholds('moderate'),
-  boat: { rollPeriodS: null },
+  boat: PS37_PROFILE,
 };
 
 /** What the plugin will do: prepare the forecast for every segment midpoint, then assess (§15.12). */
@@ -54,13 +55,21 @@ function expectHonestReasons(r: RouteAssessment): void {
   for (const d of r.departures) {
     for (const s of d.segments) {
       if (s.mode === 'noForecast') {
-        expect(s.band).toBeNull();
+        expect(s.options).toEqual([]);
         continue;
       }
-      expect(s.band).not.toBeNull();
-      for (const f of segmentFindings(s)) {
-        expect(f.reason.length).toBeGreaterThan(0);
-        if (f.rule !== 'noWaveData') expect(f.reason, f.rule).toMatch(/\d/);
+      expect(s.options.length).toBeGreaterThan(0);
+      for (const o of s.options) {
+        expect(o.onBoard.length).toBeGreaterThan(0);
+        for (const h of o.hazards) {
+          expect(h.reason.length).toBeGreaterThan(0);
+          expect(h.reason, h.kind).toMatch(/\d/);
+        }
+        for (const k of DISCOMFORT_KINDS) {
+          const rating = o.discomfort[k];
+          if (rating.level !== 'none') expect(rating.reason.length, k).toBeGreaterThan(0);
+          if (rating.level === 'moderate' || rating.level === 'high') expect(rating.reason, k).toMatch(/\d/);
+        }
       }
     }
   }
@@ -74,7 +83,7 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
   it('assesses every departure inside the recorded forecast, with honest reasons', async () => {
     const r = await assess(route, departures);
     expect(r.departures).toHaveLength(4);
-    expect(r.ranking.map((x) => x.rank)).toEqual([1, 2, 3, 4]);
+    for (const d of r.departures) expect(d.status.safetyLabel.length).toBeGreaterThan(0);
     for (const d of r.departures) {
       expect(d.summary.complete).toBe(true);
       expect(Date.parse(d.summary.arrival)).toBeGreaterThan(Date.parse(d.summary.departure));
@@ -86,7 +95,7 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     const r = await assess(route, departures);
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
     expect(inner.length).toBeGreaterThan(0);
-    for (const s of inner) expect(s.options[s.recommended]?.waves).not.toBeNull();
+    for (const s of inner) expect(s.options[s.recommended]?.conditions.waves).not.toBeNull();
   });
 
   it('falls back to ECMWF WAM\'s combined height where MeteoFrance has no data (design §15.20)', async () => {
@@ -95,13 +104,12 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
     expect(inner.length).toBeGreaterThan(0);
     for (const s of inner) {
-      const reasons = (s.options[s.recommended]?.findings ?? []).map((f) => f.reason).join(' ');
-      expect(reasons).toMatch(/m combined sea \(ECMWF WAM\) with no breakdown/);
+      expect(s.options[s.recommended]?.onBoard).toMatch(/Only a combined [\d.]+ m sea is known/);
     }
     expectHonestReasons(r);
   });
 
-  it('says "rated on wind only" where no model has wave data (Review Focus 2)', async () => {
+  it('says "No wave forecast here" where no model has wave data (Review Focus 2)', async () => {
     const fake = fakeFetch({
       marine: { puget: fixture('marine-port-angeles-nearest') },
       failWhere: { ecmwf_wam025: 500 },
@@ -110,8 +118,7 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
     expect(inner.length).toBeGreaterThan(0);
     for (const s of inner) {
-      const reasons = (s.options[s.recommended]?.findings ?? []).map((f) => f.reason).join(' ');
-      expect(reasons).toContain('rated on wind only');
+      expect(s.options[s.recommended]?.onBoard).toContain('No wave forecast here');
     }
     expectHonestReasons(r);
   });
@@ -123,7 +130,7 @@ describe('Offshore: Neah Bay → 100 nm offshore → Newport, OR', () => {
   it('analyses ocean swell on the offshore legs', async () => {
     const r = await assess(route, [T0 + 2 * HOUR]);
     const kinds = new Set(
-      r.departures[0]?.segments.flatMap((s) => (s.options[s.recommended]?.waves ?? []).map((w) => w.kind)),
+      r.departures[0]?.segments.flatMap((s) => (s.options[s.recommended]?.conditions.waves ?? []).map((w) => w.kind)),
     );
     expect(kinds.has('primarySwell')).toBe(true);
     expectHonestReasons(r);
@@ -134,7 +141,7 @@ describe('Offshore: Neah Bay → 100 nm offshore → Newport, OR', () => {
     const late = r.departures[1];
     expect(late?.segments.some((s) => s.mode === 'noForecast')).toBe(true);
     expect(late?.summary.complete).toBe(false);
-    expect(r.ranking[r.ranking.length - 1]?.departure).toBe(late?.summary.departure);
+    expect(late?.status.forecastGaps).toBe(true);
     expectHonestReasons(r);
   });
 });

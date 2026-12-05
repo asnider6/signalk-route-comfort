@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { assessRoute, type AssessConfig } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
 import { segmentMaxLengthM } from '../../src/core/segment';
+import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
 import { resolveThresholds } from '../../src/core/thresholds';
 import type { ConditionsLookup, LatLon, PointConditions } from '../../src/core/types';
 import { degToRad, knToMps, nmToM } from '../../src/core/units';
+import { PS37_PROFILE } from '../helpers/records';
 import { loadFixtureRoute } from '../helpers/routes';
 
 const HOUR = 3600_000;
@@ -21,7 +23,7 @@ const config: AssessConfig = {
     minSailSpeedMps: knToMps(3),
   },
   thresholds: resolveThresholds('moderate'),
-  boat: { rollPeriodS: null },
+  boat: PS37_PROFILE,
 };
 
 const westerly: PointConditions = {
@@ -39,7 +41,7 @@ describe('assessRoute', () => {
   it('returns one result per departure, in order', () => {
     expect(result.departures).toHaveLength(4);
     expect(result.departures.map((d) => d.summary.departure)).toEqual(departures.map((t) => new Date(t).toISOString()));
-    expect(result.ranking).toHaveLength(4);
+    expect(Object.keys(result)).toEqual(['departures']);
   });
 
   it('arrives after it departs', () => {
@@ -49,43 +51,48 @@ describe('assessRoute', () => {
     }
   });
 
-  it('gives every finding a reason and every scored segment a band', () => {
+  it('gives every hazard and every rated discomfort a reason, and every departure a status', () => {
     for (const d of result.departures) {
+      expect(d.status.safetyLabel.length).toBeGreaterThan(0);
       for (const s of d.segments) {
-        if (s.mode !== 'noForecast') expect(s.band).not.toBeNull();
-        const findings = [...s.windFindings, ...s.options.flatMap((o) => o.findings)];
-        for (const f of findings) expect(f.reason.length).toBeGreaterThan(0);
+        if (s.mode === 'noForecast') continue;
+        for (const o of s.options) {
+          for (const h of o.hazards) expect(h.reason.length).toBeGreaterThan(0);
+          for (const k of DISCOMFORT_KINDS) {
+            if (o.discomfort[k].level !== 'none') expect(o.discomfort[k].reason.length).toBeGreaterThan(0);
+          }
+        }
       }
     }
   });
 
-  it('scores both tacks on a tacking segment and recommends one', () => {
+  it('assesses both tacks on a tacking segment and recommends one', () => {
     const tacking = result.departures[0]?.segments.find((s) => s.mode === 'tacking');
     expect(tacking?.options).toHaveLength(2);
     expect([0, 1]).toContain(tacking?.recommended);
   });
 
-  it('leaves noForecast segments unscored and the departure incomplete', () => {
+  it('leaves noForecast segments unassessed and the departure incomplete', () => {
     const shortForecast: ConditionsLookup = (_p, t) => (t < T0 + 2 * HOUR ? westerly : undefined);
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, shortForecast);
     const late = r.departures[0]?.segments.filter((s) => s.mode === 'noForecast') ?? [];
     expect(late.length).toBeGreaterThan(0);
     for (const s of late) {
-      expect(s.band).toBeNull();
-      expect(s.comfort).toBeNull();
       expect(s.options).toEqual([]);
+      expect(s.recommended).toBe(-1);
+      expect(s.twsMps).toBeNull();
     }
     expect(r.departures[0]?.summary.complete).toBe(false);
   });
 
-  it('says when there is no wave data and rates on wind alone (Review Focus 2)', () => {
-    const sheltered: ConditionsLookup = () => ({ ...westerly, waves: null });
+  it('says when there is no wave data and never reads it as calm (Review Focus 2)', () => {
+    const sheltered: ConditionsLookup = () => ({ ...westerly, combinedHsM: null, waves: null });
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, sheltered);
     const s = r.departures[0]?.segments[0];
     const option = s?.options[s.recommended];
-    expect(option?.waves).toBeNull();
-    expect(option?.findings.map((f) => f.rule)).toEqual(['noWaveData']);
-    expect(s?.comfort).toBe(100);
+    expect(option?.conditions.waves).toBeNull();
+    expect(option?.onBoard).toContain('No wave forecast here');
+    expect(option?.discomfort.seasickness.level).toBe('unknown');
   });
 
   it('never calls a point with no wind and no wave data easy (M4 review, design §15.19)', () => {
@@ -99,9 +106,10 @@ describe('assessRoute', () => {
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, nothing);
     for (const s of r.departures[0]?.segments ?? []) {
       expect(s.mode).toBe('noForecast');
-      expect(s.band).toBeNull();
+      expect(s.options).toEqual([]);
     }
     expect(r.departures[0]?.summary.complete).toBe(false);
+    expect(r.departures[0]?.status.safetyLabel).not.toBe('No hazards found');
   });
 
   it('never calls a point with waves but no wind easy: unknown, and the departure incomplete (design §15.22)', () => {
@@ -109,7 +117,7 @@ describe('assessRoute', () => {
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, wavesOnly);
     for (const s of r.departures[0]?.segments ?? []) {
       expect(s.mode).toBe('noForecast');
-      expect(s.comfort).toBeNull();
+      expect(s.options).toEqual([]);
       expect(s.notes).toEqual(['No wind forecast for this time']);
     }
     expect(r.departures[0]?.summary.complete).toBe(false);
@@ -118,9 +126,9 @@ describe('assessRoute', () => {
   it('does not call a sea calm when only the combined height is known (design §15.19)', () => {
     const combinedOnly: ConditionsLookup = () => ({ ...westerly, combinedHsM: 2.8, waves: [] });
     const s = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, combinedOnly).departures[0]?.segments[0];
-    expect(s?.options[s.recommended]?.findings[0]?.reason).toContain('2.8 m combined sea');
-    expect(s?.safety).toBe('warning');
-    expect(s?.band).not.toBe('easy');
+    const option = s?.options[s.recommended];
+    expect(option?.onBoard).toContain('Only a combined 2.8 m sea is known');
+    expect(option?.discomfort.seasickness.level).toBe('unknown');
   });
 
   it('assesses a 200 nm route × 4 departures in under a second (§4)', () => {
