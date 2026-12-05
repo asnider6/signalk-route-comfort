@@ -96,8 +96,8 @@ describe("summarizeDeparture", () => {
 describe("headline", () => {
   const of = (segs: ReturnType<typeof segment>[]) => summarize(segs).headline;
 
-  it("says Safe throughout for quiet segments", () => {
-    expect(of([quietSeg(0), quietSeg(1), quietSeg(2)])).toBe("Safe throughout. No moderate or worse discomfort.");
+  it("says No hazards found throughout for quiet segments", () => {
+    expect(of([quietSeg(0), quietSeg(1), quietSeg(2)])).toBe("No hazards found throughout. No moderate or worse discomfort.");
   });
 
   it("names hazards and the longest stretch", () => {
@@ -114,13 +114,13 @@ describe("headline", () => {
     expect(of([a])).toBe("Safety hazards on 1 segment: broaching, strong wind. No moderate or worse discomfort.");
   });
 
-  it("never says Safe throughout over unknown hours", () => {
+  it("never says No hazards found throughout over unknown hours", () => {
     expect(of([quietSeg(0), quietSeg(1), noForecast(2), noForecast(3)])).toBe(
       "No hazards where the forecast is complete. Sea state unknown for 2 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
-  it("does not say Safe throughout over unknown time that rounds to nothing", () => {
+  it("does not say No hazards found throughout over unknown time that rounds to nothing", () => {
     expect(of([quietSeg(0, 5), noForecast(1, 0.4)])).toBe(
       "No hazards where the forecast is complete. Sea state unknown for under 1 h. No moderate or worse discomfort where the forecast is complete.",
     );
@@ -134,11 +134,11 @@ describe("headline", () => {
 
   it("says moderate or worse discomfort occurred when no stretch reaches an hour", () => {
     expect(of([segment(0, { hours: 0.4, options: [rated({ levels: { slamming: "high" } })] }), quietSeg(1)])).toBe(
-      "Safe throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
+      "No hazards found throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
     );
   });
 
-  it("does not read Safe throughout for no segments", () => {
+  it("does not read No hazards found throughout for no segments", () => {
     const s = summarize([]);
     expect(s.headline).toBe("No segments to assess.");
     expect(s.complete).toBe(false);
@@ -151,7 +151,7 @@ describe("headline", () => {
   });
 
   it("calls a run with any high segment high, and a mixed run by its worst level", () => {
-    expect(of([heelSeg(0, "moderate"), heelSeg(1, "high")])).toBe("Safe throughout. High heel for 2 h from segment 1.");
+    expect(of([heelSeg(0, "moderate"), heelSeg(1, "high")])).toBe("No hazards found throughout. High heel for 2 h from segment 1.");
   });
 
   it("a noForecast segment breaks a run", () => {
@@ -163,19 +163,19 @@ describe("headline", () => {
 
   it("a quiet segment breaks a run, and the longest run of a kind wins", () => {
     expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "moderate"), heelSeg(3, "moderate")])).toBe(
-      "Safe throughout. Moderate heel for 2 h from segment 3.",
+      "No hazards found throughout. Moderate heel for 2 h from segment 3.",
     );
   });
 
   it("keeps the first of equal runs within a kind", () => {
-    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "high")])).toBe("Safe throughout. Moderate heel for 1 h from segment 1.");
+    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "high")])).toBe("No hazards found throughout. Moderate heel for 1 h from segment 1.");
   });
 
   it("drops runs under 1 h after rounding, and keeps 0.5 h", () => {
     expect(of([heelSeg(0, "moderate", 0.4)])).toBe(
-      "Safe throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
+      "No hazards found throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
     );
-    expect(of([heelSeg(0, "moderate", 0.5)])).toBe("Safe throughout. Moderate heel for 1 h from segment 1.");
+    expect(of([heelSeg(0, "moderate", 0.5)])).toBe("No hazards found throughout. Moderate heel for 1 h from segment 1.");
   });
 
   const seg = (i: number, kind: "seasickness" | "slamming" | "roll" | "heel", hours: number) =>
@@ -184,26 +184,26 @@ describe("headline", () => {
   it("takes the three longest across kinds and orders them by start", () => {
     const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "roll", 5), quietSeg(3), seg(4, "slamming", 3), quietSeg(5), seg(6, "seasickness", 4)];
     expect(of(segs)).toBe(
-      "Safe throughout. Moderate rolling for 5 h from segment 3; moderate slamming for 3 h from segment 5; moderate seasickness for 4 h from segment 7.",
+      "No hazards found throughout. Moderate rolling for 5 h from segment 3; moderate slamming for 3 h from segment 5; moderate seasickness for 4 h from segment 7.",
     );
   });
 
   it("breaks a tie for the third place by start index before kind order", () => {
     const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "slamming", 1), quietSeg(3), seg(4, "roll", 3), quietSeg(5), seg(6, "seasickness", 3)];
     expect(of(segs)).toBe(
-      "Safe throughout. Moderate heel for 1 h from segment 1; moderate rolling for 3 h from segment 5; moderate seasickness for 3 h from segment 7.",
+      "No hazards found throughout. Moderate heel for 1 h from segment 1; moderate rolling for 3 h from segment 5; moderate seasickness for 3 h from segment 7.",
     );
   });
 
   it("breaks ties between kinds by start index, then kind order", () => {
     const both = segment(0, { options: [rated({ levels: { roll: "moderate", seasickness: "moderate", heel: "moderate", slamming: "moderate" } })] });
     expect(of([both])).toBe(
-      "Safe throughout. Moderate seasickness for 1 h from segment 1; moderate slamming for 1 h from segment 1; moderate rolling for 1 h from segment 1.",
+      "No hazards found throughout. Moderate seasickness for 1 h from segment 1; moderate slamming for 1 h from segment 1; moderate rolling for 1 h from segment 1.",
     );
   });
 
   it("is a pure function of segments and the summary's hazards and unknown hours", () => {
-    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0 })).toBe("Safe throughout. No moderate or worse discomfort.");
+    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0 })).toBe("No hazards found throughout. No moderate or worse discomfort.");
   });
 });
 

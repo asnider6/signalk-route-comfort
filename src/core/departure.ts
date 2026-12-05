@@ -141,7 +141,7 @@ const stretchText = (s: Stretch, first: boolean): string => {
 
 const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number): string => {
   if (hazards.length === 0) {
-    return unknownHours === 0 ? "Safe throughout." : "No hazards where the forecast is complete.";
+    return unknownHours === 0 ? "No hazards found throughout." : "No hazards where the forecast is complete.";
   }
   const n = new Set(hazards.map((h) => h.segmentIndex)).size;
   const labels = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
