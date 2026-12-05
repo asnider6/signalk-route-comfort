@@ -14,7 +14,7 @@ const D1 = new Date(D1_MS).toISOString();
 const D2 = new Date(D2_MS).toISOString();
 
 /** A northbound segment, so its corridor is square to due east and west. */
-function seg(index: number, options: SegmentReport['options'], over: Partial<SegmentReport> = {}): SegmentReport {
+function seg(index: number, options: SegmentReport['options'], over: Partial<SegmentReport> & { readonly hours?: number } = {}): SegmentReport {
   const start: LatLon = { lat: 48.1 + index * 0.05, lon: -123.4 };
   const end: LatLon = { lat: 48.15 + index * 0.05, lon: -123.4 };
   const mid: LatLon = { lat: (start.lat + end.lat) / 2, lon: -123.4 };
@@ -203,10 +203,70 @@ describe('createFreeboardWriter', () => {
     expect(f.saved().r1).toEqual([]);
   });
 
-  it('ignores a segment with no forecast', async () => {
-    const f = fakes();
-    await draw(createFreeboardWriter(f.resources, f.state), 'r1', [noForecast(0)]);
-    expect(f.calls).toEqual([]);
+  describe('forecast gaps', () => {
+    const allUnknown = rated({
+      levels: { seasickness: 'unknown', slamming: 'unknown', roll: 'unknown', heel: 'unknown', confusedSea: 'unknown' },
+    });
+    const notesOf = (f: ReturnType<typeof fakes>): Call[] => f.calls.filter((c) => c.type === 'notes');
+
+    it('draws one note for a run of segments with no forecast, at the run\'s first segment', async () => {
+      const f = fakes();
+      const segs = [seg(0, [rated({})]), seg(1, [], { mode: 'noForecast', recommended: -1 }), seg(2, [], { mode: 'noForecast', recommended: -1 }), seg(3, [], { mode: 'noForecast', recommended: -1 })];
+      await draw(createFreeboardWriter(f.resources, f.state), 'r1', segs);
+      const notes = notesOf(f);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]?.value).toMatchObject({
+        name: 'Forecast unknown',
+        title: 'Forecast unknown (departure 2026-06-02 01:00 UTC)',
+        position: { latitude: segs[1]?.mid.lat, longitude: segs[1]?.mid.lon },
+      });
+      expect(String(notes[0]?.value?.description)).toContain('No forecast for 3 h, segments 2–4');
+      expect(f.calls.filter((c) => c.type === 'regions')).toEqual([]);
+    });
+
+    it('draws a note for each separate run, and says "under 1 h" for a short one', async () => {
+      const f = fakes();
+      const gap = (i: number, hours = 1): SegmentReport => seg(i, [], { mode: 'noForecast', recommended: -1, hours });
+      await draw(createFreeboardWriter(f.resources, f.state), 'r1', [gap(0), seg(1, [rated({})]), gap(2, 0.25)]);
+      const text = notesOf(f).map((n) => String(n.value?.description));
+      expect(text).toHaveLength(2);
+      expect(text[0]).toContain('No forecast for 1 h, segment 1');
+      expect(text[1]).toContain('No forecast for under 1 h, segment 3');
+    });
+
+    it('gives a gap beside a hazard segment both notes', async () => {
+      const f = fakes();
+      await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [windy]), seg(1, [], { mode: 'noForecast', recommended: -1 })]);
+      expect(notesOf(f).map((n) => String(n.value?.name)).sort()).toEqual(['Forecast unknown', 'Safety warning: strong wind']);
+    });
+
+    it('counts a segment whose every discomfort kind is unknown, with no hazard, as a gap', async () => {
+      const f = fakes();
+      await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [allUnknown]), seg(1, [rated({ levels: { heel: 'unknown' } })])]);
+      expect(notesOf(f).map((n) => n.value?.name)).toEqual(['Forecast unknown']);
+      expect(String(notesOf(f)[0]?.value?.description)).toContain('segment 1');
+    });
+
+    it('does not call a segment with a hazard a gap, even when its discomfort is unknown', async () => {
+      const f = fakes();
+      await draw(createFreeboardWriter(f.resources, f.state), 'r1', [seg(0, [{ ...allUnknown, hazards: [hazard('caution')] }])]);
+      expect(notesOf(f).map((n) => n.value?.name)).toEqual(['Safety caution: strong wind']);
+    });
+
+    it('replaces and clears gap notes with the others', async () => {
+      const f = fakes();
+      const w = createFreeboardWriter(f.resources, f.state);
+      await draw(w, 'r1', [seg(0, [], { mode: 'noForecast', recommended: -1 })]);
+      expect(f.saved().r1).toHaveLength(1);
+      await draw(w, 'r1', [seg(0, [rated({})])]);
+      expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(1);
+      expect(f.saved().r1).toEqual([]);
+      await draw(w, 'r1', [seg(0, [], { mode: 'noForecast', recommended: -1 })]);
+      f.calls.length = 0;
+      await w.clear('r1');
+      expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(1);
+      expect(f.saved().r1).toBeUndefined();
+    });
   });
 
   it('refuses a departure the assessment does not hold, before it deletes anything', async () => {

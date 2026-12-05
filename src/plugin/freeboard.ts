@@ -47,6 +47,39 @@ const isFlagged = (s: SegmentReport): boolean => {
   return o !== undefined && (o.hazards.length > 0 || DISCOMFORT_KINDS.some((k) => isHigh(o.discomfort[k].level)));
 };
 
+/**
+ * A gap: no forecast for the segment, or nothing known about its discomfort and no hazard found. A chart with
+ * no mark over a gap reads as calm.
+ */
+const isGap = (s: SegmentReport): boolean => {
+  const o = recommendedOf(s);
+  return o === undefined || (o.hazards.length === 0 && DISCOMFORT_KINDS.every((k) => o.discomfort[k].level === 'unknown'));
+};
+
+const HOUR_MS = 3_600_000;
+
+/** Whole hours, or "under 1 h" when it rounds to 0: the same rule as the headline's unknown-hours text. */
+const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : 'under 1 h');
+
+/** Runs of consecutive gap segments, in order. */
+const gapRuns = (segments: readonly SegmentReport[]): readonly (readonly SegmentReport[])[] =>
+  segments.reduce<readonly (readonly SegmentReport[])[]>((runs, s, i) => {
+    if (!isGap(s)) return runs;
+    const previous = segments[i - 1];
+    const last = runs[runs.length - 1];
+    return previous !== undefined && isGap(previous) && last !== undefined
+      ? [...runs.slice(0, -1), [...last, s]]
+      : [...runs, [s]];
+  }, []);
+
+const gapDescription = (a: Assessment, departureIso: string, run: readonly SegmentReport[]): string => {
+  const hours = run.reduce((sum, s) => sum + (Date.parse(s.endTime) - Date.parse(s.startTime)) / HOUR_MS, 0);
+  const first = (run[0]?.index ?? 0) + 1;
+  const last = (run[run.length - 1]?.index ?? 0) + 1;
+  const where = first === last ? `segment ${first}` : `segments ${first}\u2013${last}`;
+  return `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}. No forecast for ${hoursPhrase(hours)}, ${where}.`;
+};
+
 /** "Safety warning: strong wind, breaking seas", or else "Discomfort high: heel". */
 function label(s: SegmentReport): string {
   const o = recommendedOf(s);
@@ -137,6 +170,18 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
         const all = await state.load();
         const written = await remove(all[a.routeId] ?? []);
         try {
+          for (const run of gapRuns(departure.segments)) {
+            const first = run[0];
+            if (first === undefined) continue;
+            const noteId = randomUUID();
+            await resources.set('notes', noteId, {
+              title: `Forecast unknown (departure ${utc(when)})`,
+              name: 'Forecast unknown',
+              description: gapDescription(a, when, run),
+              position: { latitude: first.mid.lat, longitude: first.mid.lon },
+            });
+            written.push(`notes/${noteId}`);
+          }
           for (const s of departure.segments.filter(isFlagged)) {
             const name = label(s);
             const description = describe(a, when, s);

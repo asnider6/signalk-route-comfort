@@ -39,7 +39,11 @@ export interface AssessRequest {
 
 export interface AssessmentService {
   assess(req: AssessRequest): Promise<Assessment>;
-  /** Draw one departure of a stored assessment on the chart, replacing that route's earlier notes. */
+  /**
+   * Draw one departure of a stored assessment on the chart, replacing that route's earlier notes.
+   * The setting is checked before the lookups on purpose: with drawing off no request can succeed, and the 400
+   * tells the user what to change.
+   */
   showOnChart(assessmentId: string, departureIso: string): Promise<void>;
   /** Remove a route's notes from the chart. Allowed with drawing turned off, so stale notes can always go. */
   clearChart(routeId: string): Promise<void>;
@@ -121,6 +125,9 @@ export function createService(deps: ServiceDeps): AssessmentService {
       const assessment = await deps.store.get(assessmentId);
       if (assessment === undefined) throw new ServiceError(404, `No assessment "${assessmentId}"`);
       const wanted = Date.parse(departureIso);
+      if (!Number.isFinite(wanted)) {
+        throw new ServiceError(400, `departure ${JSON.stringify(departureIso)} is not an ISO 8601 time`);
+      }
       if (!assessment.departures.some((d) => Date.parse(d.summary.departure) === wanted)) {
         throw new ServiceError(404, `Assessment "${assessmentId}" has no departure at ${departureIso}`);
       }
@@ -150,10 +157,17 @@ export function createService(deps: ServiceDeps): AssessmentService {
         `tolerance.preset must be one of ${PRESETS.join(', ')}, got ${JSON.stringify(preset)}`,
       );
     }
+    const requested: unknown = req.tolerance?.overrides;
+    if (requested !== undefined && (typeof requested !== 'object' || requested === null || Array.isArray(requested))) {
+      throw new ServiceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
+    }
     let overrides: ReturnType<typeof overridesToSi>;
     let thresholds: ReturnType<typeof resolveThresholds>;
+    let retiredWarnings: readonly string[];
     try {
       overrides = overridesToSi({ ...settings.tolerance.overrides, ...req.tolerance?.overrides });
+      // Settings already warned about their own retired keys (in base.warnings); only the request's new ones are added.
+      retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
       thresholds = resolveThresholds(preset as Preset, overrides);
     } catch (e) {
       throw new ServiceError(400, message(e));
@@ -209,7 +223,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
       },
       forecast: grid.meta,
       advisory: advisoryText(grid.meta),
-      warnings: [...base.warnings, ...retiredOverrideWarnings(req.tolerance?.overrides)],
+      warnings: [...base.warnings, ...retiredWarnings],
       boat: config.boat,
       departures: result.departures,
     };

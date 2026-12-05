@@ -60,7 +60,12 @@ describe('createService.assess', () => {
     expect(a.schemaVersion).toBe(SCHEMA_VERSION);
     expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
     expect(a.boat.draftM.provenance.kind).toBe('estimated');
-    expect(a.departures.map((d) => d.status.safetyLabel)).toHaveLength(4);
+    expect(a.departures).toHaveLength(4);
+    for (const d of a.departures) {
+      expect(['Hazard: warning', 'Hazard: caution', 'No hazards found', 'No forecast to assess', 'Nothing to assess']).toContain(
+        d.status.safetyLabel,
+      );
+    }
     expect(a).not.toHaveProperty('ranking');
     expect(a.forecast.provider).toBe('Open-Meteo');
     expect(a.forecast.models).toContain('meteofrance_wave');
@@ -97,6 +102,25 @@ describe('createService.assess', () => {
     const a = await setup().service.assess({ routeId: 'puget', tolerance: { overrides: { windCautionKn: 20 } as never } });
     expect(a.warnings).toContain('Threshold override windCautionKn is no longer used and was ignored');
     expect(a.inputs.overrides).toEqual({});
+  });
+
+  it('does not warn twice about a retired key that is in both the settings and the request', async () => {
+    const settings = withDefaults({ boat: { loaM: 11.25 }, tolerance: { overrides: { windCautionKn: 20, steepCaution: 1 } } });
+    const a = await setup({}, {}, settings).service.assess({
+      routeId: 'puget',
+      tolerance: { overrides: { windCautionKn: 25, steepWarning: 1 } as never },
+    });
+    expect(a.warnings.filter((w) => w.includes('windCautionKn'))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.includes('steepWarning'))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.includes('steepCaution'))).toHaveLength(1);
+  });
+
+  it('400s overrides that are not an object, before fetching a forecast', async () => {
+    for (const overrides of [null, 5, 'x', [1]]) {
+      const e = await failure(setup().service.assess({ routeId: 'puget', tolerance: { overrides } as never }));
+      expect(e.status).toBe(400);
+      expect(e.message).toMatch(/overrides must be an object/);
+    }
   });
 
   it('carries a polar warning and still assesses at the fallback speed', async () => {
@@ -235,6 +259,14 @@ describe('chart drawing', () => {
     expect(e.status).toBe(400);
     expect(e.message).toBe('Drawing on the chart is turned off in the plugin settings');
     expect(w.onChart.size).toBe(0);
+  });
+
+  it('400s a departure that is not an ISO 8601 time', async () => {
+    const c = chart(on);
+    await c.store.save(stored);
+    const e = await failure(c.service.showOnChart(stored.id, 'tomorrow-ish'));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe('departure "tomorrow-ish" is not an ISO 8601 time');
   });
 
   it('404s an unknown assessment and an unknown departure', async () => {
