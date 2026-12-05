@@ -60,6 +60,10 @@ export interface Thresholds {
   wetMinHsM: number;
   /** Confused sea is high when the cross-sea measure exceeds the limit by this factor. */
   confusedHighFactor: number;
+  /** A discomfort kind is "briefly" below this share of the passage at moderate or worse. */
+  discomfortBrieflyShare: number;
+  /** ... and "most of the trip" at or above this share. */
+  discomfortMostShare: number;
 }
 
 export type Preset = 'conservative' | 'moderate' | 'bold';
@@ -107,6 +111,8 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   wetAwsMps: knToMps(15),
   wetMinHsM: 1,
   confusedHighFactor: 1.5,
+  discomfortBrieflyShare: 0.2,
+  discomfortMostShare: 0.6,
 });
 
 /** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */

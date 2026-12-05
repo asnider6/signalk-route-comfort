@@ -164,6 +164,8 @@ describe('resolveThresholds', () => {
           'slamMinWavelengthLwlRatio',
           'slamMaxWavelengthLwlRatio',
           'confusedHighFactor',
+          'discomfortBrieflyShare',
+          'discomfortMostShare',
         ].sort(),
       );
     });

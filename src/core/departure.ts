@@ -4,6 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
 import { HAZARD_LABEL, type Hazard } from "./hazards";
+import type { Thresholds } from "./thresholds";
 import type { AssessedOption, SegmentReport } from "./report";
 
 const HOUR_MS = 3600_000;
@@ -147,10 +148,11 @@ const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number)
   return `Safety hazards on ${n} segment${n === 1 ? "" : "s"}: ${labels.join(", ")}.`;
 };
 
+/** Whole hours, or "under 1 h" when it rounds to 0; the one rule for every unknown-hours text. */
+const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : "under 1 h");
+
 const unknownSentence = (unknownHours: number): readonly string[] =>
-  unknownHours <= 0
-    ? []
-    : [Math.round(unknownHours) >= 1 ? `Sea state unknown for ${Math.round(unknownHours)} h.` : "Sea state unknown for under 1 h."];
+  unknownHours <= 0 ? [] : [`Sea state unknown for ${hoursPhrase(unknownHours)}.`];
 
 /** The discomfort sentence, never calm over unknown or short data (spec §10). null when every hour is unknown. */
 const discomfortSentence = (
@@ -211,3 +213,87 @@ export function withTimeDifferences(summaries: readonly DepartureSummary[]): rea
   }));
 }
 
+
+export type SafetyStatus = "warning" | "caution" | "none";
+export type DiscomfortExtent = "briefly" | "part" | "most";
+
+export const EXTENT_TEXT: Readonly<Record<DiscomfortExtent, string>> = {
+  briefly: "briefly",
+  part: "for part of the trip",
+  most: "most of the trip",
+} as const;
+
+export interface DiscomfortChip {
+  readonly kind: DiscomfortKind;
+  readonly level: "moderate" | "high";
+  readonly extent: DiscomfortExtent;
+  readonly hours: number;
+  readonly share: number;
+  readonly text: string;
+  readonly reason: string;
+}
+
+/** Two separate readouts, never combined, never ranked (design 2026-12-03 §12). */
+export interface DepartureStatus {
+  readonly safety: SafetyStatus;
+  readonly safetyLabel: string;
+  readonly safetyReason: string;
+  readonly forecastGaps: boolean;
+  readonly gapsLabel: string | null;
+  readonly chips: readonly DiscomfortChip[];
+}
+
+const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
+  warning: "Hazard: warning",
+  caution: "Hazard: caution",
+  none: "No hazards found",
+};
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const safetyOf = (hazards: readonly SegmentHazard[]): SafetyStatus =>
+  hazards.some((h) => h.severity === "warning") ? "warning" : hazards.length > 0 ? "caution" : "none";
+
+const safetyReason = (safety: SafetyStatus, hazards: readonly SegmentHazard[], gaps: boolean): string => {
+  if (safety === "none") return gaps ? "No hazards where the forecast is complete" : "No hazards in the forecast";
+  const worst = hazards.filter((h) => h.severity === safety);
+  const segments = new Set(worst.map((h) => h.segmentIndex)).size;
+  const labels = [...new Set(worst.map((h) => HAZARD_LABEL[h.kind]))];
+  return `${plural(worst.length, safety)} on ${plural(segments, "segment")}: ${labels.join(", ")}`;
+};
+
+const extentOf = (share: number, t: Thresholds): DiscomfortExtent =>
+  share < t.discomfortBrieflyShare ? "briefly" : share >= t.discomfortMostShare ? "most" : "part";
+
+const chipFor = (kind: DiscomfortKind, h: DiscomfortHours, totalHours: number, t: Thresholds): readonly DiscomfortChip[] => {
+  const hours = h.moderate + h.high;
+  if (hours <= 0 || totalHours <= 0) return [];
+  const share = hours / totalHours;
+  const level = h.high > 0 ? "high" : "moderate";
+  const extent = extentOf(share, t);
+  const highNote = h.high > 0 ? ` (high for ${Math.round(h.high)} h)` : "";
+  return [
+    {
+      kind,
+      level,
+      extent,
+      hours,
+      share,
+      text: `${DISCOMFORT_LABEL[kind]}: ${level}, ${EXTENT_TEXT[extent]}`,
+      reason: `${Math.round(hours)} h at moderate or worse, ${Math.round(share * 100)}% of the ${Math.round(totalHours)} h passage${highNote}`,
+    },
+  ];
+};
+
+export function departureStatus(s: DepartureSummary, t: Thresholds): DepartureStatus {
+  const safety = safetyOf(s.hazards);
+  const forecastGaps = s.unknownHours > 0;
+  return {
+    safety,
+    safetyLabel: SAFETY_LABEL[safety],
+    safetyReason: safetyReason(safety, s.hazards, forecastGaps),
+    forecastGaps,
+    gapsLabel: forecastGaps ? `Forecast gaps: ${hoursPhrase(s.unknownHours)}` : null,
+    chips: DISCOMFORT_KINDS.flatMap((k) => chipFor(k, s.discomfortHours[k], s.totalHours, t)),
+  };
+}

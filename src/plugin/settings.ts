@@ -79,6 +79,8 @@ const TITLES: Record<keyof Thresholds, string> = {
   wetAwsMps: 'Wet deck: apparent wind',
   wetMinHsM: 'Wet deck: smallest wave height (m)',
   confusedHighFactor: 'Confused sea high: factor over the limit',
+  discomfortBrieflyShare: 'Discomfort "briefly": below this share of the passage',
+  discomfortMostShare: 'Discomfort "most of the trip": at least this share of the passage',
 };
 
 /** Every threshold, by its user-unit key. */

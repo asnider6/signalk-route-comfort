@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { headline, summarizeDeparture, withTimeDifferences, type DepartureSummary } from "../../src/core/departure";
+import {
+  departureStatus,
+  headline,
+  summarizeDeparture,
+  withTimeDifferences,
+  type DepartureSummary,
+} from "../../src/core/departure";
+import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
+import { MODERATE, resolveThresholds } from "../../src/core/thresholds";
 import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment } from "../helpers/reports";
 
 const heelSeg = (i: number, level: "moderate" | "high", hours = 1) =>
@@ -219,5 +227,162 @@ describe("withTimeDifferences", () => {
     const input = [dep(12), dep(10)];
     expect(withTimeDifferences(input).map((d) => d.totalHours)).toEqual([12, 10]);
     expect(input[0]?.slowerThanFastestHours).toBeNull();
+  });
+});
+
+describe("departureStatus", () => {
+  const base: DepartureSummary = {
+    departure: "2026-01-01T12:00:00.000Z",
+    arrival: "2026-01-01T22:00:00.000Z",
+    totalHours: 10,
+    complete: true,
+    slowerThanFastestHours: null,
+    hazards: [],
+    discomfortHours: Object.fromEntries(
+      DISCOMFORT_KINDS.map((k) => [k, { moderate: 0, high: 0, unknown: 0 }]),
+    ) as DepartureSummary["discomfortHours"],
+    nightHours: 0,
+    unknownHours: 0,
+    headline: "",
+    legTacks: [],
+  };
+  const hz = (severity: "warning" | "caution", kind: "strongWind" | "breakingSeas", segmentIndex: number) => ({
+    ...hazard(severity, kind),
+    segmentIndex,
+    startTime: base.departure,
+  });
+  const withHeel = (moderate: number, high: number, over: Partial<DepartureSummary> = {}): DepartureSummary => ({
+    ...base,
+    ...over,
+    discomfortHours: { ...base.discomfortHours, heel: { moderate, high, unknown: 0 } },
+  });
+  const heelChip = (s: DepartureSummary, t = MODERATE) => departureStatus(s, t).chips[0];
+
+  it("is a warning when any hazard is a warning, and the reason counts only warnings", () => {
+    const r = departureStatus(
+      { ...base, hazards: [hz("warning", "strongWind", 0), hz("caution", "breakingSeas", 1), hz("warning", "breakingSeas", 2), hz("warning", "strongWind", 2)] },
+      MODERATE,
+    );
+    expect(r.safety).toBe("warning");
+    expect(r.safetyLabel).toBe("Hazard: warning");
+    expect(r.safetyReason).toBe("3 warnings on 2 segments: strong wind, breaking seas");
+  });
+
+  it("uses singular forms", () => {
+    expect(departureStatus({ ...base, hazards: [hz("warning", "strongWind", 4)] }, MODERATE).safetyReason).toBe(
+      "1 warning on 1 segment: strong wind",
+    );
+  });
+
+  it("is a caution with cautions only", () => {
+    const r = departureStatus({ ...base, hazards: [hz("caution", "strongWind", 0), hz("caution", "strongWind", 1)] }, MODERATE);
+    expect(r.safety).toBe("caution");
+    expect(r.safetyLabel).toBe("Hazard: caution");
+    expect(r.safetyReason).toBe("2 cautions on 2 segments: strong wind");
+  });
+
+  it("finds no hazards with a complete forecast", () => {
+    const r = departureStatus(base, MODERATE);
+    expect(r).toMatchObject({
+      safety: "none",
+      safetyLabel: "No hazards found",
+      safetyReason: "No hazards in the forecast",
+      forecastGaps: false,
+      gapsLabel: null,
+    });
+  });
+
+  it("flags short gaps as under 1 h and says where the forecast is complete", () => {
+    const r = departureStatus({ ...base, unknownHours: 0.4 }, MODERATE);
+    expect(r.safety).toBe("none");
+    expect(r.forecastGaps).toBe(true);
+    expect(r.gapsLabel).toBe("Forecast gaps: under 1 h");
+    expect(r.safetyReason).toBe("No hazards where the forecast is complete");
+  });
+
+  it("rounds whole gap hours", () => {
+    expect(departureStatus({ ...base, unknownHours: 2 }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
+    expect(departureStatus({ ...base, unknownHours: 1.6 }, MODERATE).gapsLabel).toBe("Forecast gaps: 2 h");
+  });
+
+  it("never says safe in a label or reason", () => {
+    const all = [
+      base,
+      { ...base, unknownHours: 3 },
+      { ...base, hazards: [hz("caution", "strongWind", 0)] },
+      { ...base, hazards: [hz("warning", "strongWind", 0)] },
+    ].flatMap((s) => {
+      const r = departureStatus(withHeel(5, 2, s), MODERATE);
+      return [r.safetyLabel, r.safetyReason, r.gapsLabel ?? "", ...r.chips.flatMap((c) => [c.text, c.reason])];
+    });
+    all.forEach((x) => {
+      expect(x).not.toMatch(/safe/i);
+    });
+  });
+
+  it("calls a short share briefly", () => {
+    expect(heelChip(withHeel(1, 0))).toMatchObject({ kind: "heel", level: "moderate", extent: "briefly", hours: 1, share: 0.1 });
+  });
+
+  it("calls a middle share part, with the text and reason", () => {
+    const c = heelChip(withHeel(3, 0));
+    expect(c).toMatchObject({ extent: "part", text: "heel: moderate, for part of the trip" });
+    expect(c?.reason).toBe("3 h at moderate or worse, 30% of the 10 h passage");
+  });
+
+  it("is high with any high hour, and most at a large share, with the high hours in the reason", () => {
+    const c = heelChip(withHeel(2, 5));
+    expect(c).toMatchObject({ level: "high", extent: "most", hours: 7, text: "heel: high, most of the trip" });
+    expect(c?.reason).toBe("7 h at moderate or worse, 70% of the 10 h passage (high for 5 h)");
+  });
+
+  it("takes a share of exactly 0.2 as part and exactly 0.6 as most", () => {
+    expect(heelChip(withHeel(2, 0))?.extent).toBe("part");
+    expect(heelChip(withHeel(6, 0))?.extent).toBe("most");
+    expect(heelChip(withHeel(1.99, 0))?.extent).toBe("briefly");
+    expect(heelChip(withHeel(5.99, 0))?.extent).toBe("part");
+  });
+
+  it("gives no chip for kinds without moderate or high hours, or from unknown hours alone", () => {
+    const s: DepartureSummary = {
+      ...base,
+      unknownHours: 10,
+      discomfortHours: { ...base.discomfortHours, heel: { moderate: 0, high: 0, unknown: 10 } },
+    };
+    expect(departureStatus(s, MODERATE).chips).toEqual([]);
+    expect(departureStatus(base, MODERATE).chips).toEqual([]);
+  });
+
+  it("orders chips by DISCOMFORT_KINDS, not by severity", () => {
+    const [first, ...rest] = DISCOMFORT_KINDS;
+    const last = DISCOMFORT_KINDS[DISCOMFORT_KINDS.length - 1] as (typeof DISCOMFORT_KINDS)[number];
+    const s: DepartureSummary = {
+      ...base,
+      discomfortHours: {
+        ...base.discomfortHours,
+        [last]: { moderate: 0, high: 5, unknown: 0 },
+        [first as string]: { moderate: 1, high: 0, unknown: 0 },
+      },
+    };
+    expect(rest.length).toBeGreaterThan(0);
+    expect(departureStatus(s, MODERATE).chips.map((c) => c.kind)).toEqual([first, last]);
+  });
+
+  it("gives no chips when the passage has no hours", () => {
+    expect(departureStatus(withHeel(2, 1, { totalHours: 0 }), MODERATE).chips).toEqual([]);
+  });
+
+  it("reads the cut-offs from the thresholds", () => {
+    expect(heelChip(withHeel(3, 0))?.extent).toBe("part");
+    expect(heelChip(withHeel(3, 0), resolveThresholds("moderate", { discomfortBrieflyShare: 0.5 }))?.extent).toBe("briefly");
+    expect(heelChip(withHeel(3, 0), resolveThresholds("moderate", { discomfortMostShare: 0.3 }))?.extent).toBe("most");
+  });
+
+  it("puts numbers in every chip and in hazard reasons", () => {
+    const r = departureStatus(withHeel(2, 1, { hazards: [hz("caution", "strongWind", 0)] }), MODERATE);
+    expect(r.safetyReason).toMatch(/\d/);
+    r.chips.forEach((c) => {
+      expect(c.reason).toMatch(/\d/);
+    });
   });
 });
