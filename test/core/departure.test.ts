@@ -108,17 +108,37 @@ describe("headline", () => {
 
   it("never says Safe throughout over unknown hours", () => {
     expect(of([quietSeg(0), quietSeg(1), noForecast(2), noForecast(3)])).toBe(
-      "No hazards where the forecast is complete. Sea state unknown for 2 h. No moderate or worse discomfort.",
+      "No hazards where the forecast is complete. Sea state unknown for 2 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
-  it("says Safe throughout when unknown time rounds to nothing", () => {
-    expect(of([quietSeg(0, 5), noForecast(1, 0.4)])).toBe("Safe throughout. No moderate or worse discomfort.");
+  it("does not say Safe throughout over unknown time that rounds to nothing", () => {
+    expect(of([quietSeg(0, 5), noForecast(1, 0.4)])).toBe(
+      "No hazards where the forecast is complete. Sea state unknown for under 1 h. No moderate or worse discomfort where the forecast is complete.",
+    );
+  });
+
+  it("gives no discomfort sentence when every hour is unknown", () => {
+    expect(of([noForecast(0, 2), noForecast(1, 1)])).toBe(
+      "No hazards where the forecast is complete. Sea state unknown for 3 h.",
+    );
+  });
+
+  it("says moderate or worse discomfort occurred when no stretch reaches an hour", () => {
+    expect(of([segment(0, { hours: 0.4, options: [rated({ levels: { slamming: "high" } })] }), quietSeg(1)])).toBe(
+      "Safe throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
+    );
+  });
+
+  it("does not read Safe throughout for no segments", () => {
+    const s = summarize([]);
+    expect(s.headline).toBe("No segments to assess.");
+    expect(s.complete).toBe(false);
   });
 
   it("reports unknown hours with hazards present too", () => {
     expect(of([segment(0, { options: [rated({ hazards: [hazard("caution")] })] }), noForecast(1)])).toBe(
-      "Safety hazards on 1 segment: strong wind. Sea state unknown for 1 h. No moderate or worse discomfort.",
+      "Safety hazards on 1 segment: strong wind. Sea state unknown for 1 h. No moderate or worse discomfort where the forecast is complete.",
     );
   });
 
@@ -144,7 +164,9 @@ describe("headline", () => {
   });
 
   it("drops runs under 1 h after rounding, and keeps 0.5 h", () => {
-    expect(of([heelSeg(0, "moderate", 0.4)])).toBe("Safe throughout. No moderate or worse discomfort.");
+    expect(of([heelSeg(0, "moderate", 0.4)])).toBe(
+      "Safe throughout. Moderate or worse discomfort, but never for an hour at a stretch.",
+    );
     expect(of([heelSeg(0, "moderate", 0.5)])).toBe("Safe throughout. Moderate heel for 1 h from segment 1.");
   });
 

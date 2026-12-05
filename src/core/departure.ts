@@ -140,24 +140,41 @@ const stretchText = (s: Stretch, first: boolean): string => {
 
 const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number): string => {
   if (hazards.length === 0) {
-    return Math.round(unknownHours) === 0 ? "Safe throughout." : "No hazards where the forecast is complete.";
+    return unknownHours === 0 ? "Safe throughout." : "No hazards where the forecast is complete.";
   }
   const n = new Set(hazards.map((h) => h.segmentIndex)).size;
   const labels = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
   return `Safety hazards on ${n} segment${n === 1 ? "" : "s"}: ${labels.join(", ")}.`;
 };
 
+const unknownSentence = (unknownHours: number): readonly string[] =>
+  unknownHours <= 0
+    ? []
+    : [Math.round(unknownHours) >= 1 ? `Sea state unknown for ${Math.round(unknownHours)} h.` : "Sea state unknown for under 1 h."];
+
+/** The discomfort sentence, never calm over unknown or short data (spec §10). null when every hour is unknown. */
+const discomfortSentence = (
+  segments: readonly SegmentReport[],
+  stretches: readonly Stretch[],
+  unknownHours: number,
+): string | null => {
+  if (stretches.length > 0) return `${stretches.map((x, i) => stretchText(x, i === 0)).join("; ")}.`;
+  const anyRough = DISCOMFORT_KINDS.some((k) => segments.some((s) => isRough(s, k)));
+  if (anyRough) return "Moderate or worse discomfort, but never for an hour at a stretch.";
+  if (unknownHours === 0) return "No moderate or worse discomfort.";
+  const totalHours = sum(segments.map(hoursOf));
+  return unknownHours >= totalHours ? null : "No moderate or worse discomfort where the forecast is complete.";
+};
+
 export function headline(
   segments: readonly SegmentReport[],
   s: Pick<DepartureSummary, "hazards" | "unknownHours">,
 ): string {
-  const stretches = stretchesOf(segments);
+  if (segments.length === 0) return "No segments to assess.";
   return [
     safetySentence(s.hazards, s.unknownHours),
-    ...(Math.round(s.unknownHours) >= 1 ? [`Sea state unknown for ${Math.round(s.unknownHours)} h.`] : []),
-    stretches.length === 0
-      ? "No moderate or worse discomfort."
-      : `${stretches.map((x, i) => stretchText(x, i === 0)).join("; ")}.`,
+    ...unknownSentence(s.unknownHours),
+    ...[discomfortSentence(segments, stretchesOf(segments), s.unknownHours)].filter((x): x is string => x !== null),
   ].join(" ");
 }
 
@@ -172,7 +189,7 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
     departure: new Date(departureMs).toISOString(),
     arrival: new Date(arrivalMs).toISOString(),
     totalHours: (arrivalMs - departureMs) / HOUR_MS,
-    complete: segments.every((s) => s.mode !== "noForecast"),
+    complete: segments.length > 0 && segments.every((s) => s.mode !== "noForecast"),
     slowerThanFastestHours: null,
     hazards,
     discomfortHours: Object.fromEntries(
