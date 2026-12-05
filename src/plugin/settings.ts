@@ -395,7 +395,8 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
         }),
         rollPeriodS: num('Natural roll period (s)', {
           exclusiveMinimum: 0,
-          description: 'Optional. Enables the roll resonance warnings.',
+          description:
+            'Optional. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.',
         }),
       },
     },

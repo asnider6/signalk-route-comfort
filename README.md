@@ -10,7 +10,7 @@ A [Signal K](https://signalk.org) server plugin that says what conditions on boa
 - Fetches wind and wave forecasts from [Open-Meteo](https://open-meteo.com/) for the whole passage window and caches them.
 - Describes every segment in plain language (point of sail, wind, the wave systems that matter and where they hit the boat), and shows the reasoning behind it.
 - Reports safety hazards (severity caution or warning) separately from discomfort (moderate or high, by kind). Every hazard and discomfort level carries a reason with the actual numbers, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)".
-- Shows each departure in time order, with no score, no ranking and no "best departure". A card has a safety badge (`Hazard: warning`, `Hazard: caution` or `No hazards found`, never "safe") and one discomfort chip per kind that reaches moderate or worse. These are readouts, not a score, and they are never added together. A departure that runs past the end of the forecast, or through a place or time with no wind forecast, shows its forecast gaps beside the badge.
+- Shows each departure in time order, with no score, no ranking and no "best departure". A card has a safety badge (`Hazard: warning`, `Hazard: caution` or `No hazards found`, never "safe") and one discomfort chip per kind that reaches moderate or worse. These are readouts, not a score, and they are never added together. A departure that runs past the end of the forecast, or through a place or time with no wind forecast or no breakdown of the sea, shows its forecast gaps beside the badge.
 - Builds a boat profile for each assessment. Each figure comes from the first source that has it: your settings, the boat's own Signal K data, the boat model you chose from a built-in list, or an estimate. The assessment records which source won, and the web app shows where two sources disagree.
 - Stores each assessment as a `routeAssessments` resource. If you allow it in the settings, the web app's **Show on chart** button draws one departure's flagged segments in Freeboard-SK as notes and regions, and **Clear from chart** removes them.
 - Includes a small web app: pick a route and departures, then compare the departures, read each segment's description and reasons, switch tacks, and see conditions over time.
@@ -32,12 +32,12 @@ The advisory line on every assessment names each model and its run time, or says
 
 ## Thresholds are untested starting points
 
-The safety and discomfort thresholds (wave heights, steepness, the seasickness frequency band, gust limits and so on) are rules of thumb from the design, not values tested against real passages. Three presets are provided: `conservative`, `moderate` (the default) and `bold`. You can override any single threshold in the settings. Treat the results as a prompt to look closer, not as a verdict.
+The safety and discomfort thresholds (wave heights, steepness, the seasickness incidence levels, gust limits and so on) are rules of thumb from the design, not values tested against real passages. Three presets are provided: `conservative`, `moderate` (the default) and `bold`. You can override any single threshold in the settings. Treat the results as a prompt to look closer, not as a verdict.
 
 Two things worth knowing:
 
-- Roll resonance is checked with the roll period you enter. Without one, the plugin estimates a period from the boat's dimensions and says it did.
-- A long, gentle swell on the quarter raises no flag unless it is steep. That is by design, but it may not match how your boat feels.
+- Roll resonance is always checked. Without a roll period you entered, the plugin estimates one from the boat's dimensions and says so; an entered period replaces the estimate, and lets the heavy rolling hazard reach warning instead of stopping at caution.
+- A swell on the quarter is not ignored just because it is long and gentle. Rolling discomfort reads high when a beam or quarter sea is met within 20% of the roll period, and moderate within 40%. On a broad reach or run, a quartering or following sea of 2 m or more (moderate preset; 1.5 m conservative, 2.5 m bold) reads moderate as "rolly downwind". Only when the resonant sea is also steep enough to break is it a safety hazard (heavy rolling). These limits may not match how your boat feels.
 
 ## Install
 
@@ -56,12 +56,12 @@ Settings use the units sailors use: knots, nautical miles, degrees, metres and h
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Boat: length overall, waterline length, beam, draft (m), displacement, ballast (kg), design year, keel type, CE design category | none | Each is optional. A figure left blank comes from Signal K, then the boat model, then an estimate, and the assessment records which. |
-| Boat: model | none | A model from the built-in list. It fills any figure not entered here or in Signal K. |
+| Boat: model | none | A model from the built-in list. It fills any figure not entered here or in Signal K. The list, `data/sailboats.json`, is from Wikipedia under CC BY-SA 4.0; see [data/README.md](data/README.md). |
 | Boat: assumed GM (m) | 1 | Used to estimate a roll period nobody entered. |
 | Boat: polar file path | none | ORC/OpenCPN CSV: a header row of wind speeds (kn), then one row per wind angle (degrees). Separators can be commas, semicolons or tabs. **Decimal commas are not supported** (`5,4` for 5.4 kn): convert them to points first. The file is rejected with a clear error otherwise, and the fallback speed is used. |
 | Boat: fallback speed (kn) | 5 | Used without a polar, and when motoring. |
 | Boat: minimum sailing speed (kn) | 3 | Below this speed along the leg, the segment is motored at the fallback speed. |
-| Boat: natural roll period (s) | none | Your own figure, used in place of the estimate. |
+| Boat: natural roll period (s) | none | Your own figure, used in place of the estimate. The roll checks run either way. |
 | Tolerance: preset | moderate | `conservative`, `moderate` or `bold`. |
 | Tolerance: threshold overrides | none | Each field shows the moderate value in its description. Overrides for limits that no longer exist are ignored, with a warning. |
 | Longest segment (nm) | 5 | |
@@ -79,6 +79,9 @@ The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`
 - `POST /assess`, with body `{ "routeId": "<route id>", "departures": ["2026-12-04T15:00:00Z", …], "tolerance": { "preset": "conservative" } }`. Only `routeId` is required. It returns `{ assessmentId, assessment }`. Needs read/write access, and runs one assessment at a time: a second request gets `429` until the first finishes.
 - `GET /assessments?routeId=<id>`: a list of saved assessments, newest first.
 - `GET /assessments/<id>`: one saved assessment.
+- `GET /capabilities`: what the plugin may do, as `{ "chartDrawing": true }`, so the web app can hide the chart buttons when drawing is off. Needs read access.
+- `POST /assessments/<id>/chart`, with body `{ "departure": "2026-12-04T15:00:00Z" }`: draws that departure on the chart in Freeboard-SK, replacing the route's earlier notes. Returns `204`. Needs read/write access and the drawing setting on.
+- `DELETE /chart/<routeId>`: removes the route's notes and regions from the chart. Returns `204`. Needs read/write access.
 - `GET /signalk/v2/api/resources/routeAssessments`: the same documents, through the Resources API.
 
 ## Development

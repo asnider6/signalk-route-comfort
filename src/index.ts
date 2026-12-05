@@ -109,7 +109,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     id: PLUGIN_ID,
     name: 'Route Comfort',
     description:
-      'Predicts how rough each segment of a route will be from wind and wave forecasts, and explains why. Advisory only.',
+      'Says what conditions on board will be like on each segment of a route, from wind and wave forecasts, with safety hazards kept apart from discomfort, each by kind, and the reasons. Advisory only.',
     schema: settingsSchema(boatModels.names),
 
     start(options: unknown) {
