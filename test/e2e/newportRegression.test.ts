@@ -78,6 +78,10 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
             if (r.level !== "none") expect(r.reason, `${k} on segment ${s.index + 1}`).toMatch(/\d/);
           }
           expect(o.onBoard).not.toMatch(/NaN|undefined/);
+          // Review I3: the description says rolling only where roll discomfort is moderate or worse.
+          if (/\brolling\b/.test(o.onBoard)) {
+            expect(LEVEL_RANK[o.discomfort.roll.level], `segment ${s.index + 1}: ${o.onBoard}`).toBeGreaterThanOrEqual(LEVEL_RANK.moderate);
+          }
         }
       }
     }

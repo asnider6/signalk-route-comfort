@@ -161,16 +161,24 @@ describe("describeOnBoard: motion", () => {
     ).toBeNull();
   });
 
-  it("rolling: a beam or quarter system from 1 m (not from 0.9 m)", () => {
-    expect(motion(describeOf({ wind: CALM, waves: [wave(1, 6, 90)] }))).toBe(
-      "rolling",
-    );
-    expect(motion(describeOf({ wind: CALM, waves: [wave(1, 6, 135)] }))).toBe(
-      "rolling",
-    );
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(0.9, 6, 90)] })),
-    ).toBeNull();
+  it("rolling: only when the roll rating is moderate or worse, so the row never says rolling over roll none (review I3)", () => {
+    // A 2 m beam sea: whatever its size, the word follows the roll rating.
+    const r = record({ wind: CALM, waves: [wave(2, 6, 90)] });
+    const d = evaluateDiscomfort(r, MODERATE);
+    const at = (level: "none" | "low" | "moderate" | "high") =>
+      describeRecord(r, { ...d, roll: { ...d.roll, level } });
+    expect(motion(at("none"))).toBeNull();
+    expect(motion(at("low"))).toBeNull();
+    expect(motion(at("moderate"))).toBe("rolling");
+    expect(motion(at("high"))).toBe("rolling");
+  });
+
+  it("still describes a beam or quarter system, its size, side and period, when the roll rating is none", () => {
+    const r = record({ wind: CALM, waves: [wave(2, 6, 135)] });
+    const d = evaluateDiscomfort(r, MODERATE);
+    const text = describeRecord(r, { ...d, roll: { ...d.roll, level: "none" } });
+    expect(text).toMatch(/2 m primary swell on the starboard quarter every [\d.]+ s\./);
+    expect(text).not.toContain("rolling");
   });
 
   it("rolling: a roll rating of moderate counts even for a small sea", () => {
@@ -187,12 +195,13 @@ describe("describeOnBoard: motion", () => {
 
   it("corkscrewing: a bow and a quarter system, both from 1 m", () => {
     // Quarter is the larger so pitching stays out of it.
+    // These seas rate roll below moderate, so "rolling" is not among the words (review I3).
     expect(
       motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(1, 6, 45)] })),
-    ).toBe("rolling, corkscrewing");
+    ).toBe("corkscrewing");
     expect(
       motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(0.9, 6, 45)] })),
-    ).toBe("rolling");
+    ).toBeNull();
     expect(
       motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 135), wave(1.5, 6, 45)] })),
     ).toBe("pitching");

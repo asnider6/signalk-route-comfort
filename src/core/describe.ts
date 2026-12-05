@@ -23,8 +23,6 @@ type Sentence = (
 
 const isHeadOrBow = (w: WaveConditions): boolean =>
   w.angleClass === "head" || w.angleClass === "bow";
-const isBeamOrQuarter = (w: WaveConditions): boolean =>
-  w.angleClass === "beam" || w.angleClass === "quarter";
 const bigEnough = (w: WaveConditions): boolean => w.heightM >= MOTION_MIN_HS_M;
 
 /** Largest first; a tie keeps the record's order (the sort is stable and works on a copy). */
@@ -84,10 +82,9 @@ const motion: Sentence = (r, d) => {
   const largest = largestFirst(waves)[0];
   const entries: readonly (string | null)[] = [
     largest !== undefined && isHeadOrBow(largest) ? "pitching" : null,
-    waves.some((w) => isBeamOrQuarter(w) && bigEnough(w)) ||
-    LEVEL_RANK[d.roll.level] >= LEVEL_RANK.moderate
-      ? "rolling"
-      : null,
+    // The word follows the roll rating (review I3): a beam or quarter sea that rates roll none or low is still
+    // described in the seas sentence, by size, side and period, but is not called rolling.
+    LEVEL_RANK[d.roll.level] >= LEVEL_RANK.moderate ? "rolling" : null,
     waves.some((w) => w.angleClass === "bow" && bigEnough(w)) &&
     waves.some((w) => w.angleClass === "quarter" && bigEnough(w))
       ? "corkscrewing"
