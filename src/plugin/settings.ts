@@ -189,6 +189,9 @@ export function validateSettings(s: PluginSettings): void {
   if (s.boat.designYear !== undefined) {
     check('boat.designYear', s.boat.designYear, (v) => v >= 1850 && v <= 2100, 'a year from 1850 to 2100');
   }
+  if (s.boat.model !== undefined && typeof s.boat.model !== 'string') {
+    throw new RangeError(`Setting boat.model must be a model name, got ${JSON.stringify(s.boat.model)}`);
+  }
   checkOneOf('boat.keelType', s.boat.keelType, KEEL_TYPES);
   checkOneOf('boat.designCategory', s.boat.designCategory, DESIGN_CATEGORIES);
   check('segmentMaxNm', s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
@@ -421,4 +424,5 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
       title: 'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
       default: DEFAULT_SETTINGS.writeFreeboard,
     },
-  },});
+  },
+});

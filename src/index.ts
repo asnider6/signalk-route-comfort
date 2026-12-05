@@ -17,6 +17,9 @@ import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } fro
 import { createStore, type AssessmentStore } from './plugin/store';
 import { createOpenMeteoSource } from './sources/openMeteo';
 
+const LENGTH_NOTE =
+  'Boat length is not in the settings or the model; Signal K design.length is read when you assess.';
+
 export const PLUGIN_ID = 'signalk-route-comfort';
 
 /** Seams for tests; the server only ever passes app. */
@@ -123,12 +126,20 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
         }
       }
       if (loaded.problem !== null) problems.push(loaded.problem);
-      // Signal K is read at assessment time only, so this start-up check sees settings and the model alone.
+      // Signal K is read at assessment time only, so this check sees settings and the model alone. When neither
+      // has a length, a stand-in Signal K length lets every other problem still surface; the gap is a note.
+      const chosen = modelSource(boatModels, settings.boat.model);
+      const lengthFromSettingsOrModel = settings.boat.loaM !== undefined || chosen.model?.fields.loaM !== undefined;
+      const startSources = {
+        ...chosen,
+        signalK: lengthFromSettingsOrModel ? {} : { loaM: { value: 1, path: 'design.length' } },
+      };
       try {
-        problems.push(...toAssessConfig(settings, polarText, { signalK: {}, ...modelSource(boatModels, settings.boat.model) }).warnings);
+        problems.push(...toAssessConfig(settings, polarText, startSources).warnings);
       } catch (e) {
         problems.push(message(e));
       }
+      const notes = lengthFromSettingsOrModel ? [] : [LENGTH_NOTE];
 
       const dataDir = app.getDataDirPath();
       const assessments = createStore(join(dataDir, 'assessments'));
@@ -177,7 +188,9 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       app.registerResourceProvider(createAssessmentProvider(store));
 
       if (problems.length > 0) app.setPluginError(problems.join(' '));
-      else app.setPluginStatus(`Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).`);
+      else app.setPluginStatus(
+          `Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).${notes.map((n) => ` ${n}`).join('')}`,
+        );
     },
 
     stop() {

@@ -57,6 +57,11 @@ describe('loadBoatModels', () => {
     expect(models.fields('Odd')).toEqual({ loaM: 10, ballastKg: 2000, designYear: 1990, keelType: 'fin' });
   });
 
+  it('drops an infinite figure (1e999 in the JSON)', () => {
+    const json: unknown = JSON.parse('{"boats":[{"model":"Inf","loaM":9,"beamM":1e999,"draftM":-1e999}]}');
+    expect(loadBoatModels(json).fields('Inf')).toEqual({ loaM: 9 });
+  });
+
   it('drops a keel type it does not know', () => {
     expect(loadBoatModels(file([{ model: 'K', loaM: 9, keelType: 'rocket' }])).fields('K')).toEqual({ loaM: 9 });
   });

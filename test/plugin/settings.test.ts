@@ -235,3 +235,15 @@ describe('toAssessConfig boat sources', () => {
     expect(warnings).toEqual(['hello', 'Boat length overall: settings say 10, Signal K design.length says 12']);
   });
 });
+
+describe('boat.model validation', () => {
+  it.each([5, true, {}, ['A']])('rejects a model that is %j, naming boat.model', (bad) => {
+    const s = withDefaults({ boat: { loaM: 11.25, model: bad } });
+    expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(/^Setting boat\.model /);
+    expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(RangeError);
+  });
+
+  it('accepts a string or no model', () => {
+    expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, model: 'X' } }), null, NO_SOURCES)).not.toThrow();
+  });
+});

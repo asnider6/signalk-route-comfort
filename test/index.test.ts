@@ -132,10 +132,28 @@ describe('start', () => {
     expect(errors[0]).toMatch(/^Setting boat\.fallbackSpeedKn /);
   });
 
-  it('reports a boat with no length by name, and answers 500 to an assessment with the same message', async () => {
-    const { plugin, http, errors } = setup();
+  it('does not call a missing length an error at start: Signal K may supply it at assessment', async () => {
+    const { plugin, http, errors, statuses } = setup({}, {
+      getSelfPath: (path: string) => (path === 'design.length' ? { value: { overall: 9.5 } } : undefined),
+    });
     plugin.start({}, () => undefined);
-    expect(errors[0]).toMatch(/Boat length overall \(LOA\) is not set/);
+    expect(errors).toEqual([]);
+    expect(statuses.at(-1)).toMatch(/^Ready\./);
+    expect(statuses.at(-1)).toContain(
+      'Boat length is not in the settings or the model; Signal K design.length is read when you assess.',
+    );
+    expect((await request(http).post('/assess').send({ routeId: ROUTE_ID })).status).toBe(200);
+  });
+
+  it('still reports another bad setting when the length is missing', () => {
+    const { plugin, errors } = setup();
+    plugin.start({ boat: { draftM: -1 } }, () => undefined);
+    expect(errors[0]).toMatch(/^Setting boat\.draftM /);
+  });
+
+  it('answers 500 to an assessment when no source has a length', async () => {
+    const { plugin, http } = setup();
+    plugin.start({}, () => undefined);
     const res = await request(http).post('/assess').send({ routeId: ROUTE_ID });
     expect(res.status).toBe(500);
     expect((res.body as { error: string }).error).toMatch(/Boat length overall \(LOA\) is not set/);
