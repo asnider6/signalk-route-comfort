@@ -13,7 +13,7 @@ import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
 import { segment } from '../helpers/reports';
 import { pluginRouter } from '../helpers/pluginRouter';
 
-function setup(settings: PluginSettings = DEFAULT_SETTINGS as PluginSettings) {
+function setup(settings: PluginSettings = DEFAULT_SETTINGS) {
   const chart: string[] = [];
   const store = createStore(mkdtempSync(join(tmpdir(), 'route-comfort-')));
   const service: AssessmentService = {
@@ -24,10 +24,11 @@ function setup(settings: PluginSettings = DEFAULT_SETTINGS as PluginSettings) {
       await store.save(a);
       return a;
     },
-    async showOnChart(id, departure) {
-      if (id === 'off') throw new ServiceError(400, 'Drawing on the chart is turned off in the plugin settings');
-      if (id === 'unknown') throw new ServiceError(404, 'No assessment "unknown"');
+    showOnChart(id, departure) {
+      if (id === 'off') return Promise.reject(new ServiceError(400, 'Drawing on the chart is turned off in the plugin settings'));
+      if (id === 'unknown') return Promise.reject(new ServiceError(404, 'No assessment "unknown"'));
       chart.push(`show ${id} ${departure}`);
+      return Promise.resolve();
     },
     clearChart(routeId) {
       chart.push(`clear ${routeId}`);

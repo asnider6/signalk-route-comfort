@@ -21,8 +21,8 @@ const positive = (v: unknown): number | undefined => (typeof v === 'number' && N
 
 const member = (v: unknown, key: string): unknown => (isRecord(v) ? v[key] : undefined);
 
-const entry = <K extends keyof Fields>(key: K, value: number | undefined, path: string): Fields =>
-  value === undefined ? {} : ({ [key]: { value, path } } as Fields);
+const entry = (key: keyof Fields, value: number | undefined, path: string): Fields =>
+  value === undefined ? {} : { [key]: { value, path } };
 
 export const readSignalKBoat = (
   getSelfPath: (path: string) => unknown,

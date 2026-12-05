@@ -6,7 +6,7 @@ import { radToDeg } from '../../src/core/units';
 import { createFreeboardWriter, CORRIDOR_HALF_WIDTH_M } from '../../src/plugin/freeboard';
 import type { Assessment } from '../../src/plugin/store';
 import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
-import { HOUR_MS, hazard, noForecast, rated, segment } from '../helpers/reports';
+import { HOUR_MS, hazard, rated, segment } from '../helpers/reports';
 
 const D1_MS = NOON_MS;
 const D2_MS = NOON_MS + 6 * HOUR_MS;

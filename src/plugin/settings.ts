@@ -162,7 +162,7 @@ function check(name: string, value: unknown, ok: (v: number) => boolean, rule: s
 
 function checkOneOf(name: string, value: unknown, allowed: readonly string[]): void {
   if (value !== undefined && !allowed.some((a) => a === value)) {
-    throw new RangeError(`Setting ${name} must be one of ${allowed.join(', ')}, got ${String(value)}`);
+    throw new RangeError(`Setting ${name} must be one of ${allowed.join(', ')}, got ${JSON.stringify(value)}`);
   }
 }
 

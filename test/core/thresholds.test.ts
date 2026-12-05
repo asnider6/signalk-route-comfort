@@ -100,7 +100,7 @@ describe('resolveThresholds', () => {
     ]);
     for (const name of RETIRED_THRESHOLDS) {
       expect(name in MODERATE).toBe(false);
-      expect(() => resolveThresholds('moderate', { [name]: 1 } as unknown as Partial<Thresholds>)).toThrow(name);
+      expect(() => resolveThresholds('moderate', { [name]: 1 })).toThrow(name);
     }
   });
 
