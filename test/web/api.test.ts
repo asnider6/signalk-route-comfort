@@ -11,7 +11,9 @@ function fakeFetch(status: number, body: unknown): { fetch: typeof fetch; calls:
   const calls: Call[] = [];
   const fetchFn = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     calls.push({ url: input instanceof Request ? input.url : input.toString(), init });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+    return Promise.resolve(
+      new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+    );
   };
   return { fetch: fetchFn, calls };
 }
@@ -55,5 +57,31 @@ describe('createApi', () => {
   it('falls back to the HTTP status when the server gives no message', async () => {
     const { fetch } = fakeFetch(502, {});
     await expect(createApi(fetch).getAssessment('x')).rejects.toThrow('The server answered 502');
+  });
+
+  it('reads what the plugin can do', async () => {
+    const { fetch, calls } = fakeFetch(200, { chartDrawing: true });
+    await expect(createApi(fetch).capabilities()).resolves.toEqual({ chartDrawing: true });
+    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/capabilities');
+  });
+
+  it('puts a departure on the chart by POSTing it to the assessment', async () => {
+    const { fetch, calls } = fakeFetch(204, null);
+    await createApi(fetch).showOnChart('a b', '2026-12-03T14:00:00.000Z');
+    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/assessments/a%20b/chart');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ departure: '2026-12-03T14:00:00.000Z' });
+  });
+
+  it('clears the chart with a DELETE on the URL-encoded route id', async () => {
+    const { fetch, calls } = fakeFetch(204, null);
+    await createApi(fetch).clearChart('urn:mrn:signalk:uuid:1/2');
+    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/chart/urn%3Amrn%3Asignalk%3Auuid%3A1%2F2');
+    expect(calls[0]?.init?.method).toBe('DELETE');
+  });
+
+  it('shows the plugin message when drawing is refused', async () => {
+    const { fetch } = fakeFetch(400, { error: 'Freeboard writing is off' });
+    await expect(createApi(fetch).showOnChart('x', 'y')).rejects.toThrow('Freeboard writing is off');
   });
 });

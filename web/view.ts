@@ -1,11 +1,20 @@
 /**
- * The view model (design §10, §15.21): turns a stored assessment into what the page shows.
+ * The view model (design 2026-12-03 §13, §15.21): turns a stored assessment into what the page shows.
  * Pure and framework-free: no Preact, no DOM, no clock. Components only render what this returns.
+ * Safety and discomfort are kept apart, and missing data reads as unknown, never as the lowest level.
  */
-import { comfortBand, comfortScore, safetyLevel, type ComfortBand, type SafetyLevel } from '../src/core/score';
-import type { SegmentResult } from '../src/core/summary';
+import { estimatedFields, type BoatFields, type BoatProfile } from '../src/core/boat';
+import type { ConditionsRecord } from '../src/core/conditions';
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
+import { fmtDeg, fmtKn, fmtM, fmtS, sideLabel, waveLabel } from '../src/core/format';
+import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
+import type { Provenance, Valued } from '../src/core/provenance';
+import { isForecastGap, type AssessedOption, type SegmentReport } from '../src/core/report';
+import type { SegmentMode } from '../src/core/timeline';
 import { mpsToKn, radToDeg } from '../src/core/units';
+import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
 import type { Assessment } from '../src/plugin/store';
+import { sentenceCase } from './text';
 
 export type Departure = Assessment['departures'][number];
 
@@ -15,17 +24,36 @@ export type TackSelection = Readonly<Record<number, number>>;
 export interface DepartureCard {
   readonly departureIso: string;
   readonly departure: string;
-  readonly rank: number;
-  readonly rankLabel: string;
   readonly totalLabel: string;
-  readonly costLabel: string;
-  readonly worstLabel: string;
-  readonly roughLabel: string;
+  /** 'fastest' | '+1 h 20 min' | 'forecast incomplete' */
+  readonly slowerLabel: string;
+  readonly headline: string;
+  readonly hasHazard: boolean;
+  /** 'None' | 'Hazards on 2 segments: strong wind, broaching' | the status label when the forecast has gaps. */
+  readonly safetyLabel: string;
+  readonly safetyBadge: { readonly label: string; readonly reason: string; readonly className: string };
+  readonly gapsBadge: { readonly label: string } | null;
+  readonly chips: readonly { readonly text: string; readonly reason: string; readonly className: string }[];
+  readonly discomfortLines: readonly string[];
   readonly nightLabel: string;
-  readonly warnings: number;
   readonly complete: boolean;
   /** "Whole passage", or how many segments are past the forecast. */
   readonly forecastLabel: string;
+}
+
+export interface DiscomfortBadge {
+  readonly kind: DiscomfortKind;
+  readonly label: string;
+  readonly level: Level;
+  readonly text: string;
+}
+
+export interface WorkingLine {
+  readonly group: 'Wind' | 'Waves' | 'Boat' | 'Envelope';
+  readonly label: string;
+  readonly value: string;
+  /** 'forecast' | 'computed' | 'settings' | 'Signal K <path>' | '<model> listing' | 'estimated: …' */
+  readonly provenance: string;
 }
 
 export interface SegmentRow {
@@ -34,27 +62,22 @@ export interface SegmentRow {
   readonly number: number;
   readonly eta: string;
   readonly legLabel: string;
-  readonly mode: SegmentResult['mode'];
-  readonly headingDeg: number | null;
-  /** Signed: positive = wind on the starboard side. */
-  readonly twaDeg: number | null;
-  readonly twsKn: number | null;
-  readonly comfort: number | null;
-  readonly band: ComfortBand | null;
-  readonly bandClass: string;
-  readonly safety: SafetyLevel | null;
-  readonly reasons: readonly string[];
+  readonly mode: SegmentMode;
+  readonly tackLabel: string;
   readonly hasTackChoice: boolean;
   /** Index of the option shown; -1 when there is none. */
   readonly chosen: number;
   /** The option a "switch tack" control moves to; null when there is no choice. */
   readonly alternative: number | null;
-  readonly tackLabel: string;
-  readonly headingLabel: string;
-  readonly twaLabel: string;
-  readonly twsLabel: string;
-  readonly comfortLabel: string;
+  readonly onBoard: string;
+  readonly hazards: readonly Hazard[];
   readonly safetyLabel: string;
+  /** 'safety-none' | 'safety-caution' | 'safety-warning' | 'safety-unknown' */
+  readonly safetyClass: string;
+  /** Moderate and above, plus unknown. */
+  readonly discomfort: readonly DiscomfortBadge[];
+  readonly working: readonly WorkingLine[];
+  readonly notes: readonly string[];
 }
 
 const MINUTES_PER_HOUR = 60;
@@ -67,8 +90,6 @@ export function formatDuration(hours: number): string {
   return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, '0')} min`;
 }
 
-export const bandClass = (band: ComfortBand | null): string => `band-${band ?? 'none'}`;
-
 const formatTime = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -80,7 +101,11 @@ const formatTime = (iso: string, timeZone: string): string =>
     hourCycle: 'h23',
   }).format(new Date(iso));
 
-const NONE = '—';
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Whole hours, or "under 1 h" when it rounds to 0: the same rule as the core's unknown-hours text. */
+const hoursPhrase = (hours: number): string => (Math.round(hours) >= 1 ? `${Math.round(hours)} h` : 'under 1 h');
+
 const PART_ONLY = ' (forecast part only)';
 const NONE_IN_PART = 'None in the forecast part';
 
@@ -93,15 +118,9 @@ const partial = (label: string | null, complete: boolean): string => {
 const durationOrNull = (hours: number): string | null =>
   Math.round(hours * MINUTES_PER_HOUR) === 0 ? null : formatDuration(hours);
 
-function costLabel(timeCostHours: number | null): string {
-  if (timeCostHours === null) return 'forecast incomplete';
-  return Math.round(timeCostHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(timeCostHours)}`;
-}
-
-function worstLabel(s: Departure['summary']): string | null {
-  if (s.worstSegment === null) return null;
-  const level = s.worstSafety === 'none' ? '' : ` (${s.worstSafety})`;
-  return `Segment ${s.worstSegment + 1}${level}`;
+function slowerLabel(slowerHours: number | null): string {
+  if (slowerHours === null) return 'forecast incomplete';
+  return Math.round(slowerHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(slowerHours)}`;
 }
 
 function forecastLabel(d: Departure): string {
@@ -113,39 +132,62 @@ function forecastLabel(d: Departure): string {
 export const resultHeading = (a: Readonly<Assessment>, timeZone: string): string =>
   `${a.routeName ?? a.routeId}, assessed ${formatTime(a.createdAt, timeZone)}`;
 
-/** One card per ranked departure, best first. */
-export function departureCards(a: Readonly<Assessment>, timeZone: string): readonly DepartureCard[] {
-  return a.ranking.flatMap((r) => {
-    const d = a.departures.find((x) => x.summary.departure === r.departure);
-    if (d === undefined) return [];
-    const s = d.summary;
-    return [
-          {
-            departureIso: s.departure,
-            departure: formatTime(s.departure, timeZone),
-            rank: r.rank,
-            rankLabel: `#${r.rank}`,
-            totalLabel: formatDuration(s.totalHours),
-            costLabel: costLabel(r.timeCostHours),
-            worstLabel: partial(worstLabel(s), s.complete),
-            roughLabel: partial(durationOrNull(s.roughHours), s.complete),
-            nightLabel: partial(durationOrNull(s.nightRoughHours), s.complete),
-            warnings: s.warnings,
-            complete: s.complete,
-            forecastLabel: forecastLabel(d),
-          },
-        ];
-  });
+const hazardsLabel = (hazards: Departure['summary']['hazards']): string => {
+  const segments = new Set(hazards.map((h) => h.segmentIndex)).size;
+  const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
+  return `Hazards on ${plural(segments, 'segment')}: ${kinds.join(', ')}`;
+};
+
+/**
+ * 'None' only when the status finds no hazard and nothing is missing; with gaps or no forecast the status's own
+ * label stands, so a card with holes in it never reads as all clear.
+ */
+const cardSafetyLabel = (d: Departure): string => {
+  if (d.summary.hazards.length > 0) return hazardsLabel(d.summary.hazards);
+  return d.status.safety === 'none' && d.summary.complete && !d.status.forecastGaps ? 'None' : d.status.safetyLabel;
+};
+
+const discomfortLine = (kind: DiscomfortKind, d: Departure): readonly string[] => {
+  const h = d.summary.discomfortHours[kind];
+  const parts = ([['moderate', h.moderate], ['high', h.high], ['unknown', h.unknown]] as const)
+    .filter(([, hours]) => Number.isFinite(hours) && hours > 0)
+    .map(([level, hours]) => `${hoursPhrase(hours)} ${level}`);
+  return parts.length === 0 ? [] : [`${sentenceCase(DISCOMFORT_LABEL[kind])}: ${parts.join(', ')}`];
+};
+
+function card(d: Departure, timeZone: string): DepartureCard {
+  const { summary: s, status } = d;
+  return {
+    departureIso: s.departure,
+    departure: formatTime(s.departure, timeZone),
+    totalLabel: formatDuration(s.totalHours),
+    slowerLabel: slowerLabel(s.slowerThanFastestHours),
+    headline: s.headline,
+    hasHazard: s.hazards.length > 0,
+    safetyLabel: cardSafetyLabel(d),
+    safetyBadge: { label: status.safetyLabel, reason: status.safetyReason, className: `badge-${status.safety}` },
+    gapsBadge: status.gapsLabel === null ? null : { label: status.gapsLabel },
+    chips: status.chips.map((c) => ({ text: c.text, reason: c.reason, className: `chip-${c.level}` })),
+    discomfortLines: DISCOMFORT_KINDS.flatMap((k) => discomfortLine(k, d)),
+    nightLabel: partial(durationOrNull(s.nightHours), s.complete),
+    complete: s.complete,
+    forecastLabel: forecastLabel(d),
+  };
 }
 
+/** One card per departure, in time order. */
+export const departureCards = (a: Readonly<Assessment>, timeZone: string): readonly DepartureCard[] =>
+  [...a.departures].sort((x, y) => Date.parse(x.summary.departure) - Date.parse(y.summary.departure)).map((d) => card(d, timeZone));
+
+// --- Segments ---------------------------------------------------------------------------------------------
+
 const toDeg = (rad: number): number => Math.round(radToDeg(rad));
-const toBearingDeg = (rad: number): number => ((toDeg(rad) % 360) + 360) % 360;
-const orNone = <T,>(v: T | null, f: (x: T) => string): string => (v === null ? NONE : f(v));
 /** Signed TWA: negative is wind on the port side; dead ahead or astern has no side. */
 const twaText = (d: number): string => (Math.abs(d) % 180 === 0 ? `${Math.abs(d)}°` : `${Math.abs(d)}° ${d < 0 ? 'port' : 'stbd'}`);
-const SAFETY_LABEL: Readonly<Record<SafetyLevel, string>> = { none: 'None', info: 'Info', caution: 'Caution', warning: 'Warning' };
 
-function tackLabel(s: SegmentResult, chosen: number): string {
+const NO_FORECAST_TEXT = 'No forecast for this segment: conditions unknown.';
+
+function tackLabel(s: SegmentReport, chosen: number): string {
   const tack = s.options[chosen]?.option.tack;
   if (s.mode === 'noForecast' || tack === undefined) return 'No forecast';
   if (s.mode === 'motoring') return 'Motoring';
@@ -155,52 +197,213 @@ function tackLabel(s: SegmentResult, chosen: number): string {
   return `${side} ${manoeuvre}${chosen === s.recommended ? ' (recommended)' : ''}`;
 }
 
-const chosenOption = (s: SegmentResult, selection: TackSelection): number => {
+const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
   const pick = selection[s.index];
   return pick !== undefined && s.options[pick] !== undefined ? pick : s.recommended;
 };
 
-function segmentRow(s: SegmentResult, selection: TackSelection, timeZone: string): SegmentRow {
+const SEVERITY_WORD: Readonly<Record<Hazard['severity'], string>> = { caution: 'Caution', warning: 'Warning' };
+
+function safetyOf(hazards: readonly Hazard[], gap: boolean): { readonly label: string; readonly className: string } {
+  if (hazards.length > 0) {
+    const worst = hazards.reduce((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w.severity] ? h : w));
+    const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
+    return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(', ')}`, className: `safety-${worst.severity}` };
+  }
+  return gap ? { label: 'Unknown', className: 'safety-unknown' } : { label: 'None', className: 'safety-none' };
+}
+
+const SHOWN_LEVELS: readonly Level[] = ['moderate', 'high', 'unknown'];
+
+const discomfortBadges = (picked: AssessedOption | undefined): readonly DiscomfortBadge[] =>
+  DISCOMFORT_KINDS.flatMap((kind) => {
+    const level: Level = picked?.discomfort[kind].level ?? 'unknown';
+    const label = sentenceCase(DISCOMFORT_LABEL[kind]);
+    return SHOWN_LEVELS.includes(level) ? [{ kind, label, level, text: `${label}: ${level}` }] : [];
+  });
+
+// Provenance, in words.
+const provenanceText = (p: Provenance): string => {
+  switch (p.kind) {
+    case 'entered':
+      return 'settings';
+    case 'signalK':
+      return `Signal K ${p.path}`;
+    case 'model':
+      return `${p.model} listing`;
+    case 'estimated':
+      return `estimated: ${p.from}`;
+  }
+};
+
+/** "estimated (typically ±7.6%)" for a dimension, else just "estimated": the long reason is in the working. */
+const shortProvenance = (p: Provenance): string => {
+  if (p.kind !== 'estimated') return provenanceText(p);
+  const typical = /\(typically ±[\d.]+%\)/.exec(p.from)?.[0];
+  return typical === undefined ? 'estimated' : `estimated ${typical}`;
+};
+
+const trimmed = (n: number, digits: number): string => String(Number(n.toFixed(digits)));
+
+const FIGURES: readonly { readonly field: keyof BoatFields; readonly label: string; readonly format: (v: number | string) => string }[] = [
+  { field: 'loaM', label: 'Length overall', format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: 'lwlM', label: 'Waterline length', format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: 'beamM', label: 'Beam', format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: 'draftM', label: 'Draft', format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: 'displacementKg', label: 'Displacement', format: (v) => `${Math.round(Number(v))} kg` },
+  { field: 'ballastKg', label: 'Ballast', format: (v) => `${Math.round(Number(v))} kg` },
+  { field: 'designYear', label: 'Design year', format: (v) => String(v) },
+  { field: 'keelType', label: 'Keel type', format: (v) => String(v) },
+  { field: 'designCategory', label: 'Design category', format: (v) => String(v) },
+  { field: 'rollPeriodS', label: 'Roll period', format: (v) => `${trimmed(Number(v), 1)} s` },
+];
+
+const FIELD_VALUES = (b: BoatProfile): Readonly<Record<keyof BoatFields, Valued<number | string> | null>> => ({
+  loaM: b.loaM,
+  lwlM: b.lwlM,
+  beamM: b.beamM,
+  draftM: b.draftM,
+  displacementKg: b.displacementKg,
+  ballastKg: b.ballastKg,
+  designYear: b.designYear,
+  keelType: b.keelType,
+  designCategory: b.designCategory,
+  rollPeriodS: b.rollPeriodS,
+});
+
+const boatFigures = (b: BoatProfile): readonly { readonly label: string; readonly value: string; readonly provenance: Provenance }[] =>
+  FIGURES.flatMap((f) => {
+    const v = FIELD_VALUES(b)[f.field];
+    return v === null ? [] : [{ label: f.label, value: f.format(v.value), provenance: v.provenance }];
+  });
+
+const fmtField = (field: keyof BoatFields, value: number): string => FIGURES.find((f) => f.field === field)?.format(value) ?? String(value);
+const labelOf = (field: keyof BoatFields): string => FIGURES.find((f) => f.field === field)?.label ?? field;
+
+/** Where each of the boat's figures came from, then one line per disagreement between sources. */
+export const boatSourcesLines = (a: Readonly<Assessment>): readonly string[] => [
+  ...boatFigures(a.boat).map((f) => `${f.label} ${f.value}: ${shortProvenance(f.provenance)}`),
+  ...a.boat.conflicts.map(
+    (c) => `${labelOf(c.field)}: ${c.values.map((v) => `${v.source} ${fmtField(c.field, v.value)}`).join(', ')}`,
+  ),
+];
+
+/** The estimated figures and what to do about them; null when the boat is fully known. */
+export function estimatesBanner(a: Readonly<Assessment>): string | null {
+  const fields = estimatedFields(a.boat);
+  return fields.length === 0
+    ? null
+    : `Using estimates for: ${fields.join(', ')}. Enter them in the plugin settings, set them in Signal K, or pick your boat model to replace them.`;
+}
+
+const line = (group: WorkingLine['group'], label: string, value: string, provenance: string): WorkingLine => ({ group, label, value, provenance });
+
+const windLines = (c: ConditionsRecord): readonly WorkingLine[] =>
+  c.wind === null
+    ? [line('Wind', 'Wind', 'unknown: no wind forecast here', 'forecast')]
+    : [
+        line('Wind', 'True wind speed', `${fmtKn(c.wind.twsMps)} (Beaufort ${c.wind.beaufort})`, 'forecast'),
+        ...(c.wind.gustMps === null ? [] : [line('Wind', 'Gust', fmtKn(c.wind.gustMps), 'forecast')]),
+        line('Wind', 'True wind direction', `from ${fmtDeg(c.wind.twdRad)}`, 'forecast'),
+        line('Wind', 'True wind angle', twaText(toDeg(c.wind.twaRad)), 'computed'),
+        line('Wind', 'Apparent wind', `${fmtKn(c.wind.awsMps)} at ${twaText(toDeg(c.wind.awaRad))}`, 'computed'),
+        line('Wind', 'Point of sail', POINT_OF_SAIL_LABEL[c.wind.pointOfSail], 'computed'),
+      ];
+
+const waveLines = (c: ConditionsRecord): readonly WorkingLine[] => {
+  if (c.waves === null) {
+    return c.combinedOnly === null
+      ? [line('Waves', 'Waves', 'unknown: no wave forecast here', 'forecast')]
+      : [
+          line(
+            'Waves',
+            'Combined sea',
+            `${fmtM(c.combinedOnly.hsM)}; direction and period unknown`,
+            c.combinedOnly.source === null ? 'forecast' : `forecast (${c.combinedOnly.source})`,
+          ),
+        ];
+  }
+  return [
+    ...(c.waves.length === 0 ? [line('Waves', 'Waves', 'no system at or above the minimum height', 'forecast')] : []),
+    ...c.waves.flatMap((w) => [
+      line('Waves', sentenceCase(waveLabel(w.kind)), `${fmtM(w.heightM)} at ${fmtS(w.periodS)} from ${fmtDeg(w.fromRad)}`, 'forecast'),
+      line(
+        'Waves',
+        `${sentenceCase(waveLabel(w.kind))} on the boat`,
+        `${sideLabel(w.side, w.angleClass)}${w.encounterPeriodS === null ? '' : `, met every ${fmtS(w.encounterPeriodS)}`}, wavelength ${Math.round(w.wavelengthM)} m`,
+        'computed',
+      ),
+    ]),
+    ...(c.totalHsM === null ? [] : [line('Waves', 'Total sea', fmtM(c.totalHsM), 'computed')]),
+  ];
+};
+
+const boatLines = (c: ConditionsRecord): readonly WorkingLine[] => [
+  line('Boat', 'Heading', `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, 'computed'),
+  line('Boat', 'Boat speed', `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, 'computed'),
+  ...boatFigures(c.boat).map((f) => line('Boat', f.label, f.value, provenanceText(f.provenance))),
+];
+
+const envelopeLines = (c: ConditionsRecord): readonly WorkingLine[] => [
+  line(
+    'Envelope',
+    'Sea against the category',
+    c.envelope.hsRatio === null ? `no limit to compare (category ${c.envelope.category} or no wave data)` : `${Math.round(c.envelope.hsRatio * 100)}% of the category ${c.envelope.category} wave height limit`,
+    'computed',
+  ),
+  line(
+    'Envelope',
+    'Wind against the category',
+    c.envelope.beaufortMargin === null ? `no limit to compare (category ${c.envelope.category} or no wind)` : `${c.envelope.beaufortMargin} Beaufort ${Math.abs(c.envelope.beaufortMargin) === 1 ? 'force' : 'forces'} of margin to the category ${c.envelope.category} limit`,
+    'computed',
+  ),
+];
+
+const workingLines = (picked: AssessedOption | undefined): readonly WorkingLine[] =>
+  picked === undefined ? [] : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions), ...envelopeLines(picked.conditions)];
+
+/** The reasons, with their numbers, behind every flag: hazards first, then discomfort at moderate or worse or unknown. */
+const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
+  picked === undefined
+    ? []
+    : [
+        ...picked.hazards.map((h) => `Hazard (${h.severity}): ${h.reason}`),
+        ...DISCOMFORT_KINDS.flatMap((k) => {
+          const d = picked.discomfort[k];
+          return SHOWN_LEVELS.includes(d.level) ? [`${sentenceCase(DISCOMFORT_LABEL[k])} (${d.level}): ${d.reason}`] : [];
+        }),
+      ];
+
+function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string): SegmentRow {
   const chosen = chosenOption(s, selection);
   const picked = s.options[chosen];
-  // Score the shown option exactly as the core scores the recommended one: wind findings plus the option's.
-  const findings = picked === undefined ? [] : [...s.windFindings, ...picked.findings];
-  const comfort = picked === undefined ? null : comfortScore(findings);
-  const band = comfort === null ? null : comfortBand(comfort);
-  const headingDeg = picked === undefined ? null : toBearingDeg(picked.option.headingRad);
-  const twaDeg = picked === undefined ? null : toDeg(picked.option.twaRad);
-  const twsKn = s.twsMps === null ? null : Math.round(mpsToKn(s.twsMps));
-  const safety = picked === undefined ? null : safetyLevel(findings);
+  // The same gap rule as the Freeboard notes, applied to the option shown.
+  const gap = picked === undefined || isForecastGap({ ...s, recommended: chosen });
+  const hazards = picked?.hazards ?? [];
+  const safety = safetyOf(hazards, gap);
   return {
     index: s.index,
     number: s.index + 1,
     eta: formatTime(s.startTime, timeZone),
     legLabel: `Leg ${s.legIndex + 1}`,
     mode: s.mode,
-    headingDeg,
-    twaDeg,
-    twsKn,
-    comfort,
-    band,
-    bandClass: bandClass(band),
-    safety,
-    reasons: [...findings.map((f) => f.reason), ...s.notes],
+    tackLabel: tackLabel(s, chosen),
     hasTackChoice: s.options.length > 1,
     chosen: picked === undefined ? -1 : chosen,
     alternative: s.options.length > 1 ? (chosen + 1) % s.options.length : null,
-    tackLabel: tackLabel(s, chosen),
-    headingLabel: orNone(headingDeg, (d) => `${d}°`),
-    twaLabel: orNone(twaDeg, twaText),
-    twsLabel: orNone(twsKn, (k) => `${k} kn`),
-    comfortLabel: orNone(comfort, (c) => `${c} ${comfortBand(c)}`),
-    safetyLabel: orNone(safety, (l) => SAFETY_LABEL[l]),
+    onBoard: picked?.onBoard ?? NO_FORECAST_TEXT,
+    hazards,
+    safetyLabel: safety.label,
+    safetyClass: safety.className,
+    discomfort: discomfortBadges(picked),
+    working: workingLines(picked),
+    notes: [...reasonNotes(picked), ...s.notes],
   };
 }
 
 /** One row per segment, showing the chosen tack where there is a choice, else the recommended one. */
-export function segmentRows(d: Readonly<Departure>, selection: TackSelection, timeZone: string): readonly SegmentRow[] {
-  return d.segments.map((s) => segmentRow(s, selection, timeZone));
-}
+export const segmentRows = (d: Readonly<Departure>, selection: TackSelection, timeZone: string): readonly SegmentRow[] =>
+  d.segments.map((s) => segmentRow(s, selection, timeZone));
 
 const HOUR_MS = 3600_000;
 

@@ -8,16 +8,18 @@ import type { Api, RouteChoice } from '../api';
 import {
   DEFAULT_OFFSETS_HOURS,
   defaultDepartureInputs,
+  boatSourcesLines,
   departureCards,
+  estimatesBanner,
   requestDepartures,
   resultHeading,
   segmentRows,
   type TackSelection,
 } from '../view';
 import { AdvisoryBanner } from './AdvisoryBanner';
-import { ComfortTimeline } from './ComfortTimeline';
 import { Credit } from './Credit';
 import { DepartureCards } from './DepartureCards';
+import { DiscomfortStrip } from './DiscomfortStrip';
 import { RoutePicker } from './RoutePicker';
 import { SegmentTable } from './SegmentTable';
 
@@ -39,6 +41,25 @@ export function App({ api, nowMs, timeZone }: AppProps) {
   const [result, setResult] = useState<Assessment | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [tacks, setTacks] = useState<TackSelection>({});
+  const [chartDrawing, setChartDrawing] = useState(false);
+  /** Which departure is on the chart, as the card's label; null when none was drawn this run. */
+  const [onChart, setOnChart] = useState<string | null>(null);
+
+  // What the plugin allows: asked once. A failed call just means no chart buttons.
+  useEffect(() => {
+    let live = true;
+    api.capabilities().then(
+      (c) => {
+        if (live) setChartDrawing(c.chartDrawing);
+      },
+      () => {
+        if (live) setChartDrawing(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
 
   useEffect(() => {
     let live = true;
@@ -62,6 +83,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     setResult(null);
     setSelected(null);
     setTacks({});
+    setOnChart(null);
   };
 
   const chooseRoute = (id: string): void => {
@@ -77,7 +99,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     try {
       const a = await api.assess({ routeId, ...(departures === undefined ? {} : { departures }) });
       setResult(a);
-      setSelected(a.ranking[0]?.departure ?? null);
+      setSelected(departureCards(a, timeZone)[0]?.departureIso ?? null);
     } catch (e) {
       setError(message(e));
     }
@@ -87,6 +109,28 @@ export function App({ api, nowMs, timeZone }: AppProps) {
   const select = (departureIso: string): void => {
     setSelected(departureIso);
     setTacks({});
+  };
+
+  const showOnChart = async (departureIso: string): Promise<void> => {
+    if (result === null) return;
+    setError(null);
+    try {
+      await api.showOnChart(result.id, departureIso);
+      setOnChart(cards.find((c) => c.departureIso === departureIso)?.departure ?? departureIso);
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  const clearChart = async (): Promise<void> => {
+    if (result === null) return;
+    setError(null);
+    try {
+      await api.clearChart(result.routeId);
+      setOnChart(null);
+    } catch (e) {
+      setError(message(e));
+    }
   };
 
   const cards = useMemo(() => (result === null ? [] : departureCards(result, timeZone)), [result, timeZone]);
@@ -117,11 +161,35 @@ export function App({ api, nowMs, timeZone }: AppProps) {
       {result !== null && (
         <>
           <h2>{resultHeading(result, timeZone)}</h2>
-          <AdvisoryBanner advisory={result.advisory} warnings={result.warnings} />
-          <DepartureCards cards={cards} selected={selected} onSelect={select} />
+          <AdvisoryBanner
+            advisory={result.advisory}
+            warnings={result.warnings}
+            estimates={estimatesBanner(result)}
+            boatLines={boatSourcesLines(result)}
+            boatConflict={result.boat.conflicts.length > 0}
+          />
+          <DepartureCards
+            cards={cards}
+            selected={selected}
+            onSelect={select}
+            chartDrawing={chartDrawing}
+            onShowOnChart={(iso) => void showOnChart(iso)}
+          />
+          {chartDrawing && (
+            <div class="chart-actions">
+              <button type="button" onClick={() => void clearChart()}>
+                Clear from chart
+              </button>
+              {onChart !== null && (
+                <p role="status" class="chart-status">
+                  On the chart: departure {onChart}.
+                </p>
+              )}
+            </div>
+          )}
           {departure !== undefined && (
             <>
-              <ComfortTimeline segments={departure.segments} />
+              <DiscomfortStrip segments={departure.segments} />
               <SegmentTable rows={rows} onChooseTack={(index, option) => setTacks((t) => ({ ...t, [index]: option }))} />
             </>
           )}

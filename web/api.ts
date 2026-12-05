@@ -15,10 +15,20 @@ export interface AssessBody {
   readonly departures?: readonly string[];
 }
 
+/** What the plugin allows, so the page hides what is turned off. */
+export interface Capabilities {
+  readonly chartDrawing: boolean;
+}
+
 export interface Api {
   listRoutes(): Promise<readonly RouteChoice[]>;
   assess(body: AssessBody): Promise<Assessment>;
   getAssessment(id: string): Promise<Assessment>;
+  capabilities(): Promise<Capabilities>;
+  /** Draws one departure of a saved assessment as notes and regions on the chart. */
+  showOnChart(assessmentId: string, departureIso: string): Promise<void>;
+  /** Removes what was drawn for the route. */
+  clearChart(routeId: string): Promise<void>;
 }
 
 const PLUGIN = '/plugins/signalk-route-comfort';
@@ -56,6 +66,20 @@ export function createApi(fetchFn: typeof fetch): Api {
     },
     async getAssessment(id) {
       return (await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`)) as Assessment;
+    },
+    async capabilities() {
+      const body = (await request(`${PLUGIN}/capabilities`)) as { chartDrawing?: unknown } | null;
+      return { chartDrawing: body?.chartDrawing === true };
+    },
+    async showOnChart(assessmentId, departureIso) {
+      await request(`${PLUGIN}/assessments/${encodeURIComponent(assessmentId)}/chart`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ departure: departureIso }),
+      });
+    },
+    async clearChart(routeId) {
+      await request(`${PLUGIN}/chart/${encodeURIComponent(routeId)}`, { method: 'DELETE' });
     },
   };
 }

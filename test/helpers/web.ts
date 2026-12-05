@@ -1,68 +1,51 @@
-/** Builders for web view-model and component tests. */
-import type { ScoredOption } from '../../src/core/score';
-import type { DepartureSummary, SegmentResult } from '../../src/core/summary';
-import type { Finding } from '../../src/core/types';
-import { degToRad, knToMps } from '../../src/core/units';
+/** Builders for web view-model and component tests: stored v2 assessments made from the report helpers. */
+import { departureStatus, summarizeDeparture, withTimeDifferences } from '../../src/core/departure';
+import type { AssessedOption, SegmentReport } from '../../src/core/report';
+import { MODERATE } from '../../src/core/thresholds';
+import type { Assessment } from '../../src/plugin/store';
+import { assessment } from './assessment';
+import { HOUR_MS, NOON, rated, segment } from './reports';
 
+/** The fixed zone every web test formats in: PDT is UTC-7 in June. */
 export const TZ = 'America/Los_Angeles';
-export const H = 3600_000;
-export const T0 = Date.parse('2026-12-03T14:00:00Z'); // 06:00 in Seattle
+export const H = HOUR_MS;
+/** 12:00 in Seattle on Mon, Jun 1. */
+export const T0 = NOON;
 
-export const finding = (reason: string, severity: Finding['severity'] = 'caution', category: Finding['category'] = 'comfort'): Finding => ({
-  rule: 'headSeas',
-  severity,
-  category,
-  reason,
-});
+/** What one segment of a built run holds: an option, a list of options (a tack choice), or no forecast. */
+export type SegmentSpec = AssessedOption | readonly AssessedOption[] | 'noForecast';
 
-export function option(tack: 'port' | 'starboard' | 'direct', headingDeg: number, twaDeg: number, findings: Finding[]): ScoredOption {
-  return {
-    option: { tack, headingRad: degToRad(headingDeg), twaRad: degToRad(twaDeg), boatSpeedMps: 3, longerTack: tack !== 'port' },
-    waves: null,
-    findings,
-    comfort: 100,
-    band: 'easy',
-    safety: 'none',
-  };
+/** Contiguous one-hour segments from `startMs`, indexed from 0; the first option is the recommended one. */
+export const run = (startMs: number, specs: readonly SegmentSpec[]): readonly SegmentReport[] =>
+  specs.map((spec, index) => {
+    const timing = {
+      startTime: new Date(startMs + index * HOUR_MS).toISOString(),
+      endTime: new Date(startMs + (index + 1) * HOUR_MS).toISOString(),
+    };
+    if (spec === 'noForecast') {
+      return segment(index, { ...timing, mode: 'noForecast', options: [], recommended: -1, twsMps: null, twdRad: null });
+    }
+    const options = 'option' in spec ? [spec] : spec;
+    return segment(index, { ...timing, options, mode: options.length > 1 ? 'tacking' : 'direct' });
+  });
+
+export interface DepartureSpec {
+  readonly startMs: number;
+  readonly specs: readonly SegmentSpec[];
 }
 
-export function segment(over: Partial<SegmentResult> = {}): SegmentResult {
-  return {
-    index: 0,
-    legIndex: 0,
-    start: { lat: 47.68, lon: -122.41 },
-    end: { lat: 47.7, lon: -122.42 },
-    mid: { lat: 47.69, lon: -122.415 },
-    distanceM: 1852,
-    startTime: new Date(T0).toISOString(),
-    endTime: new Date(T0 + H / 2).toISOString(),
-    mode: 'direct',
-    twsMps: knToMps(12.6),
-    twdRad: degToRad(200),
-    gustMps: null,
-    notes: [],
-    windFindings: [],
-    options: [option('direct', 340, -140, [])],
-    recommended: 0,
-    comfort: 100,
-    band: 'easy',
-    safety: 'none',
+/** A stored assessment whose departures are summarised, time-compared and given a status as assessRoute does. */
+export const assessmentOf = (departures: readonly DepartureSpec[], over: Partial<Assessment> = {}): Assessment => {
+  const built = departures.map((d) => ({ startMs: d.startMs, segments: run(d.startMs, d.specs) }));
+  const summaries = withTimeDifferences(built.map((b) => summarizeDeparture(b.startMs, b.segments)));
+  return assessment({
+    departures: built.map((b, i) => {
+      const summary = summaries[i] ?? summarizeDeparture(b.startMs, b.segments);
+      return { summary, status: departureStatus(summary, MODERATE), segments: b.segments };
+    }),
     ...over,
-  };
-}
+  });
+};
 
-export function summary(departureMs: number, totalHours: number, over: Partial<DepartureSummary> = {}): DepartureSummary {
-  return {
-    departure: new Date(departureMs).toISOString(),
-    arrival: new Date(departureMs + totalHours * H).toISOString(),
-    totalHours,
-    complete: true,
-    worstSegment: 3,
-    worstSafety: 'caution',
-    roughHours: 2.5,
-    nightRoughHours: 0,
-    warnings: 0,
-    legTacks: [],
-    ...over,
-  };
-}
+export const calm = (): AssessedOption => rated({});
+export { rated };

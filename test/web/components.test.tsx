@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
+import { resolveBoat } from '../../src/core/boat';
+import type { Assessment } from '../../src/plugin/store';
 import type { Api, AssessBody, RouteChoice } from '../../web/api';
 import { App } from '../../web/components/App';
-import type { Assessment } from '../../src/plugin/store';
-import { assessment } from '../helpers/assessment';
-import { finding, H, option, segment, summary, T0, TZ } from '../helpers/web';
+import { DiscomfortStrip } from '../../web/components/DiscomfortStrip';
+import { hazard } from '../helpers/reports';
+import { assessmentOf, calm, H, rated, run, T0, TZ } from '../helpers/web';
 
 afterEach(cleanup);
 
@@ -13,38 +15,21 @@ const NOW = Date.parse('2026-12-03T14:20:00Z'); // 06:20 in Seattle
 const ADVISORY =
   'Advisory only. Based on the Open-Meteo forecast: meteofrance_wave run 2026-12-03 00:00 UTC, ' +
   'gfs_seamless run about 2026-12-03 06:00 UTC. Thresholds are provisional rules of thumb.';
-const HEAD_SEAS = 'Head seas: 1.8 m wind sea 25° off the bow';
-const BEAM_SEAS = 'Beam seas: 1.6 m primary swell on the beam';
+const PORT_TEXT = 'Port tack: heeled over in a short sea.';
+const STARBOARD_TEXT = 'Starboard tack: broad reach in a following sea.';
+
+const port = { ...rated({ tack: 'port', longerTack: false, levels: { roll: 'moderate' } }), onBoard: PORT_TEXT };
+const starboard = { ...rated({ tack: 'starboard', hazards: [hazard('warning', 'broaching')] }), onBoard: STARBOARD_TEXT };
 
 function result(): Assessment {
-  const tacking = segment({
-    index: 1,
-    mode: 'tacking',
-    startTime: new Date(T0 + H / 2).toISOString(),
-    endTime: new Date(T0 + H).toISOString(),
-    windFindings: [finding('Wind 20 kn', 'info')],
-    options: [
-      option('port', 290, -45, [finding(HEAD_SEAS)]),
-      option('starboard', 20, 45, [finding(BEAM_SEAS, 'warning', 'safety')]),
+  return assessmentOf(
+    [
+      // Stored latest first: the page must show them in time order.
+      { startMs: T0 + 6 * H, specs: [calm()] },
+      { startMs: T0, specs: [calm(), [starboard, port], 'noForecast', rated({ heel: 'high' })] },
     ],
-    recommended: 0,
-    comfort: 80,
-    band: 'easy',
-  });
-  const later = T0 + 6 * H;
-  return assessment({
-    advisory: ADVISORY,
-    warnings: ['Polar file could not be used: no header row. Using the fallback speed of 5 kn.'],
-    // Stored in departure order; the later one ranks first.
-    departures: [
-      { summary: summary(T0, 2), segments: [segment(), tacking] },
-      { summary: summary(later, 1, { roughHours: 0 }), segments: [segment({ startTime: new Date(later).toISOString() })] },
-    ],
-    ranking: [
-      { departure: new Date(later).toISOString(), rank: 1, timeCostHours: 0 },
-      { departure: new Date(T0).toISOString(), rank: 2, timeCostHours: 1 },
-    ],
-  });
+    { advisory: ADVISORY, warnings: ['Polar file could not be used: no header row. Using the fallback speed of 5 kn.'] },
+  );
 }
 
 const ROUTES: RouteChoice[] = [
@@ -52,18 +37,34 @@ const ROUTES: RouteChoice[] = [
   { id: 'r2', name: 'Neah Bay to Newport' },
 ];
 
-function fakeApi(over: Partial<Api> = {}): { api: Api; calls: AssessBody[] } {
-  const calls: AssessBody[] = [];
+interface Calls {
+  readonly assess: AssessBody[];
+  readonly show: (readonly [string, string])[];
+  readonly clear: string[];
+}
+
+function fakeApi(over: Partial<Api> = {}, chartDrawing: boolean | Error = false): { api: Api; calls: Calls; a: Assessment } {
+  const a = result();
+  const calls: { assess: AssessBody[]; show: (readonly [string, string])[]; clear: string[] } = { assess: [], show: [], clear: [] };
   const api: Api = {
     listRoutes: () => Promise.resolve(ROUTES),
     assess: (body) => {
-      calls.push(body);
-      return Promise.resolve(result());
+      calls.assess.push(body);
+      return Promise.resolve(a);
     },
     getAssessment: () => Promise.reject(new Error('not used')),
+    capabilities: () => (chartDrawing instanceof Error ? Promise.reject(chartDrawing) : Promise.resolve({ chartDrawing })),
+    showOnChart: (id, departureIso) => {
+      calls.show.push([id, departureIso]);
+      return Promise.resolve();
+    },
+    clearChart: (routeId) => {
+      calls.clear.push(routeId);
+      return Promise.resolve();
+    },
     ...over,
   };
-  return { api, calls };
+  return { api, calls, a };
 }
 
 async function runAssessment(api: Api): Promise<void> {
@@ -77,7 +78,7 @@ describe('App', () => {
   it('runs the chosen route with the prefilled departures, from the next whole hour', async () => {
     const { api, calls } = fakeApi();
     await runAssessment(api);
-    expect(calls).toEqual([
+    expect(calls.assess).toEqual([
       {
         routeId: 'r1',
         departures: ['2026-12-03T15:00:00.000Z', '2026-12-03T21:00:00.000Z', '2026-12-04T03:00:00.000Z', '2026-12-04T15:00:00.000Z'],
@@ -93,46 +94,76 @@ describe('App', () => {
     expect(banner.textContent).toContain('Polar file could not be used');
   });
 
-  it('shows the departure cards in rank order, the best selected', async () => {
-    await runAssessment(fakeApi().api);
-    const cards = within(screen.getByRole('list', { name: 'Departures' })).getAllByRole('button');
-    expect(cards.map((c) => c.textContent.slice(0, 2))).toEqual(['#1', '#2']);
-    expect(cards[0]?.textContent).toContain('Thu, Dec 3, 12:00');
-    expect(cards[0]?.textContent).toContain('fastest');
-    expect(cards[0]?.textContent).toContain('Whole passage');
-    expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
-    expect(within(screen.getByRole('table', { name: 'Segments' })).getAllByRole('row')).toHaveLength(2); // header + 1
+  it('shows the departure cards in time order, the earliest selected, each with its headline', async () => {
+    const { api, a } = fakeApi();
+    await runAssessment(api);
+    const list = screen.getByRole('list', { name: 'Departures' });
+    const cards = within(list).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed'));
+    expect(cards.map((c) => c.textContent)).toEqual([expect.stringContaining('Mon, Jun 1, 12:00'), expect.stringContaining('Mon, Jun 1, 18:00')]);
+    expect(cards.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(cards[0]?.textContent).toContain(a.departures[1]?.summary.headline);
+    expect(cards[0]?.textContent).toContain('Hazard: warning');
+    expect(cards[0]?.textContent).toContain('Forecast gaps');
+    expect(cards[0]?.textContent).toContain('Heel: 1 h high');
+    expect(cards[1]?.textContent).toContain('fastest');
+    expect(within(screen.getByRole('table', { name: 'Segments' })).getAllByRole('row')).toHaveLength(5); // header + 4
   });
 
-  it("toggling a row's tack shows the other tack's heading and reasons", async () => {
+  it('marks a card with a hazard, and shows its safety badge as neutral grey when there is none', async () => {
     await runAssessment(fakeApi().api);
-    fireEvent.click(screen.getByRole('button', { name: /#2/ }));
+    const list = screen.getByRole('list', { name: 'Departures' });
+    const items = list.querySelectorAll('li');
+    expect(items[0]?.classList.contains('has-hazard')).toBe(true);
+    expect(items[1]?.classList.contains('has-hazard')).toBe(false);
+    expect(items[0]?.querySelector('.badge-warning')?.textContent).toBe('Hazard: warning');
+    expect(items[1]?.querySelector('.badge-none')?.textContent).toBe('No hazards found');
+  });
+
+  it("shows the table's columns and each segment's on-board text, safety and discomfort without opening anything", async () => {
+    await runAssessment(fakeApi().api);
     const table = screen.getByRole('table', { name: 'Segments' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'ETA', 'Leg', 'Tack', 'On board', 'Safety', 'Discomfort', 'Why']);
+    expect(within(table).getByText(STARBOARD_TEXT)).toBeTruthy();
+    expect(within(table).getByText('Warning: broaching')).toBeTruthy();
+    expect(within(table).getByText('Heel: high')).toBeTruthy();
+  });
 
-    fireEvent.click(within(table).getByRole('button', { name: 'Reasons for segment 2' }));
-    expect(within(table).getByText('Port tack (recommended)')).toBeTruthy();
-    expect(within(table).getByText('290°')).toBeTruthy();
-    expect(within(table).getByText(HEAD_SEAS)).toBeTruthy();
+  it('shows a segment past the forecast as unknown, in words', async () => {
+    await runAssessment(fakeApi().api);
+    const row = within(screen.getByRole('table', { name: 'Segments' })).getAllByRole('row')[3] as HTMLElement;
+    expect(row.textContent).toContain('No forecast');
+    expect(row.textContent.toLowerCase()).toContain('unknown');
+    expect(row.querySelector('.level-unknown')).not.toBeNull();
+    expect(row.querySelector('.safety-unknown')).not.toBeNull();
+    expect(row.querySelector('.level-none')).toBeNull();
+  });
 
+  it('opens the working with "Why": grouped lines with their provenance, and the notes', async () => {
+    await runAssessment(fakeApi().api);
+    const table = screen.getByRole('table', { name: 'Segments' });
+    expect(within(table).queryByText('Roll period')).toBeNull();
+    fireEvent.click(within(table).getByRole('button', { name: 'Why for segment 1' }));
+    expect(within(table).getByText('Roll period')).toBeTruthy();
+    expect(table.textContent).toContain('estimated');
+    expect(within(table).getByText('Wind')).toBeTruthy();
+    fireEvent.click(within(table).getByRole('button', { name: 'Why for segment 1' }));
+    expect(within(table).queryByText('Roll period')).toBeNull();
+  });
+
+  it("switching a segment's tack shows the other tack's text, safety and discomfort", async () => {
+    await runAssessment(fakeApi().api);
+    const table = screen.getByRole('table', { name: 'Segments' });
+    expect(within(table).getByText(STARBOARD_TEXT)).toBeTruthy();
     fireEvent.click(within(table).getByRole('button', { name: 'Switch tack on segment 2' }));
-    expect(within(table).getByText('Starboard tack')).toBeTruthy();
-    expect(within(table).getByText('20°')).toBeTruthy();
-    expect(within(table).getByText(BEAM_SEAS)).toBeTruthy();
-    expect(within(table).queryByText(HEAD_SEAS)).toBeNull();
+    expect(within(table).getByText(PORT_TEXT)).toBeTruthy();
+    expect(within(table).queryByText(STARBOARD_TEXT)).toBeNull();
+    expect(within(table).queryByText('Warning: broaching')).toBeNull();
+    expect(within(table).getByText('Rolling: moderate')).toBeTruthy();
   });
 
   it('names the route and run the results belong to', async () => {
     await runAssessment(fakeApi().api);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00');
-  });
-
-  it("shows each segment's safety level without opening its reasons", async () => {
-    await runAssessment(fakeApi().api);
-    fireEvent.click(screen.getByRole('button', { name: /#2/ }));
-    const table = screen.getByRole('table', { name: 'Segments' });
-    fireEvent.click(within(table).getByRole('button', { name: 'Switch tack on segment 2' }));
-    expect(within(table).getByRole('columnheader', { name: 'Safety' })).toBeTruthy();
-    expect(within(table).getByText('Warning')).toBeTruthy();
   });
 
   it('does not leave an earlier result on screen when a re-run fails', async () => {
@@ -159,13 +190,14 @@ describe('App', () => {
     expect(within(credit).getByRole('link', { name: 'Open-Meteo.com' }).getAttribute('href')).toBe('https://open-meteo.com/');
   });
 
-  it('draws the comfort timeline for the selected departure', async () => {
+  it('draws the discomfort strip, five lanes, for the selected departure', async () => {
     await runAssessment(fakeApi().api);
-    const chart = screen.getByRole('img', { name: 'Comfort over time' });
-    expect(chart.querySelector('path.timeline-line')?.getAttribute('d')).toMatch(/^M/);
+    const strip = screen.getByRole('figure', { name: 'Discomfort over time' });
+    expect(strip.querySelectorAll('svg.lane')).toHaveLength(5);
+    expect(strip.querySelectorAll('.hazard-mark')).toHaveLength(1);
   });
 
-  it('shows an error from the plugin to the user instead of swallowing it', async () => {
+  it('shows an error from the plugin instead of swallowing it', async () => {
     const { api } = fakeApi({ assess: () => Promise.reject(new Error('Route r1 has fewer than two distinct points')) });
     render(<App api={api} nowMs={NOW} timeZone={TZ} />);
     await screen.findByRole('option', { name: 'Shilshole to Neah Bay' });
@@ -187,6 +219,85 @@ describe('App', () => {
     while (removeButtons().length > 0) fireEvent.click(removeButtons()[0] as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Run assessment' }));
     await screen.findByRole('list', { name: 'Departures' });
-    expect(calls).toEqual([{ routeId: 'r1' }]);
+    expect(calls.assess).toEqual([{ routeId: 'r1' }]);
+  });
+});
+
+describe('chart buttons', () => {
+  const chartButtons = (): HTMLElement[] => screen.queryAllByRole('button', { name: /on chart|from chart/i });
+
+  it('draws the clicked card’s departure on the chart and says which one is there', async () => {
+    const { api, calls, a } = fakeApi({}, true);
+    await runAssessment(api);
+    const shows = await screen.findAllByRole('button', { name: /Show on chart/ });
+    expect(shows).toHaveLength(2);
+    fireEvent.click(shows[1] as HTMLElement);
+    await waitFor(() => expect(calls.show).toEqual([[a.id, new Date(T0 + 6 * H).toISOString()]]));
+    expect((await screen.findByRole('status')).textContent).toContain('Mon, Jun 1, 18:00');
+  });
+
+  it('clears the route from the chart', async () => {
+    const { api, calls } = fakeApi({}, true);
+    await runAssessment(api);
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear from chart' }));
+    await waitFor(() => expect(calls.clear).toEqual(['route-a']));
+  });
+
+  it('shows no chart buttons when drawing is off', async () => {
+    await runAssessment(fakeApi({}, false).api);
+    await waitFor(() => expect(screen.getByRole('table', { name: 'Segments' })).toBeTruthy());
+    expect(chartButtons()).toHaveLength(0);
+  });
+
+  it('shows no chart buttons, and does not crash, when the capabilities call fails', async () => {
+    await runAssessment(fakeApi({}, new Error('The server answered 404')).api);
+    expect(screen.getByRole('table', { name: 'Segments' })).toBeTruthy();
+    expect(chartButtons()).toHaveLength(0);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a failed draw in the alert', async () => {
+    const { api } = fakeApi({ showOnChart: () => Promise.reject(new Error('Freeboard writing is off')) }, true);
+    await runAssessment(api);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Show on chart/ }))[0] as HTMLElement);
+    expect((await screen.findByRole('alert')).textContent).toContain('Freeboard writing is off');
+  });
+});
+
+describe('boat figures', () => {
+  const conflicted = resolveBoat({
+    settings: { loaM: 11.25, draftM: 1.68 },
+    signalK: { draftM: { value: 1.42, path: 'environment.depth offsets' } },
+    model: null,
+    assumedGmM: 1,
+  });
+
+  it('says what is estimated and lists where each figure came from, closed when there is no conflict', async () => {
+    await runAssessment(fakeApi().api);
+    const banner = screen.getByRole('region', { name: 'Advisory' });
+    expect(banner.textContent).toContain('Using estimates for: roll period.');
+    const disclosure = banner.querySelector('details');
+    expect(disclosure?.querySelector('summary')?.textContent).toBe('Boat figures');
+    expect(disclosure?.hasAttribute('open')).toBe(false);
+    expect(disclosure?.textContent).toContain('Roll period');
+  });
+
+  it('opens the boat figures by default when two sources disagree', async () => {
+    const { api, a } = fakeApi();
+    api.assess = () => Promise.resolve({ ...a, boat: conflicted });
+    await runAssessment(api);
+    const disclosure = screen.getByRole('region', { name: 'Advisory' }).querySelector('details');
+    expect(disclosure?.hasAttribute('open')).toBe(true);
+    expect(disclosure?.textContent).toContain('Draft: settings 1.68 m, Signal K environment.depth offsets 1.42 m');
+  });
+});
+
+describe('DiscomfortStrip', () => {
+  it('renders five lanes, each cell titled with its level, and an unknown cell in words', () => {
+    const { container } = render(<DiscomfortStrip segments={run(T0, [rated({ heel: 'moderate' }), 'noForecast'])} />);
+    expect(container.querySelectorAll('svg.lane')).toHaveLength(5);
+    const heel = container.querySelector('svg.lane[data-kind="heel"]');
+    expect(heel?.querySelector('.level-moderate title')?.textContent).toBe('Heel: moderate');
+    expect(heel?.querySelector('.level-unknown title')?.textContent).toBe('Heel: unknown (no forecast)');
   });
 });

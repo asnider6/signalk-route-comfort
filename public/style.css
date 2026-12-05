@@ -7,9 +7,14 @@
   --line: #c9d3dc;
   --accent: #0b5cad;
   --on-accent: #ffffff;
-  --easy: #d8f0dc;
-  --moderate: #fff1c2;
-  --rough: #ffd6b0;
+  /* Nothing here is ever green: "no hazards" is not "safe", so it is neutral grey. */
+  --level-none: #e4e7ea;
+  --level-low: #d3dce6;
+  --level-moderate: #ffe08a;
+  --level-high: #f2a65a;
+  --level-unknown: #ffffff;
+  --hazard-caution: #b26a00;
+  --hazard-warning: #c62828;
   --severe: #f7b8b8;
   --none: #e4e7ea;
   font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -25,9 +30,13 @@
     --line: #2c3a48;
     --accent: #6cb6ff;
     --on-accent: #0f1720;
-    --easy: #1d3b26;
-    --moderate: #3d3514;
-    --rough: #4a2c12;
+    --level-none: #252d36;
+    --level-low: #33414f;
+    --level-moderate: #6b5a12;
+    --level-high: #8a4a12;
+    --level-unknown: #0f1720;
+    --hazard-caution: #ffb74d;
+    --hazard-warning: #ff8a80;
     --severe: #551d1d;
     --none: #252d36;
   }
@@ -82,6 +91,26 @@ button {
 
 button {
   cursor: pointer;
+  min-height: 2.75rem;
+}
+
+@media (max-width: 30rem) {
+  .route-comfort {
+    padding: 0.5rem;
+  }
+
+  .cards {
+    grid-template-columns: 1fr;
+  }
+
+  .lane-label {
+    flex-basis: 5rem;
+    font-size: 0.8125rem;
+  }
+
+  .working dt {
+    flex-basis: 100%;
+  }
 }
 
 button[type='submit'] {
@@ -143,7 +172,7 @@ figcaption {
   border-style: dashed;
 }
 
-.card .rank {
+.card .when {
   font-weight: 700;
   font-size: 1.25rem;
 }
@@ -152,21 +181,125 @@ figcaption {
   color: var(--muted);
 }
 
-.timeline svg {
-  width: 100%;
-  height: 8rem;
+/* The discomfort strip: a lane per kind. Hatched is unknown, dotted is high; the words are in each cell's title. */
+.strip {
+  margin: 1rem 0;
+}
+
+.strip .defs {
+  position: absolute;
+}
+
+.lane-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 2px;
+}
+
+.lane-label {
+  flex: 0 0 7rem;
+  font-size: 0.875rem;
+}
+
+.lane,
+.hazard-lane {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 1.25rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 3px;
 }
 
-.timeline .grid {
-  stroke: var(--line);
-  stroke-dasharray: 4 4;
+.lane .cell {
+  fill: var(--level-none);
+  stroke: var(--bg);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.timeline-line {
-  stroke: var(--accent);
+.lane .level-low .cell {
+  fill: var(--level-low);
+}
+
+.lane .level-moderate .cell {
+  fill: var(--level-moderate);
+}
+
+.lane .level-high .cell {
+  fill: var(--level-high);
+}
+
+.lane .level-unknown .cell {
+  fill: url(#hatch-unknown);
+}
+
+.lane .cell-high {
+  fill: url(#dots-high);
+}
+
+.hatch-base {
+  fill: var(--level-unknown);
+}
+
+.hatch-line {
+  stroke: var(--muted);
   stroke-width: 2;
+}
+
+.dot {
+  fill: var(--fg);
+}
+
+.hazard-mark rect {
+  fill: var(--hazard-caution);
+}
+
+.hazard-mark.hazard-warning rect {
+  fill: var(--hazard-warning);
+}
+
+.legend {
+  list-style: none;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0.75rem;
+  border: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.legend .level-none .swatch {
+  background: var(--level-none);
+}
+
+.legend .level-low .swatch {
+  background: var(--level-low);
+}
+
+.legend .level-moderate .swatch {
+  background: var(--level-moderate);
+}
+
+.legend .level-high .swatch {
+  background: var(--level-high);
+  background-image: radial-gradient(var(--fg) 1px, transparent 1.5px);
+  background-size: 5px 5px;
+}
+
+.legend .level-unknown .swatch {
+  background: repeating-linear-gradient(45deg, var(--level-unknown) 0 3px, var(--muted) 3px 5px);
+}
+
+.table-scroll {
+  overflow-x: auto;
 }
 
 .segments {
@@ -181,24 +314,84 @@ figcaption {
   text-align: left;
 }
 
-.band-easy {
-  background: var(--easy);
+/* Discomfort badges in the table; a level is always written out as well. */
+.badge {
+  display: inline-block;
+  margin: 0.1rem 0.25rem 0.1rem 0;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--level-none);
+  font-size: 0.875rem;
 }
 
-.band-moderate {
-  background: var(--moderate);
+.badge.level-moderate {
+  background: var(--level-moderate);
 }
 
-.band-rough {
-  background: var(--rough);
+.badge.level-high {
+  background: var(--level-high);
+  font-weight: 700;
 }
 
-.band-severe {
+.badge.level-unknown,
+.badge-gaps {
+  background: repeating-linear-gradient(45deg, var(--level-unknown) 0 4px, var(--line) 4px 6px);
+  border-style: dashed;
+}
+
+/* Safety: separate from discomfort, and never green. "No hazards found" is neutral grey. */
+.badge-none {
+  background: var(--level-none);
+}
+
+.badge-caution {
+  background: var(--level-moderate);
+  border-color: var(--hazard-caution);
+  font-weight: 700;
+}
+
+.badge-warning {
   background: var(--severe);
+  border-color: var(--hazard-warning);
+  font-weight: 700;
 }
 
-.band-none {
-  background: var(--none);
+.chip {
+  display: inline-block;
+  margin: 0.1rem 0.25rem 0.1rem 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.chip-moderate {
+  background: var(--level-moderate);
+}
+
+.chip-high {
+  background: var(--level-high);
+  font-weight: 700;
+  border-width: 2px;
+}
+
+li.has-hazard {
+  border-radius: 6px;
+  box-shadow: inset 4px 0 0 var(--hazard-caution);
+}
+
+tr.has-hazard td:first-child {
+  box-shadow: inset 4px 0 0 var(--hazard-caution);
+}
+
+.safety-none {
+  color: var(--fg);
+}
+
+.safety-unknown {
+  font-style: italic;
+  background: repeating-linear-gradient(45deg, var(--level-unknown) 0 4px, var(--line) 4px 6px);
 }
 
 .safety-caution,
@@ -206,12 +399,90 @@ figcaption {
   font-weight: 700;
 }
 
-.safety-warning {
-  box-shadow: inset 4px 0 0 #c62828;
+.safety-caution {
+  box-shadow: inset 4px 0 0 var(--hazard-caution);
 }
 
-.reasons ul {
+.safety-warning {
+  box-shadow: inset 4px 0 0 var(--hazard-warning);
+}
+
+.on-board {
+  min-width: 14rem;
+}
+
+.working dl {
   margin: 0;
+}
+
+.working dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.working dt {
+  flex: 0 0 11rem;
+  font-weight: 600;
+}
+
+.working dd {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.working h4 {
+  margin: 0.5rem 0 0.15rem;
+}
+
+.working ul {
+  margin: 0;
+}
+
+.provenance {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card .badges,
+.card .chips,
+.card .reason,
+.card .headline,
+.card .discomfort-line {
+  display: block;
+}
+
+.card .reason {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card .headline {
+  margin: 0.25rem 0;
+}
+
+.chart-button,
+.chart-actions button {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.chart-actions {
+  margin: 0.5rem 0;
+}
+
+.estimates {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
+.advisory details {
+  margin-top: 0.5rem;
+}
+
+.advisory summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
 }
 
 .credit {

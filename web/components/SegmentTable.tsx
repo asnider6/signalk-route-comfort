@@ -8,26 +8,26 @@ export interface SegmentTableProps {
 
 export function SegmentTable({ rows, onChooseTack }: SegmentTableProps) {
   return (
-    <table class="segments" aria-label="Segments">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>ETA</th>
-          <th>Leg</th>
-          <th>Heading</th>
-          <th>TWA</th>
-          <th>TWS</th>
-          <th>Comfort</th>
-          <th>Safety</th>
-          <th>Tack</th>
-          <th>Reasons</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <SegmentRow key={row.index} row={row} onChooseTack={onChooseTack} />
-        ))}
-      </tbody>
-    </table>
+    <div class="table-scroll">
+      <table class="segments" aria-label="Segments">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>ETA</th>
+            <th>Leg</th>
+            <th>Tack</th>
+            <th>On board</th>
+            <th>Safety</th>
+            <th>Discomfort</th>
+            <th>Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <SegmentRow key={row.index} row={row} onChooseTack={onChooseTack} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

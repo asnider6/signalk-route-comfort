@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import { resolveBoat } from '../../src/core/boat';
+import { DEFAULT_SETTINGS } from '../../src/plugin/settings';
 import {
-  bandClass,
+  boatSourcesLines,
   creditLine,
   DEFAULT_OFFSETS_HOURS,
   defaultDepartureInputs,
   departureCards,
+  estimatesBanner,
   formatDuration,
   localInputToIso,
   requestDepartures,
   resultHeading,
   segmentRows,
 } from '../../web/view';
-import { DEFAULT_SETTINGS } from '../../src/plugin/settings';
 import { assessment } from '../helpers/assessment';
-import { finding, H, option, segment, summary, T0, TZ } from '../helpers/web';
+import { hazard } from '../helpers/reports';
+import { PS37_PROFILE } from '../helpers/records';
+import { assessmentOf, calm, H, rated, T0, TZ } from '../helpers/web';
+
+const ALL_UNKNOWN = { seasickness: 'unknown', slamming: 'unknown', roll: 'unknown', heel: 'unknown', confusedSea: 'unknown' } as const;
+const unknownOption = () => rated({ levels: ALL_UNKNOWN });
 
 describe('formatDuration', () => {
   it('writes hours and zero-padded minutes, or minutes alone under an hour', () => {
@@ -24,72 +31,137 @@ describe('formatDuration', () => {
   });
 });
 
-describe('bandClass', () => {
-  it('maps each comfort band to its CSS class, and an unscored segment to band-none', () => {
-    expect(bandClass('easy')).toBe('band-easy');
-    expect(bandClass('moderate')).toBe('band-moderate');
-    expect(bandClass('rough')).toBe('band-rough');
-    expect(bandClass('severe')).toBe('band-severe');
-    expect(bandClass(null)).toBe('band-none');
-  });
-});
-
 describe('departureCards', () => {
-  const dawn = T0;
-  const noon = T0 + 6 * H;
-  const evening = T0 + 12 * H;
-  const a = assessment({
-    departures: [
-      { summary: summary(dawn, 14), segments: [] },
-      { summary: summary(noon, 13 + 20 / 60, { roughHours: 0, worstSafety: 'none' }), segments: [] },
-      {
-        summary: summary(evening, 12, { complete: false, worstSegment: null, worstSafety: 'none' }),
-        segments: [segment(), segment({ index: 1, mode: 'noForecast', options: [], recommended: -1, comfort: null, band: null, safety: null })],
-      },
-    ],
-    ranking: [
-      { departure: new Date(noon).toISOString(), rank: 1, timeCostHours: 0 },
-      { departure: new Date(dawn).toISOString(), rank: 2, timeCostHours: 14 - (13 + 20 / 60) },
-      { departure: new Date(evening).toISOString(), rank: 3, timeCostHours: null },
-    ],
-  });
-  const cards = departureCards(a, TZ);
-
-  it('lists the departures in rank order', () => {
-    expect(cards.map((c) => c.rankLabel)).toEqual(['#1', '#2', '#3']);
-    expect(cards.map((c) => c.departureIso)).toEqual([noon, dawn, evening].map((t) => new Date(t).toISOString()));
+  it('lists departures in time order whatever the stored order', () => {
+    const a = assessmentOf([
+      { startMs: T0 + 6 * H, specs: [calm()] },
+      { startMs: T0, specs: [calm()] },
+      { startMs: T0 + 3 * H, specs: [calm()] },
+    ]);
+    expect(departureCards(a, TZ).map((c) => c.departureIso)).toEqual([T0, T0 + 3 * H, T0 + 6 * H].map((t) => new Date(t).toISOString()));
   });
 
   it('shows departure times in the given time zone', () => {
-    expect(cards[1]?.departure).toBe('Thu, Dec 3, 06:00');
-    expect(cards[0]?.departure).toBe('Thu, Dec 3, 12:00');
+    const a = assessmentOf([{ startMs: T0, specs: [calm()] }]);
+    expect(departureCards(a, TZ)[0]?.departure).toBe('Mon, Jun 1, 12:00');
+    expect(departureCards(a, 'UTC')[0]?.departure).toBe('Mon, Jun 1, 19:00');
   });
 
-  it('labels the quickest complete departure "fastest" and the others by how much longer they take', () => {
-    expect(cards[0]?.costLabel).toBe('fastest');
-    expect(cards[1]?.costLabel).toBe('+40 min');
-    expect(cards[0]?.totalLabel).toBe('13 h 20 min');
+  it('marks a hazard departure and says which hazards on how many segments', () => {
+    const a = assessmentOf([{ startMs: T0, specs: [calm(), rated({ hazards: [hazard('warning')] })] }]);
+    const card = departureCards(a, TZ)[0];
+    expect(card?.hasHazard).toBe(true);
+    expect(card?.safetyLabel).toBe('Hazards on 1 segment: strong wind');
   });
 
-  it('marks a departure that runs past the forecast as incomplete instead of giving it a time cost', () => {
-    expect(cards[2]?.complete).toBe(false);
-    expect(cards[2]?.costLabel).toBe('forecast incomplete');
+  it('counts segments and names each hazard kind once', () => {
+    const a = assessmentOf([
+      { startMs: T0, specs: [rated({ hazards: [hazard('caution', 'strongWind')] }), rated({ hazards: [hazard('warning', 'broaching')] }), rated({ hazards: [hazard('caution', 'strongWind')] })] },
+    ]);
+    expect(departureCards(a, TZ)[0]?.safetyLabel).toBe('Hazards on 3 segments: strong wind, broaching');
   });
 
-  it('never lets a departure past the forecast read as calm: its figures cover the forecast part only', () => {
-    expect(cards[2]?.forecastLabel).toBe('1 of 2 segments without a forecast');
-    expect(cards[2]?.worstLabel).toBe('None in the forecast part');
-    expect(cards[2]?.roughLabel).toBe('2 h 30 min (forecast part only)');
-    expect(cards[2]?.nightLabel).toBe('None in the forecast part');
-    expect(cards[0]?.forecastLabel).toBe('Whole passage');
+  it('says None only for a complete forecast with no hazards, and has no hazard mark', () => {
+    const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), calm()] }]), TZ)[0];
+    expect(card?.hasHazard).toBe(false);
+    expect(card?.safetyLabel).toBe('None');
+    expect(card?.gapsBadge).toBeNull();
+    expect(card?.safetyBadge).toMatchObject({ label: 'No hazards found', className: 'badge-none' });
   });
 
-  it('names the worst segment (1-based) with its safety level, and the hours rough', () => {
-    expect(cards[1]?.worstLabel).toBe('Segment 4 (caution)');
-    expect(cards[0]?.worstLabel).toBe('Segment 4');
-    expect(cards[1]?.roughLabel).toBe('2 h 30 min');
-    expect(cards[0]?.roughLabel).toBe('None');
-    expect(cards[0]?.nightLabel).toBe('None');
+  it('does not read all-clear when there are gaps and no hazards: the status label and a gaps badge show', () => {
+    const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), 'noForecast'] }]), TZ)[0];
+    expect(card?.hasHazard).toBe(false);
+    expect(card?.safetyLabel).not.toBe('None');
+    expect(card?.safetyLabel).toBe('No hazards found');
+    expect(card?.safetyBadge.reason).toBe('No hazards where the forecast is complete');
+    expect(card?.gapsBadge).toEqual({ label: 'Forecast gaps: 1 h' });
+  });
+
+  it('says there is no forecast to assess, not none, when every hour is unknown', () => {
+    const card = departureCards(assessmentOf([{ startMs: T0, specs: ['noForecast', 'noForecast'] }]), TZ)[0];
+    expect(card?.safetyLabel).toBe('No forecast to assess');
+    expect(card?.safetyBadge.className).toBe('badge-none');
+  });
+
+  it('labels the fastest departure and the others by how much slower they are', () => {
+    const a = assessmentOf([
+      { startMs: T0, specs: [calm(), calm(), calm()] },
+      { startMs: T0 + 6 * H, specs: [calm(), calm(), calm(), calm(), calm()] },
+    ]);
+    const cards = departureCards(a, TZ);
+    expect(cards.map((c) => c.slowerLabel)).toEqual(['fastest', '+2 h 00 min']);
+    expect(cards[0]?.totalLabel).toBe('3 h 00 min');
+  });
+
+  it('reads an incomplete departure as forecast incomplete, and says how much is missing', () => {
+    const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), 'noForecast'] }]), TZ)[0];
+    expect(card?.slowerLabel).toBe('forecast incomplete');
+    expect(card?.complete).toBe(false);
+    expect(card?.forecastLabel).toBe('1 of 2 segments without a forecast');
+  });
+
+  it('says whole passage for a complete forecast, and carries the headline', () => {
+    const a = assessmentOf([{ startMs: T0, specs: [calm()] }]);
+    const card = departureCards(a, TZ)[0];
+    expect(card?.forecastLabel).toBe('Whole passage');
+    expect(card?.headline).toBe(a.departures[0]?.summary.headline);
+  });
+
+  it('gives discomfort hours by kind for kinds with any, naming unknown hours', () => {
+    const a = assessmentOf([
+      { startMs: T0, specs: [rated({ heel: 'high' }), rated({ heel: 'high' }), rated({ levels: { heel: 'moderate', roll: 'low' } }), rated({ levels: { slamming: 'unknown' } })] },
+    ]);
+    expect(departureCards(a, TZ)[0]?.discomfortLines).toEqual(['Slamming: 1 h unknown', 'Heel: 1 h moderate, 2 h high']);
+  });
+
+  it('gives a heel line of 2 h high for two high heel hours', () => {
+    const a = assessmentOf([{ startMs: T0, specs: [rated({ heel: 'high' }), rated({ heel: 'high' }), calm()] }]);
+    expect(departureCards(a, TZ)[0]?.discomfortLines).toContain('Heel: 2 h high');
+  });
+
+  it('names every kind as unknown for hours with no forecast, and has no line for calm kinds', () => {
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [calm()] }]), TZ)[0]?.discomfortLines).toEqual([]);
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: ['noForecast'] }]), TZ)[0]?.discomfortLines).toEqual([
+      'Seasickness: 1 h unknown',
+      'Slamming: 1 h unknown',
+      'Rolling: 1 h unknown',
+      'Heel: 1 h unknown',
+      'Confused sea: 1 h unknown',
+    ]);
+  });
+
+  it('takes the safety badge from the status: warning, caution, and no "safe" claim anywhere', () => {
+    const warning = departureCards(assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('warning')] })] }]), TZ)[0];
+    expect(warning?.safetyBadge).toMatchObject({ label: 'Hazard: warning', className: 'badge-warning' });
+    const caution = departureCards(assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('caution')] })] }]), TZ)[0];
+    expect(caution?.safetyBadge).toMatchObject({ label: 'Hazard: caution', className: 'badge-caution' });
+    const a = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('warning')], heel: 'high' }), 'noForecast'] }]);
+    const card = departureCards(a, TZ)[0];
+    const labels = [card?.safetyLabel, card?.safetyBadge.label, card?.safetyBadge.reason, card?.gapsBadge?.label, ...(card?.chips.flatMap((c) => [c.text, c.reason]) ?? [])];
+    expect(labels.join(' ')).not.toMatch(/\bsafe\b/i);
+  });
+
+  it('gives chips in kind order with their reason and level class', () => {
+    const a = assessmentOf([
+      { startMs: T0, specs: [rated({ levels: { confusedSea: 'moderate', heel: 'high' } }), rated({ levels: { confusedSea: 'moderate', seasickness: 'moderate' } }), calm(), calm()] },
+    ]);
+    const chips = departureCards(a, TZ)[0]?.chips;
+    expect(chips?.map((c) => c.text)).toEqual(['seasickness: moderate, for part of the trip', 'heel: high, for part of the trip', 'confused sea: moderate, for part of the trip']);
+    expect(chips?.map((c) => c.className)).toEqual(['chip-moderate', 'chip-high', 'chip-moderate']);
+    expect(chips?.[1]?.reason).toContain('1 h at moderate or worse');
+  });
+
+  it('has no gaps badge without gaps', () => {
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [calm()] }]), TZ)[0]?.gapsBadge).toBeNull();
+  });
+
+  it('writes the night hours, and says when they cover the forecast part only', () => {
+    const night = rated({ night: true });
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [night, night, calm()] }]), TZ)[0]?.nightLabel).toBe('2 h 00 min');
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [night, 'noForecast'] }]), TZ)[0]?.nightLabel).toBe('1 h 00 min (forecast part only)');
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [calm()] }]), TZ)[0]?.nightLabel).toBe('None');
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [calm(), 'noForecast'] }]), TZ)[0]?.nightLabel).toBe('None in the forecast part');
   });
 });
 
@@ -114,77 +186,127 @@ describe('resultHeading', () => {
 });
 
 describe('segmentRows', () => {
-  const port = option('port', 290, -45, [finding('Head seas: 1.8 m wind sea 25° off the bow')]);
-  const starboard = option('starboard', 20, 45, [finding('Beam seas: 1.6 m primary swell on the beam', 'warning', 'safety')]);
-  const tacking = segment({
-    index: 4,
-    legIndex: 1,
-    mode: 'tacking',
-    windFindings: [finding('Wind 20 kn', 'info')],
-    notes: ['Tacking: two tacks at 45° TWA'],
-    options: [port, starboard],
-    recommended: 0,
-    comfort: 80,
-    band: 'easy',
-    safety: 'none',
-  });
-  const d = { summary: summary(T0, 1), segments: [segment(), tacking] };
+  const port = { ...rated({ tack: 'port', longerTack: false, levels: { roll: 'moderate' } }), onBoard: 'Port tack on board text.' };
+  const starboard = { ...rated({ tack: 'starboard', hazards: [hazard('warning', 'broaching')] }), onBoard: 'Starboard tack on board text.' };
+  const d = assessmentOf([{ startMs: T0, specs: [calm(), [starboard, port]] }]).departures[0];
+  if (d === undefined) throw new Error('fixture');
 
-  it('shows the recommended tack by default, with wind findings, the option findings and notes as reasons', () => {
+  it('shows the recommended tack by default, with its on-board text and a switch', () => {
     const row = segmentRows(d, {}, TZ)[1];
-    expect(row?.hasTackChoice).toBe(true);
-    expect(row?.tackLabel).toBe('Port tack (recommended)');
-    expect(row).toMatchObject({ headingLabel: '290°', twaLabel: '45° port', comfortLabel: '80 easy', safetyLabel: 'None' });
-    expect(row?.headingDeg).toBe(290);
-    expect(row?.twaDeg).toBe(-45);
-    expect(row?.reasons).toEqual(['Wind 20 kn', 'Head seas: 1.8 m wind sea 25° off the bow', 'Tacking: two tacks at 45° TWA']);
-    expect(row?.comfort).toBe(80);
-    expect(row?.bandClass).toBe('band-easy');
-    expect(row?.legLabel).toBe('Leg 2');
-    expect(row?.alternative).toBe(1);
-    expect(row?.number).toBe(5);
+    expect(row).toMatchObject({ index: 1, number: 2, legLabel: 'Leg 1', hasTackChoice: true, chosen: 0, alternative: 1, onBoard: 'Starboard tack on board text.' });
+    expect(row?.tackLabel).toBe('Starboard tack (recommended)');
   });
 
-  it("shows the other tack's heading, reasons and rating after toggling", () => {
-    const row = segmentRows(d, { 4: 1 }, TZ)[1];
-    expect(row?.tackLabel).toBe('Starboard tack');
-    expect(row).toMatchObject({ headingLabel: '20°', twaLabel: '45° stbd', comfortLabel: '60 moderate', safetyLabel: 'Warning' });
-    expect(row?.chosen).toBe(1);
-    expect(row?.alternative).toBe(0);
-    expect(row?.headingDeg).toBe(20);
-    expect(row?.twaDeg).toBe(45);
-    expect(row?.reasons).toEqual(['Wind 20 kn', 'Beam seas: 1.6 m primary swell on the beam', 'Tacking: two tacks at 45° TWA']);
-    // Wind info (5) + option warning (35) = 60, as the core would score it.
-    expect(row?.comfort).toBe(60);
-    expect(row?.band).toBe('moderate');
-    expect(row?.safety).toBe('warning');
-  });
-
-  it('gives a dead-ahead or dead-astern wind no side', () => {
-    const run = segment({ options: [option('direct', 20, 180, [])] });
-    expect(segmentRows({ summary: summary(T0, 1), segments: [run] }, {}, TZ)[0]?.twaLabel).toBe('180°');
+  it('honours a tack selection: the other tack, its hazards, discomfort and text', () => {
+    const rows = segmentRows(d, { 1: 1 }, TZ);
+    expect(rows[1]).toMatchObject({ chosen: 1, alternative: 0, onBoard: 'Port tack on board text.', safetyClass: 'safety-none' });
+    expect(rows[1]?.hazards).toEqual([]);
+    expect(rows[1]?.discomfort.map((b) => [b.kind, b.level])).toEqual([['roll', 'moderate']]);
+    expect(rows[0]?.hasTackChoice).toBe(false);
+    expect(rows[0]?.alternative).toBeNull();
   });
 
   it('falls back to the recommended tack when the chosen index does not exist', () => {
-    expect(segmentRows(d, { 4: 7 }, TZ)[1]?.chosen).toBe(0);
+    expect(segmentRows(d, { 1: 7 }, TZ)[1]?.chosen).toBe(0);
   });
 
-  it('rounds wind speed to whole knots and gives the ETA in local time', () => {
-    const row = segmentRows(d, {}, TZ)[0];
-    expect(row?.twsKn).toBe(13);
-    expect(row?.twsLabel).toBe('13 kn');
-    expect(row?.eta).toBe('Thu, Dec 3, 06:00');
-    expect(row?.hasTackChoice).toBe(false);
-    expect(row?.tackLabel).toBe('Direct');
-    expect(row?.alternative).toBeNull();
+  it('rates safety from the hazards: label, class and the hazards themselves', () => {
+    const row = segmentRows(d, {}, TZ)[1];
+    expect(row?.safetyLabel).toBe('Warning: broaching');
+    expect(row?.safetyClass).toBe('safety-warning');
+    expect(row?.hazards.map((h) => h.kind)).toEqual(['broaching']);
+    expect(segmentRows(d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'None', safetyClass: 'safety-none' });
   });
 
-  it('shows a segment past the forecast without numbers', () => {
-    const none = segment({ mode: 'noForecast', twsMps: null, twdRad: null, options: [], recommended: -1, comfort: null, band: null, safety: null, notes: ['Past the end of the forecast'] });
-    const row = segmentRows({ summary: summary(T0, 1), segments: [none] }, {}, TZ)[0];
-    expect(row).toMatchObject({ headingDeg: null, twaDeg: null, twsKn: null, comfort: null, bandClass: 'band-none', tackLabel: 'No forecast' });
-    expect(row).toMatchObject({ headingLabel: '—', twaLabel: '—', twsLabel: '—', comfortLabel: '—', safetyLabel: '—' });
-    expect(row?.reasons).toEqual(['Past the end of the forecast']);
+  it('shows the ETA in the given zone', () => {
+    expect(segmentRows(d, {}, TZ)[0]?.eta).toBe('Mon, Jun 1, 12:00');
+    expect(segmentRows(d, {}, 'UTC')[0]?.eta).toBe('Mon, Jun 1, 19:00');
+  });
+
+  it('lists discomfort at moderate and above, plus unknown, in kind order, with text', () => {
+    const e = assessmentOf([{ startMs: T0, specs: [rated({ levels: { heel: 'moderate', roll: 'low', slamming: 'unknown', seasickness: 'high', confusedSea: 'none' } })] }]).departures[0];
+    const badges = segmentRows(e ?? d, {}, TZ)[0]?.discomfort;
+    expect(badges?.map((b) => b.text)).toEqual(['Seasickness: high', 'Slamming: unknown', 'Heel: moderate']);
+    expect(badges?.[1]).toMatchObject({ kind: 'slamming', label: 'Slamming', level: 'unknown' });
+  });
+
+  it('shows a segment with no forecast as unknown everywhere, never as none', () => {
+    const e = assessmentOf([{ startMs: T0, specs: ['noForecast'] }]).departures[0];
+    const row = segmentRows(e ?? d, {}, TZ)[0];
+    expect(row).toMatchObject({ tackLabel: 'No forecast', safetyLabel: 'Unknown', safetyClass: 'safety-unknown', chosen: -1, alternative: null });
+    expect(row?.onBoard).toMatch(/unknown|no forecast/i);
+    expect(row?.discomfort).toHaveLength(5);
+    expect(row?.discomfort.every((b) => b.level === 'unknown' && b.text.endsWith('unknown'))).toBe(true);
+  });
+
+  it('shows a segment whose every kind is unknown, with no hazard, as an unknown gap, not as none', () => {
+    const e = assessmentOf([{ startMs: T0, specs: [unknownOption()] }]).departures[0];
+    expect(segmentRows(e ?? d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'Unknown', safetyClass: 'safety-unknown' });
+  });
+
+  it('does not call a segment with a hazard unknown even when its discomfort is', () => {
+    const e = assessmentOf([{ startMs: T0, specs: [{ ...unknownOption(), hazards: [hazard('caution')] }] }]).departures[0];
+    expect(segmentRows(e ?? d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'Caution: strong wind', safetyClass: 'safety-caution' });
+  });
+
+  it('groups the working with a provenance on every line, estimating the roll period for the PS37', () => {
+    const working = segmentRows(d, {}, TZ)[0]?.working ?? [];
+    expect([...new Set(working.map((w) => w.group))]).toEqual(['Wind', 'Waves', 'Boat', 'Envelope']);
+    expect(working.every((w) => w.provenance !== '' && w.value !== '')).toBe(true);
+    const roll = working.find((w) => w.group === 'Boat' && w.label === 'Roll period');
+    expect(roll?.provenance.startsWith('estimated')).toBe(true);
+    expect(working.find((w) => w.group === 'Boat' && w.label === 'Waterline length')).toMatchObject({ value: '8.46 m', provenance: 'settings' });
+    expect(working.find((w) => w.group === 'Wind' && w.label === 'True wind speed')?.provenance).toBe('forecast');
+  });
+
+  it('keeps the segment notes and puts hazard and discomfort reasons with their numbers in the notes', () => {
+    const noted = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('warning')], heel: 'high' })] }]);
+    const row = segmentRows(noted.departures[0] ?? d, {}, TZ)[0];
+    expect(row?.notes.some((n) => n.startsWith('Hazard (warning): '))).toBe(true);
+    expect(row?.notes.some((n) => n.startsWith('Heel (high): '))).toBe(true);
+  });
+});
+
+describe('estimatesBanner', () => {
+  it('lists the estimated figures and what to do about them', () => {
+    expect(estimatesBanner(assessment({ boat: PS37_PROFILE }))).toBe(
+      'Using estimates for: roll period. Enter them in the plugin settings, set them in Signal K, or pick your boat model to replace them.',
+    );
+  });
+
+  it('is null for a fully entered boat', () => {
+    const full = resolveBoat({
+      settings: { loaM: 11.25, lwlM: 8.46, beamM: 3.3, draftM: 1.68, displacementKg: 7257, designCategory: 'B', rollPeriodS: 3.4 },
+      signalK: {},
+      model: null,
+      assumedGmM: 1,
+    });
+    expect(estimatesBanner(assessment({ boat: full }))).toBeNull();
+  });
+});
+
+describe('boatSourcesLines', () => {
+  const boat = resolveBoat({
+    settings: { loaM: 11.25, draftM: 1.68, designCategory: 'B' },
+    signalK: { lwlM: { value: 8.46, path: 'design.length.waterline' }, draftM: { value: 1.42, path: 'environment.depth offsets' } },
+    model: { name: 'Crealock 37', fields: { beamM: 3.3, displacementKg: 7257 } },
+    assumedGmM: 1,
+  });
+  const lines = boatSourcesLines(assessment({ boat }));
+
+  it('names the model for a model-filled field, the Signal K path for a Signal K field, and settings', () => {
+    expect(lines).toContain('Beam 3.3 m: Crealock 37 listing');
+    expect(lines).toContain('Waterline length 8.46 m: Signal K design.length.waterline');
+    expect(lines).toContain('Length overall 11.25 m: settings');
+  });
+
+  it('says estimated, with the typical error, for an estimated dimension', () => {
+    const none = boatSourcesLines(assessment({ boat: resolveBoat({ settings: { loaM: 11.25 }, signalK: {}, model: null, assumedGmM: 1 }) }));
+    expect(none.find((l) => l.startsWith('Waterline length'))).toMatch(/: estimated \(typically ±[\d.]+%\)$/);
+  });
+
+  it('lists a conflict after the fields, with every source and value', () => {
+    expect(lines[lines.length - 1]).toBe('Draft: settings 1.68 m, Signal K environment.depth offsets 1.42 m');
   });
 });
 
