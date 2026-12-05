@@ -92,7 +92,7 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
   breakingSteepness: {
     meaning: 'Wave systems steeper than this (height ÷ wavelength) have breaking crests.',
     basis:
-      'Published limit: the 1:7 breaking steepness, applied to the largest likely wave (1.86 × the significant height)',
+      'Derived from the 1:7 breaking limit, applied to the largest likely wave (1.86 × the significant height) over the mean-period wavelength',
   },
   envelopeCautionHsFraction: {
     meaning: "A total sea above this fraction of your design category's wave height is a caution.",

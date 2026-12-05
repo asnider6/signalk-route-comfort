@@ -25,6 +25,12 @@ describe('thresholdDescription', () => {
     expect(thresholdDescription('breakingSteepness')).toContain('0.08 in every preset');
   });
 
+  it('calls the breaking steepness derived, not a published limit (review I7)', () => {
+    expect(THRESHOLD_NOTES.breakingSteepness.basis).toBe(
+      'Derived from the 1:7 breaking limit, applied to the largest likely wave (1.86 × the significant height) over the mean-period wavelength',
+    );
+  });
+
   it('is computed from the thresholds: a changed preset value changes the text', () => {
     const changed = thresholdDescription('wetMinHsM', (preset) => resolveThresholds(preset, { wetMinHsM: 1.4 }));
     expect(changed).toContain('moderate 1.4');
@@ -35,7 +41,7 @@ describe('thresholdDescription', () => {
     expect(Object.keys(THRESHOLD_NOTES).sort()).toEqual([...KEYS].sort());
     for (const key of KEYS) {
       expect(THRESHOLD_NOTES[key].basis).toMatch(
-        /^(Judgement|Published limit|The prediction is|A data filter|A numerical cut-off)/,
+        /^(Judgement|Published limit|Derived from|The prediction is|A data filter|A numerical cut-off)/,
       );
       // The computed part only: the wording itself may say "undefined" (the riding-with-waves note does).
       const computed = thresholdDescription(key)
