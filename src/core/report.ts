@@ -1,0 +1,75 @@
+/**
+ * One segment's assessment: the conditions record, safety hazards, discomfort by kind and the on-board
+ * description, per sailed option, plus the choice between tacks (design 2026-12-03 §12).
+ */
+import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
+import { describeOnBoard } from "./describe";
+import { DISCOMFORT_KINDS, evaluateDiscomfort, LEVEL_RANK, type DiscomfortSet } from "./discomfort";
+import { evaluateHazards, SEVERITY_RANK, type Hazard } from "./hazards";
+import type { Thresholds } from "./thresholds";
+import type { SailedOption, SegmentMode } from "./timeline";
+import type { LatLon } from "./types";
+
+export interface AssessedOption {
+  readonly option: SailedOption;
+  readonly conditions: ConditionsRecord;
+  readonly hazards: readonly Hazard[];
+  readonly discomfort: DiscomfortSet;
+  readonly onBoard: string;
+}
+
+export interface SegmentReport {
+  readonly index: number;
+  readonly legIndex: number;
+  readonly start: LatLon;
+  readonly end: LatLon;
+  readonly mid: LatLon;
+  readonly distanceM: number;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly mode: SegmentMode;
+  readonly twsMps: number | null;
+  readonly twdRad: number | null;
+  readonly gustMps: number | null;
+  readonly notes: readonly string[];
+  readonly options: readonly AssessedOption[];
+  /** Index into options; -1 when there are none (noForecast). */
+  readonly recommended: number;
+}
+
+export function assessOption(input: RecordInput, t: Thresholds): AssessedOption {
+  const conditions = buildConditions(input, t);
+  const discomfort = evaluateDiscomfort(conditions, t);
+  return {
+    option: input.option,
+    conditions,
+    hazards: evaluateHazards(conditions, t),
+    discomfort,
+    onBoard: describeOnBoard(conditions, discomfort, t),
+  };
+}
+
+const worstSeverity = (o: AssessedOption): number =>
+  Math.max(0, ...o.hazards.map((h) => SEVERITY_RANK[h.severity]));
+
+const worstDiscomfort = (o: AssessedOption): number =>
+  Math.max(0, ...DISCOMFORT_KINDS.map((k) => LEVEL_RANK[o.discomfort[k].level]));
+
+/** Negative when a is the better option. */
+const compareOptions = (a: AssessedOption, b: AssessedOption): number =>
+  worstSeverity(a) - worstSeverity(b) ||
+  a.hazards.length - b.hazards.length ||
+  worstDiscomfort(a) - worstDiscomfort(b) ||
+  Number(b.option.longerTack) - Number(a.option.longerTack) ||
+  Number(b.option.tack === "starboard") - Number(a.option.tack === "starboard");
+
+/**
+ * Fewer/less severe hazards (worst severity, then count), then lower worst discomfort (LEVEL_RANK), then the
+ * longer tack, then starboard (v1 §15.5: both tacks make the same speed along the leg). -1 for no options.
+ */
+export function chooseOption(options: readonly AssessedOption[]): number {
+  return options.reduce(
+    (best, o, i) => (best === -1 || compareOptions(o, options[best] as AssessedOption) < 0 ? i : best),
+    -1,
+  );
+}

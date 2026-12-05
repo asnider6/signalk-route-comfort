@@ -1,0 +1,196 @@
+/**
+ * A departure summarised in time order, with no score and no ranking (design 2026-12-03 §12).
+ * The skipper decides; this says what each departure holds.
+ */
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
+import { HAZARD_LABEL, type Hazard } from "./hazards";
+import type { AssessedOption, SegmentReport } from "./report";
+
+const HOUR_MS = 3600_000;
+
+export interface SegmentHazard extends Hazard {
+  readonly segmentIndex: number;
+  readonly startTime: string;
+}
+
+export interface DiscomfortHours {
+  readonly moderate: number;
+  readonly high: number;
+  readonly unknown: number;
+}
+
+export interface LegTack {
+  readonly legIndex: number;
+  readonly tack: "port" | "starboard";
+  /** Both tacks are recommended somewhere on this leg. */
+  readonly mixed: boolean;
+}
+
+export interface DepartureSummary {
+  readonly departure: string;
+  readonly arrival: string;
+  readonly totalHours: number;
+  /** false when any segment is past the forecast. */
+  readonly complete: boolean;
+  /** Hours slower than the fastest complete departure; null for an incomplete one. Set by withTimeDifferences. */
+  readonly slowerThanFastestHours: number | null;
+  readonly hazards: readonly SegmentHazard[];
+  readonly discomfortHours: Readonly<Record<DiscomfortKind, DiscomfortHours>>;
+  readonly nightHours: number;
+  /** Hours with no wave breakdown or no forecast at all. */
+  readonly unknownHours: number;
+  readonly headline: string;
+  readonly legTacks: readonly LegTack[];
+}
+
+const hoursOf = (s: SegmentReport): number => (Date.parse(s.endTime) - Date.parse(s.startTime)) / HOUR_MS;
+const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+const chosen = (s: SegmentReport): AssessedOption | undefined => s.options[s.recommended];
+const levelOf = (s: SegmentReport, kind: DiscomfortKind): Level | undefined =>
+  chosen(s)?.discomfort[kind].level;
+
+interface TackDistance {
+  readonly port: number;
+  readonly starboard: number;
+}
+
+const legTacks = (segments: readonly SegmentReport[]): readonly LegTack[] => {
+  const byLeg = segments.reduce<ReadonlyMap<number, TackDistance>>((acc, s) => {
+    const tack = chosen(s)?.option.tack;
+    if ((s.mode !== "tacking" && s.mode !== "gybing") || (tack !== "port" && tack !== "starboard")) return acc;
+    const d = acc.get(s.legIndex) ?? { port: 0, starboard: 0 };
+    const next: TackDistance = { ...d, [tack]: d[tack] + s.distanceM };
+    return new Map([...acc, [s.legIndex, next]]);
+  }, new Map());
+  return [...byLeg.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([legIndex, d]) => ({
+      legIndex,
+      tack: d.port > d.starboard ? "port" : "starboard",
+      mixed: d.port > 0 && d.starboard > 0,
+    }));
+};
+
+const hoursWhere = (segments: readonly SegmentReport[], pred: (s: SegmentReport) => boolean): number =>
+  sum(segments.filter(pred).map(hoursOf));
+
+const discomfortHoursFor = (segments: readonly SegmentReport[], kind: DiscomfortKind): DiscomfortHours => ({
+  moderate: hoursWhere(segments, (s) => levelOf(s, kind) === "moderate"),
+  high: hoursWhere(segments, (s) => levelOf(s, kind) === "high"),
+  unknown: hoursWhere(segments, (s) => (levelOf(s, kind) ?? "unknown") === "unknown"),
+});
+
+/** noForecast segments, and segments whose seasickness level is unknown (no wave breakdown). */
+const unknownHoursOf = (segments: readonly SegmentReport[]): number =>
+  hoursWhere(segments, (s) => (levelOf(s, "seasickness") ?? "unknown") === "unknown");
+
+interface Stretch {
+  readonly kind: DiscomfortKind;
+  readonly startIndex: number;
+  readonly hours: number;
+  readonly worst: "moderate" | "high";
+}
+
+const isRough = (s: SegmentReport, kind: DiscomfortKind): boolean => {
+  const level = levelOf(s, kind);
+  return level === "moderate" || level === "high";
+};
+
+/** Consecutive segments (by position) at moderate or worse for one kind; a noForecast segment breaks a run. */
+const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] => {
+  const runs = segments.reduce<readonly (readonly number[])[]>(
+    (acc, s, i) =>
+      !isRough(s, kind)
+        ? [...acc, []]
+        : [...acc.slice(0, -1), [...(acc[acc.length - 1] ?? []), i]],
+    [[]],
+  );
+  return runs
+    .filter((r) => r.length > 0)
+    .map((r) => ({
+      kind,
+      startIndex: r[0] as number,
+      hours: sum(r.map((i) => hoursOf(segments[i] as SegmentReport))),
+      worst: r.some((i) => levelOf(segments[i] as SegmentReport, kind) === "high") ? "high" : "moderate",
+    }));
+};
+
+const kindOrder = (k: DiscomfortKind): number => DISCOMFORT_KINDS.indexOf(k);
+
+/** Per kind the single longest run (first on a tie), kept at 1 h or more, the three longest, in start order. */
+const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] =>
+  DISCOMFORT_KINDS.flatMap((kind) => {
+    const longest = runsOf(segments, kind).reduce<Stretch | undefined>(
+      (best, r) => (best === undefined || Math.round(r.hours) > Math.round(best.hours) ? r : best),
+      undefined,
+    );
+    return longest !== undefined && Math.round(longest.hours) >= 1 ? [longest] : [];
+  })
+    .sort(
+      (a, b) =>
+        Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind),
+    )
+    .slice(0, 3)
+    .sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
+
+const stretchText = (s: Stretch, first: boolean): string => {
+  const level = first ? { moderate: "Moderate", high: "High" }[s.worst] : s.worst;
+  return `${level} ${DISCOMFORT_LABEL[s.kind]} for ${Math.round(s.hours)} h from segment ${s.startIndex + 1}`;
+};
+
+const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number): string => {
+  if (hazards.length === 0) {
+    return Math.round(unknownHours) === 0 ? "Safe throughout." : "No hazards where the forecast is complete.";
+  }
+  const n = new Set(hazards.map((h) => h.segmentIndex)).size;
+  const labels = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
+  return `Safety hazards on ${n} segment${n === 1 ? "" : "s"}: ${labels.join(", ")}.`;
+};
+
+export function headline(
+  segments: readonly SegmentReport[],
+  s: Pick<DepartureSummary, "hazards" | "unknownHours">,
+): string {
+  const stretches = stretchesOf(segments);
+  return [
+    safetySentence(s.hazards, s.unknownHours),
+    ...(Math.round(s.unknownHours) >= 1 ? [`Sea state unknown for ${Math.round(s.unknownHours)} h.`] : []),
+    stretches.length === 0
+      ? "No moderate or worse discomfort."
+      : `${stretches.map((x, i) => stretchText(x, i === 0)).join("; ")}.`,
+  ].join(" ");
+}
+
+export function summarizeDeparture(departureMs: number, segments: readonly SegmentReport[]): DepartureSummary {
+  const last = segments[segments.length - 1];
+  const arrivalMs = last === undefined ? departureMs : Date.parse(last.endTime);
+  const hazards = segments.flatMap((s) =>
+    (chosen(s)?.hazards ?? []).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })),
+  );
+  const unknownHours = unknownHoursOf(segments);
+  return {
+    departure: new Date(departureMs).toISOString(),
+    arrival: new Date(arrivalMs).toISOString(),
+    totalHours: (arrivalMs - departureMs) / HOUR_MS,
+    complete: segments.every((s) => s.mode !== "noForecast"),
+    slowerThanFastestHours: null,
+    hazards,
+    discomfortHours: Object.fromEntries(
+      DISCOMFORT_KINDS.map((k) => [k, discomfortHoursFor(segments, k)]),
+    ) as Readonly<Record<DiscomfortKind, DiscomfortHours>>,
+    nightHours: hoursWhere(segments, (s) => chosen(s)?.conditions.night === true),
+    unknownHours,
+    headline: headline(segments, { hazards, unknownHours }),
+    legTacks: legTacks(segments),
+  };
+}
+
+/** Fills slowerThanFastestHours against the fastest complete departure; incomplete ones stay null. */
+export function withTimeDifferences(summaries: readonly DepartureSummary[]): readonly DepartureSummary[] {
+  const fastest = Math.min(...summaries.filter((s) => s.complete).map((s) => s.totalHours));
+  return summaries.map((s) => ({
+    ...s,
+    slowerThanFastestHours: s.complete && Number.isFinite(fastest) ? s.totalHours - fastest : null,
+  }));
+}
+

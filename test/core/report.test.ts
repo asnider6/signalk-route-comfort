@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { assessOption, chooseOption } from "../../src/core/report";
+import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
+import { MODERATE } from "../../src/core/thresholds";
+import { PS37_PROFILE } from "../helpers/records";
+import { hazard, quietInput, rated } from "../helpers/reports";
+
+describe("assessOption", () => {
+  it("composes the record, hazards, discomfort and description for the same input", () => {
+    const a = assessOption(quietInput(), MODERATE);
+    expect(a.option).toEqual(quietInput().option);
+    expect(a.conditions.boat).toBe(PS37_PROFILE);
+    expect(a.hazards).toEqual([]);
+    expect(DISCOMFORT_KINDS.map((k) => a.discomfort[k].kind)).toEqual(DISCOMFORT_KINDS);
+    expect(a.onBoard.length).toBeGreaterThan(0);
+  });
+});
+
+describe("chooseOption", () => {
+  it("returns -1 for no options", () => {
+    expect(chooseOption([])).toBe(-1);
+  });
+
+  it("prefers the option with no hazard over one with a caution", () => {
+    expect(chooseOption([rated({ hazards: [hazard("caution")] }), rated({ tack: "port" })])).toBe(1);
+  });
+
+  it("prefers a caution over a warning even when the warning is alone", () => {
+    expect(
+      chooseOption([rated({ hazards: [hazard("warning")] }), rated({ hazards: [hazard("caution"), hazard("caution", "broaching")] })]),
+    ).toBe(1);
+  });
+
+  it("with equal worst severity, prefers fewer hazards", () => {
+    expect(
+      chooseOption([rated({ hazards: [hazard("caution"), hazard("caution", "broaching")] }), rated({ hazards: [hazard("caution")], tack: "port" })]),
+    ).toBe(1);
+  });
+
+  it("with equal hazards, a high heel loses to a moderate one", () => {
+    expect(chooseOption([rated({ heel: "high" }), rated({ heel: "moderate", tack: "port" })])).toBe(1);
+  });
+
+  it("hazards outrank discomfort", () => {
+    expect(chooseOption([rated({ hazards: [hazard("caution")], heel: "none" }), rated({ heel: "high", tack: "port" })])).toBe(1);
+  });
+
+  it("with everything else equal, takes the longer tack", () => {
+    expect(chooseOption([rated({ tack: "starboard", longerTack: false }), rated({ tack: "port", longerTack: true })])).toBe(1);
+  });
+
+  it("with everything equal, takes starboard", () => {
+    expect(chooseOption([rated({ tack: "port" }), rated({ tack: "starboard" })])).toBe(1);
+    expect(chooseOption([rated({ tack: "starboard" }), rated({ tack: "port" })])).toBe(0);
+  });
+
+  it("keeps the first of two identical options", () => {
+    expect(chooseOption([rated({}), rated({})])).toBe(0);
+  });
+});

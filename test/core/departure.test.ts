@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { headline, summarizeDeparture, withTimeDifferences, type DepartureSummary } from "../../src/core/departure";
+import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment } from "../helpers/reports";
+
+const heelSeg = (i: number, level: "moderate" | "high", hours = 1) =>
+  segment(i, { hours, options: [rated({ heel: level })] });
+const quietSeg = (i: number, hours = 1) => segment(i, { hours });
+const summarize = (segs: ReturnType<typeof segment>[]) => summarizeDeparture(NOON, segs);
+
+describe("summarizeDeparture", () => {
+  it("reports departure, arrival, total time and completeness", () => {
+    const s = summarize([quietSeg(0), quietSeg(1, 2.5)]);
+    expect(s.departure).toBe(new Date(NOON).toISOString());
+    expect(s.arrival).toBe(new Date(NOON + 3.5 * HOUR_MS).toISOString());
+    expect(s.totalHours).toBeCloseTo(3.5, 9);
+    expect(s.complete).toBe(true);
+    expect(s.slowerThanFastestHours).toBeNull();
+  });
+
+  it("is incomplete with any noForecast segment", () => {
+    expect(summarize([quietSeg(0), noForecast(1)]).complete).toBe(false);
+  });
+
+  it("sums moderate and high hours per kind, from the recommended option", () => {
+    const s = summarize([heelSeg(0, "moderate"), heelSeg(1, "moderate"), heelSeg(2, "high", 0.5), quietSeg(3)]);
+    expect(s.discomfortHours.heel.moderate).toBe(2);
+    expect(s.discomfortHours.heel.high).toBe(0.5);
+    expect(s.discomfortHours.roll.moderate).toBe(0);
+  });
+
+  it("reads the recommended option, not the others", () => {
+    const seg = segment(0, { options: [rated({ heel: "high" }), rated({ heel: "none", tack: "port" })], recommended: 1 });
+    expect(summarize([seg]).discomfortHours.heel.high).toBe(0);
+  });
+
+  it("counts night hours from the recommended option's record", () => {
+    const s = summarize([segment(0, { hours: 2, options: [rated({ night: true })] }), quietSeg(2)]);
+    expect(s.nightHours).toBe(2);
+  });
+
+  it("lists hazards with segment index and start time", () => {
+    const h = hazard("caution");
+    const s = summarize([quietSeg(0), segment(1, { options: [rated({ hazards: [h] })] })]);
+    expect(s.hazards).toEqual([{ ...h, segmentIndex: 1, startTime: new Date(NOON + HOUR_MS).toISOString() }]);
+  });
+
+  it("counts noForecast hours as unknown, in total and for each kind", () => {
+    const s = summarize([quietSeg(0), noForecast(1, 2)]);
+    expect(s.unknownHours).toBe(2);
+    expect(s.discomfortHours.heel.unknown).toBe(2);
+  });
+
+  it("counts a segment with unknown seasickness as unknown, for that kind only", () => {
+    const s = summarize([segment(0, { hours: 3, options: [rated({ levels: { seasickness: "unknown" } })] })]);
+    expect(s.unknownHours).toBe(3);
+    expect(s.discomfortHours.seasickness.unknown).toBe(3);
+    expect(s.discomfortHours.heel.unknown).toBe(0);
+  });
+
+  it("reports the tack recommended over the most distance on each tacking leg", () => {
+    const tk = (i: number, legIndex: number, tack: "port" | "starboard", distanceM: number, mode: "tacking" | "gybing" | "direct" = "tacking") =>
+      segment(i, { legIndex, mode, distanceM, options: [quiet({ tack })] });
+    const s = summarize([
+      tk(0, 0, "port", 5000),
+      tk(1, 0, "starboard", 3000),
+      tk(2, 1, "starboard", 1000, "direct"),
+      tk(3, 2, "starboard", 1000, "gybing"),
+    ]);
+    expect(s.legTacks).toEqual([
+      { legIndex: 0, tack: "port", mixed: true },
+      { legIndex: 2, tack: "starboard", mixed: false },
+    ]);
+  });
+
+  it("gives the same tack on an exact distance tie as starboard", () => {
+    const tk = (i: number, tack: "port" | "starboard") =>
+      segment(i, { mode: "tacking", distanceM: 1000, options: [quiet({ tack })] });
+    expect(summarize([tk(0, "port"), tk(1, "starboard")]).legTacks).toEqual([{ legIndex: 0, tack: "starboard", mixed: true }]);
+  });
+
+  it("does not rank: no score or rank fields", () => {
+    expect(Object.keys(summarize([quietSeg(0)])).sort()).toEqual(
+      ["arrival", "complete", "departure", "discomfortHours", "hazards", "headline", "legTacks", "nightHours", "slowerThanFastestHours", "totalHours", "unknownHours"],
+    );
+  });
+});
+
+describe("headline", () => {
+  const of = (segs: ReturnType<typeof segment>[]) => summarize(segs).headline;
+
+  it("says Safe throughout for quiet segments", () => {
+    expect(of([quietSeg(0), quietSeg(1), quietSeg(2)])).toBe("Safe throughout. No moderate or worse discomfort.");
+  });
+
+  it("names hazards and the longest stretch", () => {
+    const segs = [
+      ...Array.from({ length: 8 }, (_, i) => quietSeg(i)),
+      segment(8, { options: [rated({ heel: "high", hazards: [hazard("caution")] })] }),
+      segment(9, { options: [rated({ heel: "high", hazards: [hazard("caution")] })] }),
+    ];
+    expect(of(segs)).toBe("Safety hazards on 2 segments: strong wind. High heel for 2 h from segment 9.");
+  });
+
+  it("uses the singular for one segment and lists distinct labels in first-seen order", () => {
+    const a = segment(0, { options: [rated({ hazards: [hazard("warning", "broaching"), hazard("caution", "strongWind")] })] });
+    expect(of([a])).toBe("Safety hazards on 1 segment: broaching, strong wind. No moderate or worse discomfort.");
+  });
+
+  it("never says Safe throughout over unknown hours", () => {
+    expect(of([quietSeg(0), quietSeg(1), noForecast(2), noForecast(3)])).toBe(
+      "No hazards where the forecast is complete. Sea state unknown for 2 h. No moderate or worse discomfort.",
+    );
+  });
+
+  it("says Safe throughout when unknown time rounds to nothing", () => {
+    expect(of([quietSeg(0, 5), noForecast(1, 0.4)])).toBe("Safe throughout. No moderate or worse discomfort.");
+  });
+
+  it("reports unknown hours with hazards present too", () => {
+    expect(of([segment(0, { options: [rated({ hazards: [hazard("caution")] })] }), noForecast(1)])).toBe(
+      "Safety hazards on 1 segment: strong wind. Sea state unknown for 1 h. No moderate or worse discomfort.",
+    );
+  });
+
+  it("calls a run with any high segment high, and a mixed run by its worst level", () => {
+    expect(of([heelSeg(0, "moderate"), heelSeg(1, "high")])).toBe("Safe throughout. High heel for 2 h from segment 1.");
+  });
+
+  it("a noForecast segment breaks a run", () => {
+    // 1 h + gap + 1 h: two runs of 1 h; the first is kept (longest, first on a tie). The gap hour is unknown.
+    expect(of([heelSeg(0, "moderate"), noForecast(1), heelSeg(2, "moderate")])).toBe(
+      "No hazards where the forecast is complete. Sea state unknown for 1 h. Moderate heel for 1 h from segment 1.",
+    );
+  });
+
+  it("a quiet segment breaks a run, and the longest run of a kind wins", () => {
+    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "moderate"), heelSeg(3, "moderate")])).toBe(
+      "Safe throughout. Moderate heel for 2 h from segment 3.",
+    );
+  });
+
+  it("keeps the first of equal runs within a kind", () => {
+    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "high")])).toBe("Safe throughout. Moderate heel for 1 h from segment 1.");
+  });
+
+  it("drops runs under 1 h after rounding, and keeps 0.5 h", () => {
+    expect(of([heelSeg(0, "moderate", 0.4)])).toBe("Safe throughout. No moderate or worse discomfort.");
+    expect(of([heelSeg(0, "moderate", 0.5)])).toBe("Safe throughout. Moderate heel for 1 h from segment 1.");
+  });
+
+  const seg = (i: number, kind: "seasickness" | "slamming" | "roll" | "heel", hours: number) =>
+    segment(i, { hours, options: [rated({ levels: { [kind]: "moderate" } })] });
+
+  it("takes the three longest across kinds and orders them by start", () => {
+    const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "roll", 5), quietSeg(3), seg(4, "slamming", 3), quietSeg(5), seg(6, "seasickness", 4)];
+    expect(of(segs)).toBe(
+      "Safe throughout. Moderate rolling for 5 h from segment 3; moderate slamming for 3 h from segment 5; moderate seasickness for 4 h from segment 7.",
+    );
+  });
+
+  it("breaks a tie for the third place by start index before kind order", () => {
+    const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "slamming", 1), quietSeg(3), seg(4, "roll", 3), quietSeg(5), seg(6, "seasickness", 3)];
+    expect(of(segs)).toBe(
+      "Safe throughout. Moderate heel for 1 h from segment 1; moderate rolling for 3 h from segment 5; moderate seasickness for 3 h from segment 7.",
+    );
+  });
+
+  it("breaks ties between kinds by start index, then kind order", () => {
+    const both = segment(0, { options: [rated({ levels: { roll: "moderate", seasickness: "moderate", heel: "moderate", slamming: "moderate" } })] });
+    expect(of([both])).toBe(
+      "Safe throughout. Moderate seasickness for 1 h from segment 1; moderate slamming for 1 h from segment 1; moderate rolling for 1 h from segment 1.",
+    );
+  });
+
+  it("is a pure function of segments and the summary's hazards and unknown hours", () => {
+    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0 })).toBe("Safe throughout. No moderate or worse discomfort.");
+  });
+});
+
+describe("withTimeDifferences", () => {
+  const dep = (totalHours: number, complete = true): DepartureSummary => ({
+    ...summarize([quietSeg(0)]),
+    totalHours,
+    complete,
+  });
+
+  it("gives hours slower than the fastest complete departure; null for incomplete", () => {
+    const out = withTimeDifferences([dep(10), dep(12), dep(8, false)]);
+    expect(out.map((d) => d.slowerThanFastestHours)).toEqual([0, 2, null]);
+  });
+
+  it("is all null when no departure is complete", () => {
+    expect(withTimeDifferences([dep(10, false)]).map((d) => d.slowerThanFastestHours)).toEqual([null]);
+  });
+
+  it("keeps the order and does not mutate", () => {
+    const input = [dep(12), dep(10)];
+    expect(withTimeDifferences(input).map((d) => d.totalHours)).toEqual([12, 10]);
+    expect(input[0]?.slowerThanFastestHours).toBeNull();
+  });
+});
