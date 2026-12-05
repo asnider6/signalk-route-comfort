@@ -154,6 +154,27 @@ describe("seasickness", () => {
     expect(both).toBeLessThan(pa + pb);
   });
 
+  it("never shows or stores more than 100% of the crew, and keeps the level", () => {
+    // An 8 m head sea at 6 s, met at 4 m/s: the dose model runs past 100% (about 113%).
+    const d = evaluateDiscomfort(record({ waves: [wave(8, 6, 0)], option: { boatSpeedMps: 4 } }), MODERATE).seasickness;
+    expect(d.level).toBe("high");
+    expect(d.pct).toBe(100);
+    expect(d.reason).toMatch(/^About 100% of an unadapted crew/);
+  });
+
+  it("says when every system rides with the boat, with its numbers, not that no wave is long enough", () => {
+    const celerity = (9.80665 * 6) / (2 * Math.PI);
+    const d = evaluateDiscomfort(record({ waves: [wave(1.5, 6, 180)], option: { boatSpeedMps: celerity } }), MODERATE).seasickness;
+    expect(d.level).toBe("none");
+    expect(d.reason).not.toContain("long enough");
+    expect(d.reason).toBe("1.5 m primary swell at 6 s is riding with the boat, so it does not lift and drop it");
+  });
+
+  it("says when no system reaches the minimum height, with that height", () => {
+    const d = of("seasickness", { waves: [wave(0.2, 10, 0)] });
+    expect(d.reason).toBe(`No wave system of ${MODERATE.minSystemHsM} m or more`);
+  });
+
   it("is unknown without a breakdown", () => {
     const none = of("seasickness", { waves: null });
     expect(none.level).toBe("unknown");

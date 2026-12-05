@@ -151,9 +151,26 @@ const withWaves =
         )
       : rule(r.waves, r, t);
 
+const MAX_PCT = 100;
+
+const isLongEnough = (w: WaveConditions, t: Thresholds): boolean =>
+  w.lambdaOverLwl >= t.seasickMinWavelengthLwlRatio;
+
+const systemText = (w: WaveConditions): string => `${fmtM(w.heightM)} ${waveLabel(w.kind)} at ${fmtS(w.periodS)}`;
+
+/** Why no system feeds the seasickness model, each case in its own words with its numbers. */
+const noSeasicknessReason = (waves: readonly WaveConditions[], r: ConditionsRecord, t: Thresholds): string => {
+  const riding = waves.filter((w) => isLongEnough(w, t) && w.encounterFreqHz === null);
+  const shortText = `No waves long enough to move the whole boat (at least ${t.seasickMinWavelengthLwlRatio}× the ${fmtM(r.boat.lwlM.value)} waterline length)`;
+  if (waves.length === 0) return `No wave system of ${fmtM(t.minSystemHsM)} or more`;
+  if (riding.length === 0) return shortText;
+  const ridingText = `${riding.map(systemText).join("; ")} ${riding.length === 1 ? "is" : "are"} riding with the boat, so ${riding.length === 1 ? "it does" : "they do"} not lift and drop it`;
+  return riding.length === waves.length ? ridingText : `${ridingText}; the others are too short to move the whole boat (under ${t.seasickMinWavelengthLwlRatio}× the ${fmtM(r.boat.lwlM.value)} waterline length)`;
+};
+
 const seasickness = withWaves("seasickness", (waves, r, t) => {
   const contributions = waves.flatMap((w) =>
-    w.lambdaOverLwl >= t.seasickMinWavelengthLwlRatio &&
+    isLongEnough(w, t) &&
     w.encounterFreqHz !== null &&
     w.encounterPeriodS !== null
       ? [
@@ -170,19 +187,15 @@ const seasickness = withWaves("seasickness", (waves, r, t) => {
       : [],
   );
   const top = maxBy(contributions, (c) => c.weighted);
-  if (top === null) {
-    return make(
-      "seasickness",
-      "none",
-      `No waves long enough to move the whole boat (at least ${t.seasickMinWavelengthLwlRatio}× the ${fmtM(r.boat.lwlM.value)} waterline length)`,
-    );
-  }
+  if (top === null) return make("seasickness", "none", noSeasicknessReason(waves, r, t));
   const weighted = Math.sqrt(
     contributions.reduce((sum, c) => sum + c.weighted * c.weighted, 0),
   );
-  const pct = seasickPct(weighted);
+  const rawPct = seasickPct(weighted);
+  // The level reads the model's figure; what is shown and stored is a share of a crew, so never above 100%.
+  const pct = Math.min(rawPct, MAX_PCT);
   const level = band(
-    pct,
+    rawPct,
     t.seasickLowPct,
     t.seasickModeratePct,
     t.seasickHighPct,
