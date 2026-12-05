@@ -6,10 +6,11 @@ import { DEFAULT_SETTINGS, overridesToSi, settingsSchema, toAssessConfig, withDe
 const POLAR = 'twa/tws;6;10\n45;4.5;5.8\n90;5.6;6.9\n150;4.9;6.5\n';
 /** The defaults plus the one thing a boat must give: its length. */
 const WITH_LOA = withDefaults({ boat: { loaM: 11.25 } });
+const NO_SOURCES = { signalK: {}, model: null, warnings: [] } as const;
 
 describe('toAssessConfig', () => {
   it('turns the defaults into moderate thresholds and 5 nm segments', () => {
-    const { config, warnings } = toAssessConfig(WITH_LOA, null);
+    const { config, warnings } = toAssessConfig(WITH_LOA, null, NO_SOURCES);
     expect(config.thresholds).toEqual(MODERATE);
     // min(5 nm, 5 kn × 60 min) = 5 nm.
     expect(config.segmentMaxLengthM).toBeCloseTo(nmToM(5), 6);
@@ -21,7 +22,7 @@ describe('toAssessConfig', () => {
 
   it('converts user-unit overrides to SI', () => {
     const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'moderate', overrides: { windWarningKn: 20, crossSeaMinAngleDeg: 45 } } });
-    const t = toAssessConfig(s, null).config.thresholds;
+    const t = toAssessConfig(s, null, NO_SOURCES).config.thresholds;
     expect(t.windWarningMps).toBeCloseTo(knToMps(20), 9);
     expect(t.crossSeaMinAngleRad).toBeCloseTo(degToRad(45), 9);
     expect(t.headCautionHsM).toBe(MODERATE.headCautionHsM);
@@ -29,14 +30,14 @@ describe('toAssessConfig', () => {
 
   it('applies the preset under the overrides', () => {
     const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'conservative', overrides: { headWarningHsM: 2 } } });
-    expect(toAssessConfig(s, null).config.thresholds).toEqual(
+    expect(toAssessConfig(s, null, NO_SOURCES).config.thresholds).toEqual(
       resolveThresholds('conservative', { headWarningHsM: 2 }),
     );
   });
 
   it('rejects an override it does not know', () => {
     const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { overrides: { bogusKn: 10 } } });
-    expect(() => toAssessConfig(s, null)).toThrow(/unknown threshold "bogusKn"/);
+    expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(/unknown threshold "bogusKn"/);
   });
 
   it('skips retired overrides with a warning naming each, and still uses the rest (Review Focus 1)', () => {
@@ -44,7 +45,7 @@ describe('toAssessConfig', () => {
       boat: { loaM: 11.25 },
       tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22 } },
     });
-    const { config, warnings } = toAssessConfig(s, null);
+    const { config, warnings } = toAssessConfig(s, null, NO_SOURCES);
     expect(warnings).toEqual([
       'Threshold override windCautionKn is no longer used and was ignored',
       'Threshold override steepCaution is no longer used and was ignored',
@@ -57,12 +58,12 @@ describe('toAssessConfig', () => {
   });
 
   it('throws the LOA message when no length is set (Review Focus 2)', () => {
-    expect(() => toAssessConfig(withDefaults({}), null)).toThrow(/Boat length overall \(LOA\) is not set/);
+    expect(() => toAssessConfig(withDefaults({}), null, NO_SOURCES)).toThrow(/Boat length overall \(LOA\) is not set/);
   });
 
   it('resolves the boat from the settings, with the assumed GM', () => {
     const s = withDefaults({ boat: { loaM: 11.25, draftM: 1.68, designCategory: 'B', assumedGmM: 0.8 } });
-    const { boat } = toAssessConfig(s, null).config;
+    const { boat } = toAssessConfig(s, null, NO_SOURCES).config;
     expect(boat.draftM).toEqual({ value: 1.68, provenance: { kind: 'entered' } });
     expect(boat.designCategory.value).toBe('B');
     expect(boat.rollPeriodS.provenance).toMatchObject({ kind: 'estimated' });
@@ -70,13 +71,13 @@ describe('toAssessConfig', () => {
   });
 
   it('parses a polar', () => {
-    const { config, warnings } = toAssessConfig(WITH_LOA, POLAR);
+    const { config, warnings } = toAssessConfig(WITH_LOA, POLAR, NO_SOURCES);
     expect(config.sailing.polar?.twaRad).toHaveLength(3);
     expect(warnings).toEqual([]);
   });
 
   it('falls back to the fixed speed with a warning naming the error when the polar is bad', () => {
-    const { config, warnings } = toAssessConfig(WITH_LOA, 'not a polar');
+    const { config, warnings } = toAssessConfig(WITH_LOA, 'not a polar', NO_SOURCES);
     expect(config.sailing.polar).toBeNull();
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/^Polar file could not be used: .+\. Using the fallback speed of 5 kn\.$/);
@@ -84,12 +85,12 @@ describe('toAssessConfig', () => {
 
   it('passes the roll period through as entered', () => {
     const s = withDefaults({ boat: { loaM: 11.25, rollPeriodS: 4.2 } });
-    expect(toAssessConfig(s, null).config.boat.rollPeriodS).toEqual({ value: 4.2, provenance: { kind: 'entered' } });
+    expect(toAssessConfig(s, null, NO_SOURCES).config.boat.rollPeriodS).toEqual({ value: 4.2, provenance: { kind: 'entered' } });
   });
 
   it('caps segments by fallback speed × minutes', () => {
     const s = withDefaults({ boat: { loaM: 11.25, fallbackSpeedKn: 4 }, segmentMaxMinutes: 30 });
-    expect(toAssessConfig(s, null).config.segmentMaxLengthM).toBeCloseTo(nmToM(2), 6);
+    expect(toAssessConfig(s, null, NO_SOURCES).config.segmentMaxLengthM).toBeCloseTo(nmToM(2), 6);
   });
 
   it.each<[string, Record<string, unknown>]>([
@@ -116,10 +117,10 @@ describe('toAssessConfig', () => {
     ['segmentMaxNm', { segmentMaxNm: 0.05 }],
   ])('rejects a bad %s, naming it (M3 carried note)', (name, raw) => {
     const withBoat = withDefaults({ ...raw, boat: { loaM: 11.25, ...(raw.boat as object | undefined) } });
-    expect(() => toAssessConfig(withBoat, null)).toThrow(
+    expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(
       new RegExp(`^Setting ${name.replace('.', '\\.')} `),
     );
-    expect(() => toAssessConfig(withBoat, null)).toThrow(RangeError);
+    expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(RangeError);
   });
 });
 
@@ -143,6 +144,8 @@ describe('withDefaults', () => {
   });
 });
 
+const SCHEMA = settingsSchema([]);
+
 describe('settingsSchema', () => {
   /** Collect the defaults the schema declares, in the shape of the settings. */
   function schemaDefaults(node: Record<string, unknown>): unknown {
@@ -158,35 +161,77 @@ describe('settingsSchema', () => {
   }
 
   it('declares the same defaults as the code', () => {
-    const declared = schemaDefaults(settingsSchema);
+    const declared = schemaDefaults(SCHEMA);
     // Optional settings (no default) are absent from both.
     expect(declared).toEqual(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   });
 
   it('puts units in the titles of user-unit settings', () => {
-    const text = JSON.stringify(settingsSchema);
+    const text = JSON.stringify(SCHEMA);
     for (const unit of ['(kn)', '(nm)', '(minutes)', '(hours)', '(s)', '(m)', '(kg)', '(°)']) {
       expect(text).toContain(unit);
     }
   });
 
   it('offers the boat profile fields, an enum for the keel and category, and says Monohull', () => {
-    const boat = settingsSchema.properties.boat;
+    const boat = SCHEMA.properties.boat;
     expect(boat.title).toBe('Monohull');
     expect(boat.properties).toHaveProperty('draftM');
     expect(boat.properties.keelType.enum).toEqual(['fin', 'bulb', 'wing', 'long', 'lifting']);
     expect(boat.properties.designCategory.enum).toEqual(['A', 'B', 'C', 'D']);
     expect(boat.properties.assumedGmM.default).toBe(1);
-    expect(settingsSchema.properties.writeFreeboard.title).toBe(
+    expect(SCHEMA.properties.writeFreeboard.title).toBe(
       'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
     );
   });
 
   it('offers an override for every threshold', () => {
-    const overrides = settingsSchema.properties.tolerance.properties.overrides.properties;
+    const overrides = SCHEMA.properties.tolerance.properties.overrides.properties;
     expect(Object.keys(overrides)).toHaveLength(Object.keys(MODERATE).length);
     expect(overrides).toHaveProperty('windWarningKn');
     expect(overrides).toHaveProperty('crossSeaMinAngleDeg');
     expect(overrides).toHaveProperty('crossSeaMinHsM');
+  });
+});
+
+describe('settingsSchema(modelNames)', () => {
+  it('offers the model names as an enum and does not require LOA', () => {
+    const schema = settingsSchema(['A', 'B']);
+    const model = schema.properties.boat.properties.model;
+    expect(model.enum).toEqual(['A', 'B']);
+    expect(model.title).toBe('Boat model');
+    expect(model.description).toContain('1,243 boats');
+    expect(schema.properties.boat).not.toHaveProperty('required');
+    expect(schema).not.toHaveProperty('required');
+  });
+
+  it('lists the source order in the boat section', () => {
+    expect(settingsSchema([]).properties.boat.description).toMatch(/settings.*Signal K.*model.*estimate/);
+  });
+});
+
+describe('toAssessConfig boat sources', () => {
+  it('passes Signal K and model figures to the boat profile, with settings winning', () => {
+    const { config } = toAssessConfig(
+      withDefaults({ boat: { loaM: 10 } }),
+      null,
+      {
+        signalK: { draftM: { value: 1.4, path: 'design.draft' }, loaM: { value: 9, path: 'design.length' } },
+        model: { name: 'M', fields: { draftM: 1.9, lwlM: 8 } },
+        warnings: [],
+      },
+    );
+    expect(config.boat.loaM.value).toBe(10);
+    expect(config.boat.draftM.provenance).toEqual({ kind: 'signalK', path: 'design.draft' });
+    expect(config.boat.lwlM.provenance).toEqual({ kind: 'model', model: 'M' });
+  });
+
+  it('adds the source warnings and one line per conflict', () => {
+    const { warnings } = toAssessConfig(withDefaults({ boat: { loaM: 10 } }), null, {
+      signalK: { loaM: { value: 12, path: 'design.length' } },
+      model: null,
+      warnings: ['hello'],
+    });
+    expect(warnings).toEqual(['hello', 'Boat length overall: settings say 10, Signal K design.length says 12']);
   });
 });

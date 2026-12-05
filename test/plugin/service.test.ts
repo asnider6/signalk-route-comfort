@@ -13,6 +13,7 @@ import { fakeFetch, HOUR, T0, type FakeOptions } from '../helpers/openMeteoFake'
 import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
 import { HOUR_MS, hazard, rated, segment } from '../helpers/reports';
 import { loadFixtureRoute } from '../helpers/routes';
+import { loadBoatModels } from '../../src/plugin/boatModels';
 
 const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
   puget: { name: 'Shilshole to Neah Bay', points: loadFixtureRoute('puget-sound') },
@@ -33,6 +34,7 @@ function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings
     store,
     settings: () => settings,
     polarText: () => POLAR,
+    boatSources: () => ({ signalK: {}, model: null, warnings: [] }),
     now,
     ...over,
   });
@@ -298,5 +300,79 @@ describe('chart drawing', () => {
     expect(w.notes()).toHaveLength(2);
     await chart(off, w.freeboard).service.clearChart('r1');
     expect(w.onChart.size).toBe(0);
+  });
+});
+
+describe('createService.assess boat sources', () => {
+  const MODELS: unknown = JSON.parse(readFileSync(join(__dirname, '../../data/sailboats.json'), 'utf8'));
+  const crealock = loadBoatModels(MODELS).fields('Crealock 37');
+  const withModel = (over: Partial<ReturnType<ServiceDeps['boatSources']>> = {}): ServiceDeps['boatSources'] => () => ({
+    signalK: {},
+    model: crealock === null ? null : { name: 'Crealock 37', fields: crealock },
+    warnings: [],
+    ...over,
+  });
+
+  it('fills the boat from settings, then Signal K, then the model, and names the conflict', async () => {
+    const { service, store } = setup({
+      boatSources: withModel({ signalK: { draftM: { value: 1.42, path: 'design.draft' } } }),
+    });
+    const a = await service.assess({ routeId: 'puget' });
+    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
+    expect(a.boat.draftM).toEqual({ value: 1.42, provenance: { kind: 'signalK', path: 'design.draft' } });
+    expect(a.boat.lwlM).toEqual({ value: 8.458, provenance: { kind: 'model', model: 'Crealock 37' } });
+    expect(a.warnings).toContain('Boat draft: Signal K design.draft says 1.42, model Crealock 37 says 1.676');
+    // LOA 11.25 against the model's 11.253 is inside the conflict tolerance.
+    expect(a.warnings.filter((w) => w.startsWith('Boat '))).toHaveLength(1);
+    expect(await store.get(a.id)).toEqual(a);
+  });
+
+  it('words a settings conflict with the units of the values', async () => {
+    const { service } = setup(
+      { boatSources: withModel({ signalK: { loaM: { value: 8.9, path: 'design.length' } }, model: null }) },
+      {},
+      withDefaults({ boat: { loaM: 8.46 } }),
+    );
+    const a = await service.assess({ routeId: 'puget' });
+    expect(a.warnings).toContain('Boat length overall: settings say 8.46, Signal K design.length says 8.9');
+  });
+
+  it('adds the warnings the sources report', async () => {
+    const { service } = setup({
+      boatSources: () => ({ signalK: {}, model: null, warnings: ['Boat model "Zed" is not in the list; ignored'] }),
+    });
+    const a = await service.assess({ routeId: 'puget' });
+    expect(a.warnings).toContain('Boat model "Zed" is not in the list; ignored');
+  });
+
+  it('takes LOA from Signal K when settings have none', async () => {
+    const { service } = setup(
+      { boatSources: () => ({ signalK: { loaM: { value: 9.5, path: 'design.length' } }, model: null, warnings: [] }) },
+      {},
+      withDefaults({}),
+    );
+    const a = await service.assess({ routeId: 'puget' });
+    expect(a.boat.loaM).toEqual({ value: 9.5, provenance: { kind: 'signalK', path: 'design.length' } });
+  });
+
+  it('reads the sources once per assessment', async () => {
+    let calls = 0;
+    const { service } = setup({
+      boatSources: () => {
+        calls += 1;
+        return { signalK: {}, model: null, warnings: [] };
+      },
+    });
+    await service.assess({ routeId: 'puget' });
+    expect(calls).toBe(1);
+    await service.assess({ routeId: 'puget' });
+    expect(calls).toBe(2);
+  });
+
+  it('answers 500 with the LOA message when no source has a length', async () => {
+    const { service } = setup({}, {}, withDefaults({}));
+    const e = await failure(service.assess({ routeId: 'puget' }));
+    expect(e.status).toBe(500);
+    expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
   });
 });

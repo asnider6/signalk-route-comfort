@@ -7,9 +7,11 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api';
 import type { LatLon } from './core/types';
+import { loadBoatModels, modelSource, type BoatModels } from './plugin/boatModels';
 import { createFreeboardWriter, type FreeboardState } from './plugin/freeboard';
 import { createAssessmentProvider } from './plugin/resourceProvider';
 import { registerRoutes } from './plugin/router';
+import { readSignalKBoat } from './plugin/signalKBoat';
 import { createService, ServiceError, type AssessmentService } from './plugin/service';
 import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } from './plugin/settings';
 import { createStore, type AssessmentStore } from './plugin/store';
@@ -21,6 +23,8 @@ export const PLUGIN_ID = 'signalk-route-comfort';
 export interface PluginDeps {
   fetch: typeof fetch;
   now: () => number;
+  /** Where the boat-model list is; tests point it elsewhere. */
+  boatModelsPath: string;
 }
 
 interface Running {
@@ -66,6 +70,21 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
   const now = deps?.now ?? Date.now;
   let running: Running | undefined;
 
+  // The model list is read once, at construction. If it can't be, the plugin runs with an empty list and says so at start.
+  const noModels: BoatModels = loadBoatModels({ boats: [] });
+  const modelsPath = deps?.boatModelsPath ?? join(__dirname, '..', 'data', 'sailboats.json');
+  const loaded = ((): { models: BoatModels; problem: string | null } => {
+    try {
+      return { models: loadBoatModels(JSON.parse(readFileSync(modelsPath, 'utf8'))), problem: null };
+    } catch (e) {
+      return {
+        models: noModels,
+        problem: `Boat model list ${modelsPath} could not be used (${message(e)}). Boat models are unavailable.`,
+      };
+    }
+  })();
+  const boatModels = loaded.models;
+
   const current = (): Running => {
     if (running === undefined) throw new ServiceError(503, 'Route Comfort is not running');
     return running;
@@ -88,7 +107,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     name: 'Route Comfort',
     description:
       'Predicts how rough each segment of a route will be from wind and wave forecasts, and explains why. Advisory only.',
-    schema: settingsSchema,
+    schema: settingsSchema(boatModels.names),
 
     start(options: unknown) {
       const settings: PluginSettings = withDefaults(options);
@@ -103,8 +122,10 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
           problems.push(`Polar file ${polarPath} could not be read (${message(e)}). Using the fallback speed.`);
         }
       }
+      if (loaded.problem !== null) problems.push(loaded.problem);
+      // Signal K is read at assessment time only, so this start-up check sees settings and the model alone.
       try {
-        problems.push(...toAssessConfig(settings, polarText).warnings);
+        problems.push(...toAssessConfig(settings, polarText, { signalK: {}, ...modelSource(boatModels, settings.boat.model) }).warnings);
       } catch (e) {
         problems.push(message(e));
       }
@@ -144,6 +165,11 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
           store: assessments,
           settings: () => settings,
           polarText: () => polarText,
+          boatSources() {
+            const sk = readSignalKBoat((path) => app.getSelfPath(path));
+            const m = modelSource(boatModels, settings.boat.model);
+            return { signalK: sk.fields, model: m.model, warnings: [...sk.warnings, ...m.warnings] };
+          },
           now,
           freeboard,
         }),

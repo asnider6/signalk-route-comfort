@@ -3,7 +3,7 @@
  * and their conversion to the core's SI config. Units are converted here and nowhere else.
  */
 import type { AssessConfig } from '../core/assess';
-import { resolveBoat, type DesignCategory, type KeelType } from '../core/boat';
+import { resolveBoat, type BoatProfile, type BoatSources, type DesignCategory, type KeelType, type SourceConflict } from '../core/boat';
 import { parsePolar, type Polar } from '../core/polar';
 import { segmentMaxLengthM } from '../core/segment';
 import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from '../core/thresholds';
@@ -100,6 +100,8 @@ export interface PluginSettings {
     designYear?: number;
     keelType?: KeelType;
     designCategory?: DesignCategory;
+    /** A model from data/sailboats.json that fills any figure not entered here or in Signal K. */
+    model?: string;
     /** Metacentric height used to estimate a roll period nobody entered. */
     assumedGmM: number;
     /** An ORC/OpenCPN CSV polar; without one the boat sails at fallbackSpeedKn. */
@@ -232,9 +234,41 @@ export function overridesToSi(overrides: Partial<UserThresholds> = {}): Partial<
   );
 }
 
+/** What the boat's other sources gave for one assessment: Signal K, the chosen model, and their own warnings. */
+export interface BoatSourcesRead {
+  readonly signalK: BoatSources['signalK'];
+  readonly model: BoatSources['model'];
+  readonly warnings: readonly string[];
+}
+
+const FIELD_LABELS: Readonly<Record<SourceConflict['field'], string>> = {
+  loaM: 'length overall',
+  lwlM: 'waterline length',
+  beamM: 'beam',
+  draftM: 'draft',
+  displacementKg: 'displacement',
+  ballastKg: 'ballast',
+  designYear: 'design year',
+  keelType: 'keel type',
+  designCategory: 'design category',
+  rollPeriodS: 'roll period',
+};
+
+/** SI values with up to three decimals, no trailing zeros: 8.46, 1.676, 7348. */
+const shown = (v: number): string => String(Number(v.toFixed(3)));
+
+/** "Boat draft: settings say 8.46, Signal K design.length says 8.9". */
+export const conflictWarning = (c: SourceConflict): string =>
+  `Boat ${FIELD_LABELS[c.field]}: ${c.values
+    .map((v) => `${v.source} ${v.source === 'settings' ? 'say' : 'says'} ${shown(v.value)}`)
+    .join(', ')}`;
+
+export const conflictWarnings = (boat: BoatProfile): readonly string[] => boat.conflicts.map(conflictWarning);
+
 export function toAssessConfig(
   s: PluginSettings,
   polarText: string | null,
+  sources: BoatSourcesRead,
 ): { config: AssessConfig; warnings: string[] } {
   validateSettings(s);
   const warnings: string[] = [...retiredOverrideWarnings(s.tolerance.overrides)];
@@ -255,10 +289,15 @@ export function toAssessConfig(
       minSailSpeedMps: knToMps(s.boat.minSailSpeedKn),
     },
     thresholds: resolveThresholds(s.tolerance.preset, overridesToSi(s.tolerance.overrides)),
-    // Signal K and the boat model add their figures in the service (Task 12); settings win over both.
-    boat: resolveBoat({ settings: s.boat, signalK: {}, model: null, assumedGmM: s.boat.assumedGmM }),
+    // Settings win over Signal K, which wins over the model; the rest is estimated.
+    boat: resolveBoat({
+      settings: s.boat,
+      signalK: sources.signalK,
+      model: sources.model,
+      assumedGmM: s.boat.assumedGmM,
+    }),
   };
-  return { config, warnings };
+  return { config, warnings: [...warnings, ...sources.warnings, ...conflictWarnings(config.boat)] };
 }
 
 // ---- JSON Schema for the Admin UI ------------------------------------------------------------------------
@@ -275,7 +314,7 @@ const overrideProperties = Object.fromEntries(
   }),
 );
 
-export const settingsSchema = {
+export const settingsSchema = (modelNames: readonly string[]) => ({
   type: 'object',
   title: 'Route Comfort',
   description:
@@ -284,6 +323,8 @@ export const settingsSchema = {
     boat: {
       type: 'object',
       title: 'Monohull',
+      description:
+        'Each figure comes from the first source that has it: these settings, then Signal K, then the boat model, then an estimate (labelled as one).',
       properties: {
         loaM: num('Length overall (m)', {
           exclusiveMinimum: 0,
@@ -301,6 +342,13 @@ export const settingsSchema = {
           title: 'CE design category',
           enum: [...DESIGN_CATEGORIES],
           description: 'ISO 12217-2. Leave blank and it is assumed from the boat, which is coarse.',
+        },
+        model: {
+          type: 'string',
+          title: 'Boat model',
+          enum: [...modelNames],
+          description:
+            "Fills any figure not entered here or in Signal K with the model's brochure figure, from a list of 1,243 boats (Wikipedia; most cite SailboatData.com)",
         },
         assumedGmM: num('Assumed metacentric height GM (m)', {
           default: DEFAULT_SETTINGS.boat.assumedGmM,
@@ -373,5 +421,4 @@ export const settingsSchema = {
       title: 'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
       default: DEFAULT_SETTINGS.writeFreeboard,
     },
-  },
-};
+  },});

@@ -10,7 +10,15 @@ import { resolveThresholds, type Preset } from '../core/thresholds';
 import type { LatLon } from '../core/types';
 import type { ForecastMeta, SeaStateSource } from '../sources/SeaStateSource';
 import type { FreeboardWriter } from './freeboard';
-import { MAX_DEPARTURES, overridesToSi, retiredOverrideWarnings, toAssessConfig, type PluginSettings, type UserThresholds } from './settings';
+import {
+  MAX_DEPARTURES,
+  overridesToSi,
+  retiredOverrideWarnings,
+  toAssessConfig,
+  type BoatSourcesRead,
+  type PluginSettings,
+  type UserThresholds,
+} from './settings';
 import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from './store';
 
 const HOUR_MS = 3_600_000;
@@ -55,6 +63,8 @@ export interface ServiceDeps {
   store: AssessmentStore;
   settings: () => PluginSettings;
   polarText: () => string | null;
+  /** The boat's Signal K figures, chosen model and their warnings; called once per assessment. */
+  boatSources: () => BoatSourcesRead;
   now: () => number;
   freeboard: FreeboardWriter;
 }
@@ -145,7 +155,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
     const settings = deps.settings();
     let base: ReturnType<typeof toAssessConfig>;
     try {
-      base = toAssessConfig(settings, deps.polarText());
+      base = toAssessConfig(settings, deps.polarText(), deps.boatSources());
     } catch (e) {
       throw new ServiceError(500, message(e));
     }

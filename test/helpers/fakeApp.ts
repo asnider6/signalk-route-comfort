@@ -10,6 +10,8 @@ export function fakeApp(overrides: Partial<ServerAPI> = {}): ServerAPI {
     error: () => undefined,
     setPluginStatus: () => undefined,
     setPluginError: () => undefined,
+    // Read only: the boat's own Signal K data. Nothing here (or in the plugin) writes to Signal K.
+    getSelfPath: () => undefined,
     ...overrides,
   };
   return new Proxy(base, {

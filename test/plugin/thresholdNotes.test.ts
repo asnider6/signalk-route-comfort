@@ -46,8 +46,10 @@ describe('thresholdDescription', () => {
   });
 });
 
+const SCHEMA = settingsSchema([]);
+
 describe('settingsSchema descriptions', () => {
-  const tolerance = settingsSchema.properties.tolerance.properties;
+  const tolerance = SCHEMA.properties.tolerance.properties;
 
   it('gives every override a description that says how to use the preset', () => {
     const overrides = Object.values(tolerance.overrides.properties) as { description: string }[];

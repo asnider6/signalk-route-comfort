@@ -1,11 +1,11 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ResourceProvider } from '@signalk/server-api';
+import type { ResourceProvider, ServerAPI } from '@signalk/server-api';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import createPlugin from '../src/index';
+import createPlugin, { type PluginDeps } from '../src/index';
 import type { Assessment } from '../src/plugin/store';
 import { fakeApp } from './helpers/fakeApp';
 import { fakeFetch, T0 } from './helpers/openMeteoFake';
@@ -17,7 +17,11 @@ const points = loadFixtureRoute('puget-sound');
 /** The one thing a boat must give. */
 const BOAT = { boat: { loaM: 11.25 } };
 
-function setup(resources: Record<string, Record<string, unknown>> = {}) {
+function setup(
+  resources: Record<string, Record<string, unknown>> = {},
+  appOver: Partial<ServerAPI> = {},
+  depsOver: Partial<PluginDeps> = {},
+) {
   const dataDir = mkdtempSync(join(tmpdir(), 'route-comfort-'));
   const providers: ResourceProvider[] = [];
   const errors: string[] = [];
@@ -43,8 +47,9 @@ function setup(resources: Record<string, Record<string, unknown>> = {}) {
       setResource: (type: string, id: string) => Promise.resolve(void written.push({ type, id })),
       deleteResource: () => Promise.resolve(),
     } as never,
+    ...appOver,
   });
-  const plugin = createPlugin(app, { fetch: fakeFetch({ now: () => T0 }).fetch, now: () => T0 });
+  const plugin = createPlugin(app, { fetch: fakeFetch({ now: () => T0 }).fetch, now: () => T0, ...depsOver });
   const router = pluginRouter();
   plugin.registerWithRouter?.(router);
   const http = express();
@@ -61,6 +66,11 @@ it('exposes a Signal K plugin with the settings schema', () => {
   const p = createPlugin(fakeApp());
   expect(p.id).toBe('signalk-route-comfort');
   expect(p.schema).toMatchObject({ properties: { boat: { type: 'object' } } });
+});
+
+it('offers the 1,243 boat models in the settings schema', () => {
+  const schema = createPlugin(fakeApp()).schema as { properties: { boat: { properties: { model: { enum: string[] } } } } };
+  expect(schema.properties.boat.properties.model.enum).toHaveLength(1243);
 });
 
 describe('start', () => {
@@ -129,6 +139,56 @@ describe('start', () => {
     const res = await request(http).post('/assess').send({ routeId: ROUTE_ID });
     expect(res.status).toBe(500);
     expect((res.body as { error: string }).error).toMatch(/Boat length overall \(LOA\) is not set/);
+  });
+
+  it('reads the boat from Signal K and the model once per assessment, never writing', async () => {
+    const asked: string[] = [];
+    const paths: Record<string, unknown> = {
+      'design.draft': { value: { maximum: 1.42 } },
+      'design.hullType': { value: 'catamaran' },
+    };
+    const { plugin, http } = setup({}, {
+      getSelfPath: (path: string) => {
+        asked.push(path);
+        return paths[path];
+      },
+    });
+    plugin.start({ boat: { model: 'Crealock 37' } }, () => undefined);
+    expect(asked).toEqual([]);
+    const res = await request(http).post('/assess').send({ routeId: ROUTE_ID });
+    expect(res.status).toBe(200);
+    const a = (res.body as { assessment: Assessment }).assessment;
+    expect(a.boat.loaM.provenance).toEqual({ kind: 'model', model: 'Crealock 37' });
+    expect(a.boat.draftM.provenance).toEqual({ kind: 'signalK', path: 'design.draft' });
+    expect(a.warnings).toContain("Signal K says this vessel is a catamaran; Route Comfort's assessments are for monohulls");
+    expect(asked.filter((p) => p === 'design.draft')).toHaveLength(1);
+  });
+
+  it('warns about an unknown boat model but keeps assessing', async () => {
+    const { plugin, http } = setup();
+    plugin.start({ boat: { loaM: 11.25, model: 'Nope 99' } }, () => undefined);
+    const res = await request(http).post('/assess').send({ routeId: ROUTE_ID });
+    expect(res.status).toBe(200);
+    expect((res.body as { assessment: Assessment }).assessment.warnings).toContain(
+      'Boat model "Nope 99" is not in the list; ignored',
+    );
+  });
+
+  it('reports an unreadable model file as a start error and runs with an empty list', async () => {
+    const { plugin, http, errors } = setup({}, {}, { boatModelsPath: '/nonexistent/sailboats.json' });
+    expect((plugin.schema as { properties: { boat: { properties: { model: { enum: string[] } } } } }).properties.boat.properties.model.enum).toEqual([]);
+    plugin.start(BOAT, () => undefined);
+    expect(errors[0]).toMatch(/sailboats\.json/);
+    expect((await request(http).post('/assess').send({ routeId: ROUTE_ID })).status).toBe(200);
+  });
+
+  it('reports a malformed model file as a start error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'route-comfort-'));
+    const path = join(dir, 'sailboats.json');
+    writeFileSync(path, '{"boats": 5}');
+    const { plugin, errors } = setup({}, {}, { boatModelsPath: path });
+    plugin.start(BOAT, () => undefined);
+    expect(errors[0]).toMatch(/sailboats\.json/);
   });
 
   it('warns about a retired threshold override but keeps running', () => {
