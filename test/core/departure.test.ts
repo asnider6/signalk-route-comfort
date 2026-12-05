@@ -346,6 +346,19 @@ describe("departureStatus", () => {
     expect(departureStatus({ ...base, unknownHours: 12 }, MODERATE).safetyLabel).toBe("No forecast to assess");
   });
 
+  it("reads a wholly unknown passage as unknown despite float noise in the hour sums", () => {
+    const stepMs = 360_000; // 0.1 h; 74 of them sum a hair below 7.4 h in float
+    const segs = Array.from({ length: 74 }, (_, i) => ({
+      ...noForecast(i),
+      startTime: new Date(NOON + i * stepMs).toISOString(),
+      endTime: new Date(NOON + (i + 1) * stepMs).toISOString(),
+    }));
+    const s = summarizeDeparture(NOON, segs);
+    expect(s.unknownHours).toBeLessThan(s.totalHours);
+    expect(departureStatus(s, MODERATE).safetyLabel).toBe("No forecast to assess");
+    expect(s.headline).not.toMatch(/discomfort/);
+  });
+
   it("still reads partial gaps as no hazards where the forecast is complete", () => {
     expect(departureStatus({ ...base, unknownHours: 9.9 }, MODERATE).safetyLabel).toBe("No hazards found");
   });

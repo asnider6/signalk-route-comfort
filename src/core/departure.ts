@@ -8,6 +8,10 @@ import type { Thresholds } from "./thresholds";
 import type { AssessedOption, SegmentReport } from "./report";
 
 const HOUR_MS = 3600_000;
+/** Hours; absorbs float noise when a sum of segment hours is compared with arrival minus departure. */
+const HOURS_EPSILON = 1e-6;
+
+const allUnknown = (unknownHours: number, totalHours: number): boolean => unknownHours >= totalHours - HOURS_EPSILON;
 
 export interface SegmentHazard extends Hazard {
   readonly segmentIndex: number;
@@ -165,7 +169,7 @@ const discomfortSentence = (
   if (anyRough) return "Moderate or worse discomfort, but never for an hour at a stretch.";
   if (unknownHours === 0) return "No moderate or worse discomfort.";
   const totalHours = sum(segments.map(hoursOf));
-  return unknownHours >= totalHours ? null : "No moderate or worse discomfort where the forecast is complete.";
+  return allUnknown(unknownHours, totalHours) ? null : "No moderate or worse discomfort where the forecast is complete.";
 };
 
 export function headline(
@@ -255,7 +259,7 @@ type DataState = "ok" | "noSegments" | "noForecast";
 const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours">): DataState =>
   !Number.isFinite(s.totalHours) || s.totalHours <= 0
     ? "noSegments"
-    : s.unknownHours >= s.totalHours
+    : allUnknown(s.unknownHours, s.totalHours)
       ? "noForecast"
       : "ok";
 
