@@ -135,9 +135,10 @@ export function App({ api, nowMs, timeZone }: AppProps) {
 
   const cards = useMemo(() => (result === null ? [] : departureCards(result, timeZone)), [result, timeZone]);
   const departure = result?.departures.find((d) => d.summary.departure === selected);
+  const boat = result?.boat;
   const rows = useMemo(
-    () => (departure === undefined ? [] : segmentRows(departure, tacks, timeZone)),
-    [departure, tacks, timeZone],
+    () => (departure === undefined || boat === undefined ? [] : segmentRows(departure, tacks, timeZone, boat)),
+    [departure, tacks, timeZone, boat],
   );
 
   return (

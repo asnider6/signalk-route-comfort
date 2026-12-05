@@ -4,12 +4,11 @@
  * Safety and discomfort are kept apart, and missing data reads as unknown, never as the lowest level.
  */
 import { estimatedFields, type BoatFields, type BoatProfile } from '../src/core/boat';
-import type { ConditionsRecord } from '../src/core/conditions';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
 import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from '../src/core/format';
 import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
 import type { Provenance, Valued } from '../src/core/provenance';
-import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport } from '../src/core/report';
+import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport, type StoredConditions } from '../src/core/report';
 import type { SegmentMode } from '../src/core/timeline';
 import { mpsToKn, radToDeg } from '../src/core/units';
 import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
@@ -314,7 +313,7 @@ export function estimatesBanner(a: Readonly<Assessment>): string | null {
 
 const line = (group: WorkingLine['group'], label: string, value: string, provenance: string): WorkingLine => ({ group, label, value, provenance });
 
-const windLines = (c: ConditionsRecord): readonly WorkingLine[] =>
+const windLines = (c: StoredConditions): readonly WorkingLine[] =>
   c.wind === null
     ? [line('Wind', 'Wind', 'unknown: no wind forecast here', 'forecast')]
     : [
@@ -326,7 +325,7 @@ const windLines = (c: ConditionsRecord): readonly WorkingLine[] =>
         line('Wind', 'Point of sail', POINT_OF_SAIL_LABEL[c.wind.pointOfSail], 'computed'),
       ];
 
-const waveLines = (c: ConditionsRecord): readonly WorkingLine[] => {
+const waveLines = (c: StoredConditions): readonly WorkingLine[] => {
   if (c.waves === null) {
     return c.combinedOnly === null
       ? [line('Waves', 'Waves', 'unknown: no wave forecast here', 'forecast')]
@@ -354,13 +353,14 @@ const waveLines = (c: ConditionsRecord): readonly WorkingLine[] => {
   ];
 };
 
-const boatLines = (c: ConditionsRecord): readonly WorkingLine[] => [
+/** The boat's figures come from the assessment's one copy of the profile (review I4). */
+const boatLines = (c: StoredConditions, boat: BoatProfile): readonly WorkingLine[] => [
   line('Boat', 'Heading', `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, 'computed'),
   line('Boat', 'Boat speed', `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, 'computed'),
-  ...boatFigures(c.boat).map((f) => line('Boat', f.label, f.value, provenanceText(f.provenance))),
+  ...boatFigures(boat).map((f) => line('Boat', f.label, f.value, provenanceText(f.provenance))),
 ];
 
-const envelopeLines = (c: ConditionsRecord): readonly WorkingLine[] => [
+const envelopeLines = (c: StoredConditions): readonly WorkingLine[] => [
   line(
     'Envelope',
     'Sea against the category',
@@ -375,8 +375,10 @@ const envelopeLines = (c: ConditionsRecord): readonly WorkingLine[] => [
   ),
 ];
 
-const workingLines = (picked: AssessedOption | undefined): readonly WorkingLine[] =>
-  picked === undefined ? [] : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions), ...envelopeLines(picked.conditions)];
+const workingLines = (picked: AssessedOption | undefined, boat: BoatProfile): readonly WorkingLine[] =>
+  picked === undefined
+    ? []
+    : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions, boat), ...envelopeLines(picked.conditions)];
 
 /** The reasons, with their numbers, behind every flag: hazards first, then discomfort at moderate or worse or unknown. */
 const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
@@ -390,7 +392,7 @@ const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
         }),
       ];
 
-function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string): SegmentRow {
+function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string, boat: BoatProfile): SegmentRow {
   const chosen = chosenOption(s, selection);
   const picked = s.options[chosen];
   // The same gap rule as the Freeboard notes and the departure summary, applied to the option shown.
@@ -414,14 +416,21 @@ function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string
     safetyLabel: safety.label,
     safetyClass: safety.className,
     discomfort: discomfortBadges(picked),
-    working: workingLines(picked),
+    working: workingLines(picked, boat),
     notes: [...reasonNotes(picked), ...s.notes],
   };
 }
 
-/** One row per segment, showing the chosen tack where there is a choice, else the recommended one. */
-export const segmentRows = (d: Readonly<Departure>, selection: TackSelection, timeZone: string): readonly SegmentRow[] =>
-  d.segments.map((s) => segmentRow(s, selection, timeZone));
+/**
+ * One row per segment, showing the chosen tack where there is a choice, else the recommended one. `boat` is the
+ * assessment's boat profile, which the working's boat lines show.
+ */
+export const segmentRows = (
+  d: Readonly<Departure>,
+  selection: TackSelection,
+  timeZone: string,
+  boat: BoatProfile,
+): readonly SegmentRow[] => d.segments.map((s) => segmentRow(s, selection, timeZone, boat));
 
 const HOUR_MS = 3600_000;
 

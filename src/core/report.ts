@@ -10,9 +10,15 @@ import type { Thresholds } from "./thresholds";
 import type { SailedOption, SegmentMode } from "./timeline";
 import type { LatLon } from "./types";
 
+/**
+ * The record as stored and returned: everything but the boat, which the assessment holds once (`assessment.boat`).
+ * A copy per option tripled the stored documents (review I4).
+ */
+export type StoredConditions = Omit<ConditionsRecord, "boat">;
+
 export interface AssessedOption {
   readonly option: SailedOption;
-  readonly conditions: ConditionsRecord;
+  readonly conditions: StoredConditions;
   readonly hazards: readonly Hazard[];
   readonly discomfort: DiscomfortSet;
   readonly onBoard: string;
@@ -38,14 +44,15 @@ export interface SegmentReport {
 }
 
 export function assessOption(input: RecordInput, t: Thresholds): AssessedOption {
-  const conditions = buildConditions(input, t);
-  const discomfort = evaluateDiscomfort(conditions, t);
+  const record = buildConditions(input, t);
+  const discomfort = evaluateDiscomfort(record, t);
+  const { boat: _boat, ...conditions } = record;
   return {
     option: input.option,
     conditions,
-    hazards: evaluateHazards(conditions, t),
+    hazards: evaluateHazards(record, t),
     discomfort,
-    onBoard: describeOnBoard(conditions, discomfort, t),
+    onBoard: describeOnBoard(record, discomfort, t),
   };
 }
 

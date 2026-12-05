@@ -4,6 +4,7 @@ import { createFreeboardWriter } from '../../src/plugin/freeboard';
 import { discomfortLanes } from '../../web/chart';
 import { departureCards, segmentRows } from '../../web/view';
 import { combinedOnly, hazard, windOnly } from '../helpers/reports';
+import { PS37_PROFILE } from '../helpers/records';
 import { assessmentOf, calm, H, T0, TZ } from '../helpers/web';
 import type { Assessment } from '../../src/plugin/store';
 
@@ -41,14 +42,14 @@ describe('the shared gap rule', () => {
 describe('a wind-only stretch', () => {
   it('reads in the row as sea state unknown, never None', () => {
     const d = windOnlyRun().departures[0];
-    const row = d === undefined ? undefined : segmentRows(d, {}, TZ)[1];
+    const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[1];
     expect(row).toMatchObject({ safetyLabel: 'Sea state unknown (wind checks only)', safetyClass: 'safety-unknown' });
   });
 
   it('keeps showing a hazard found by the wind checks', () => {
     const windy = { ...windOnly(), hazards: [hazard('caution')] };
     const d = assessmentOf([{ startMs: T0, specs: [windy] }]).departures[0];
-    const row = d === undefined ? undefined : segmentRows(d, {}, TZ)[0];
+    const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[0];
     expect(row).toMatchObject({ safetyLabel: 'Caution: strong wind', safetyClass: 'safety-caution' });
     expect(d?.status.safetyLabel).toBe('Hazard: caution');
   });
@@ -92,7 +93,7 @@ describe('a wind-only stretch', () => {
 describe('a combined-only sea', () => {
   it('reads in the row as wave directions unknown, never None', () => {
     const d = assessmentOf([{ startMs: T0, specs: [combinedOnly(0.5)] }]).departures[0];
-    const row = d === undefined ? undefined : segmentRows(d, {}, TZ)[0];
+    const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[0];
     expect(row).toMatchObject({ safetyLabel: 'Wave directions unknown (wind and height checks only)', safetyClass: 'safety-unknown' });
   });
 });

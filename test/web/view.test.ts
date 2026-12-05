@@ -192,13 +192,13 @@ describe('segmentRows', () => {
   if (d === undefined) throw new Error('fixture');
 
   it('shows the recommended tack by default, with its on-board text and a switch', () => {
-    const row = segmentRows(d, {}, TZ)[1];
+    const row = segmentRows(d, {}, TZ, PS37_PROFILE)[1];
     expect(row).toMatchObject({ index: 1, number: 2, legLabel: 'Leg 1', hasTackChoice: true, chosen: 0, alternative: 1, onBoard: 'Starboard tack on board text.' });
     expect(row?.tackLabel).toBe('Starboard tack (recommended)');
   });
 
   it('honours a tack selection: the other tack, its hazards, discomfort and text', () => {
-    const rows = segmentRows(d, { 1: 1 }, TZ);
+    const rows = segmentRows(d, { 1: 1 }, TZ, PS37_PROFILE);
     expect(rows[1]).toMatchObject({ chosen: 1, alternative: 0, onBoard: 'Port tack on board text.', safetyClass: 'safety-none' });
     expect(rows[1]?.hazards).toEqual([]);
     expect(rows[1]?.discomfort.map((b) => [b.kind, b.level])).toEqual([['roll', 'moderate']]);
@@ -207,32 +207,32 @@ describe('segmentRows', () => {
   });
 
   it('falls back to the recommended tack when the chosen index does not exist', () => {
-    expect(segmentRows(d, { 1: 7 }, TZ)[1]?.chosen).toBe(0);
+    expect(segmentRows(d, { 1: 7 }, TZ, PS37_PROFILE)[1]?.chosen).toBe(0);
   });
 
   it('rates safety from the hazards: label, class and the hazards themselves', () => {
-    const row = segmentRows(d, {}, TZ)[1];
+    const row = segmentRows(d, {}, TZ, PS37_PROFILE)[1];
     expect(row?.safetyLabel).toBe('Warning: broaching');
     expect(row?.safetyClass).toBe('safety-warning');
     expect(row?.hazards.map((h) => h.kind)).toEqual(['broaching']);
-    expect(segmentRows(d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'None', safetyClass: 'safety-none' });
+    expect(segmentRows(d, {}, TZ, PS37_PROFILE)[0]).toMatchObject({ safetyLabel: 'None', safetyClass: 'safety-none' });
   });
 
   it('shows the ETA in the given zone', () => {
-    expect(segmentRows(d, {}, TZ)[0]?.eta).toBe('Mon, Jun 1, 12:00');
-    expect(segmentRows(d, {}, 'UTC')[0]?.eta).toBe('Mon, Jun 1, 19:00');
+    expect(segmentRows(d, {}, TZ, PS37_PROFILE)[0]?.eta).toBe('Mon, Jun 1, 12:00');
+    expect(segmentRows(d, {}, 'UTC', PS37_PROFILE)[0]?.eta).toBe('Mon, Jun 1, 19:00');
   });
 
   it('lists discomfort at moderate and above, plus unknown, in kind order, with text', () => {
     const e = assessmentOf([{ startMs: T0, specs: [rated({ levels: { heel: 'moderate', roll: 'low', slamming: 'unknown', seasickness: 'high', confusedSea: 'none' } })] }]).departures[0];
-    const badges = segmentRows(e ?? d, {}, TZ)[0]?.discomfort;
+    const badges = segmentRows(e ?? d, {}, TZ, PS37_PROFILE)[0]?.discomfort;
     expect(badges?.map((b) => b.text)).toEqual(['Seasickness: high', 'Slamming: unknown', 'Heel: moderate']);
     expect(badges?.[1]).toMatchObject({ kind: 'slamming', label: 'Slamming', level: 'unknown' });
   });
 
   it('shows a segment with no forecast as unknown everywhere, never as none', () => {
     const e = assessmentOf([{ startMs: T0, specs: ['noForecast'] }]).departures[0];
-    const row = segmentRows(e ?? d, {}, TZ)[0];
+    const row = segmentRows(e ?? d, {}, TZ, PS37_PROFILE)[0];
     expect(row).toMatchObject({ tackLabel: 'No forecast', safetyLabel: 'Unknown', safetyClass: 'safety-unknown', chosen: -1, alternative: null });
     expect(row?.onBoard).toMatch(/unknown|no forecast/i);
     expect(row?.discomfort).toHaveLength(5);
@@ -241,16 +241,16 @@ describe('segmentRows', () => {
 
   it('shows a segment whose every kind is unknown, with no hazard, as an unknown gap, not as none', () => {
     const e = assessmentOf([{ startMs: T0, specs: [unknownOption()] }]).departures[0];
-    expect(segmentRows(e ?? d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'Unknown', safetyClass: 'safety-unknown' });
+    expect(segmentRows(e ?? d, {}, TZ, PS37_PROFILE)[0]).toMatchObject({ safetyLabel: 'Unknown', safetyClass: 'safety-unknown' });
   });
 
   it('does not call a segment with a hazard unknown even when its discomfort is', () => {
     const e = assessmentOf([{ startMs: T0, specs: [{ ...unknownOption(), hazards: [hazard('caution')] }] }]).departures[0];
-    expect(segmentRows(e ?? d, {}, TZ)[0]).toMatchObject({ safetyLabel: 'Caution: strong wind', safetyClass: 'safety-caution' });
+    expect(segmentRows(e ?? d, {}, TZ, PS37_PROFILE)[0]).toMatchObject({ safetyLabel: 'Caution: strong wind', safetyClass: 'safety-caution' });
   });
 
   it('groups the working with a provenance on every line, estimating the roll period for the PS37', () => {
-    const working = segmentRows(d, {}, TZ)[0]?.working ?? [];
+    const working = segmentRows(d, {}, TZ, PS37_PROFILE)[0]?.working ?? [];
     expect([...new Set(working.map((w) => w.group))]).toEqual(['Wind', 'Waves', 'Boat', 'Envelope']);
     expect(working.every((w) => w.provenance !== '' && w.value !== '')).toBe(true);
     const roll = working.find((w) => w.group === 'Boat' && w.label === 'Roll period');
@@ -259,9 +259,15 @@ describe('segmentRows', () => {
     expect(working.find((w) => w.group === 'Wind' && w.label === 'True wind speed')?.provenance).toBe('forecast');
   });
 
+  it("reads the boat's figures for the working from the assessment's one copy of the boat (review I4)", () => {
+    const other = resolveBoat({ settings: { loaM: 9.5 }, signalK: {}, model: null, assumedGmM: 1 });
+    const working = segmentRows(d, {}, TZ, other)[0]?.working ?? [];
+    expect(working.find((w) => w.group === 'Boat' && w.label === 'Length overall')).toMatchObject({ value: '9.5 m', provenance: 'settings' });
+  });
+
   it('keeps the segment notes and puts hazard and discomfort reasons with their numbers in the notes', () => {
     const noted = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('warning')], heel: 'high' })] }]);
-    const row = segmentRows(noted.departures[0] ?? d, {}, TZ)[0];
+    const row = segmentRows(noted.departures[0] ?? d, {}, TZ, PS37_PROFILE)[0];
     expect(row?.notes.some((n) => n.startsWith('Hazard (warning): '))).toBe(true);
     expect(row?.notes.some((n) => n.startsWith('Heel (high): '))).toBe(true);
   });

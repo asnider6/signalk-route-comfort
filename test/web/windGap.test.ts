@@ -47,7 +47,7 @@ describe('a forecast with waves but no wind, through the whole chain', () => {
   });
 
   it('shows the row unknown, and the card with a gaps badge and no all-clear label', () => {
-    const row = segmentRows(a.departures[0] ?? (d as never), {}, TZ)[0];
+    const row = segmentRows(a.departures[0] ?? (d as never), {}, TZ, a.boat)[0];
     expect(row).toMatchObject({ safetyLabel: 'Unknown', safetyClass: 'safety-unknown' });
     const card = departureCards(a, TZ)[0];
     expect(card?.safetyLabel).toBe('No forecast to assess');
