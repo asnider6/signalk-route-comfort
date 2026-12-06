@@ -118,6 +118,7 @@ const heelReason = (
   f: HeelFigures,
   p: SailPlanConfig,
   prefix: string,
+  meanFitStep: number | null,
 ): { heel: number; gustHeel: number | null; reason: string } => {
   const { heel, gustHeel } = atStep(step, f, p);
   const gust =
@@ -128,7 +129,11 @@ const heelReason = (
     prefix === ""
       ? `Heeling about ${fmtHeel(heel)} with the ${stepAt(p, step).name} in ${fmtKn(f.meanAwsMps)} apparent`
       : prefix;
-  const reason = `${head}${gust}; ${p.calibration.label}`;
+  const deepened =
+    meanFitStep === null || meanFitStep === step || f.gustAwsMps === null
+      ? ""
+      : `; gusts of ${fmtKn(f.gustAwsMps)} apparent would heel the ${stepAt(p, meanFitStep).name} ${fmtHeel(heelRad(p.calibration, stepAt(p, meanFitStep).areaFraction, f.gustAwsMps))}, so one step deeper`;
+  const reason = `${head}${gust}${deepened}; ${p.calibration.label}`;
   return { heel, gustHeel, reason };
 };
 
@@ -137,8 +142,15 @@ const heelResult = (
   f: HeelFigures,
   p: SailPlanConfig,
   prefix = "",
+  meanFitStep: number | null = null,
 ): SailAtSegment => {
-  const { heel, gustHeel, reason } = heelReason(step, f, p, prefix);
+  const { heel, gustHeel, reason } = heelReason(
+    step,
+    f,
+    p,
+    prefix,
+    meanFitStep,
+  );
   return {
     step,
     stepName: stepAt(p, step).name,
@@ -154,18 +166,23 @@ const requiredHeelStep = (
   f: HeelFigures,
   p: SailPlanConfig,
   t: Thresholds,
-): { readonly step: number; readonly fits: boolean } => {
+): {
+  readonly step: number;
+  readonly fits: boolean;
+  readonly meanFit: number | null;
+} => {
   const last = p.steps.length - 1;
   const meanFit = p.steps.findIndex(
     (_, i) => atStep(i, f, p).heel <= t.heelToleranceRad,
   );
-  if (meanFit === -1) return { step: last, fits: false };
+  if (meanFit === -1) return { step: last, fits: false, meanFit: null };
   const gustHeel = atStep(meanFit, f, p).gustHeel;
   const gustTooMuch =
     gustHeel !== null && gustHeel > t.heelToleranceRad + t.gustMarginRad;
   return {
     step: gustTooMuch ? Math.min(meanFit + 1, last) : meanFit,
     fits: true,
+    meanFit,
   };
 };
 
@@ -229,13 +246,13 @@ export const requiredSail = (
     return downwindSail(r, hazardKinds, p, wind.twsMps);
   const f = heelFigures(r);
   if (f === null) return noSail("unknown", "No wind forecast here");
-  const { step, fits } = requiredHeelStep(f, p, t);
+  const { step, fits, meanFit } = requiredHeelStep(f, p, t);
   return fits
-    ? heelResult(step, f, p)
+    ? heelResult(step, f, p, "", meanFit)
     : heelResult(
         step,
         f,
         p,
-        `Even the ${stepAt(p, step).name} heels about ${deg(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
+        `Even the ${stepAt(p, step).name} heels about ${fmtHeel(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
       );
 };

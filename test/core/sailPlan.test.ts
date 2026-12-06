@@ -57,6 +57,9 @@ describe("requiredSail", () => {
     const s = requiredSail(closeHauled(16, 24), [], plan, MODERATE);
     expect(s.step).toBe(1);
     expect(s.reason).toContain("gusts");
+    expect(s.reason).toMatch(
+      /gusts of \d+ kn apparent would heel the Full sail \d+°, so one step deeper/,
+    );
     expect(s.gustHeelRad).not.toBeNull();
     expect(s.gustAwsMps).not.toBeNull();
   });
@@ -77,6 +80,16 @@ describe("requiredSail", () => {
     expect(s.step).toBe(p.steps.length - 1);
     expect(s.reason.startsWith("Even the")).toBe(true);
     expect(s.reason).toContain("Second reef, headsail reduced");
+  });
+
+  it("prints heel over 45° clamped when no step is enough", () => {
+    const p = {
+      ...plan,
+      calibration: calibrate(knToMps(6), degToRad(20), "owner"),
+    };
+    const s = requiredSail(closeHauled(60), [], p, MODERATE);
+    expect(s.reason.startsWith("Even the")).toBe(true);
+    expect(s.reason).toContain("heels about over 45°");
   });
 
   it("downwind uses true wind", () => {
