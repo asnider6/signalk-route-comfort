@@ -18,7 +18,7 @@ describe('heel model', () => {
   });
 
   it('a smaller step heels less', () => {
-    const f = (a: number): number => heelRad(c, heelingFraction(a), w);
+    const f = (a: number): number => heelRad(c, a, w);
     expect(f(0.72)).toBeLessThan(f(0.85));
     expect(f(0.85)).toBeLessThan(f(1));
   });
@@ -36,6 +36,11 @@ describe('heel model', () => {
       const aws = Math.sqrt(x / c.k);
       expect(Math.abs(heelRad(c, 1, aws) - solve(x))).toBeLessThan(1e-9);
     });
+  });
+
+  it('applies the heeling fraction to the area fraction', () => {
+    const x = (a: number): number => lhs(heelRad(c, a, w));
+    expect(Math.abs(x(0.72) / x(1) - heelingFraction(0.72))).toBeLessThan(1e-9);
   });
 
   it('zero wind gives zero heel and display clamps', () => {

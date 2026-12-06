@@ -40,9 +40,9 @@ export const calibrate = (
 /** Heeling moment scales faster than area: the centre of effort also sits higher. */
 export const heelingFraction = (areaFraction: number): number => areaFraction ** 1.5;
 
-/** Heel angle for a heeling fraction `m` at apparent wind speed `awsMps`. */
-export const heelRad = (c: HeelCalibration, m: number, awsMps: number): number => {
-  const x = c.k * m * awsMps ** 2;
+/** Heel angle for a step's sail-area fraction (1 = full sail) at apparent wind speed `awsMps`. */
+export const heelRad = (c: HeelCalibration, areaFraction: number, awsMps: number): number => {
+  const x = c.k * heelingFraction(areaFraction) * awsMps ** 2;
   return x <= 0 ? 0 : Math.asin((-1 + Math.sqrt(1 + 4 * x * x)) / (2 * x));
 };
 
