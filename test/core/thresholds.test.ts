@@ -171,8 +171,26 @@ describe('resolveThresholds', () => {
           'confusedHighFactor',
           'discomfortBrieflyShare',
           'discomfortMostShare',
+          'heelModerateRad',
+          'gustMarginRad',
         ].sort(),
       );
     });
+  });
+});
+
+describe('sail plan heel thresholds', () => {
+  it('scales heelToleranceRad by preset: 15°, 20°, 25°', () => {
+    expect(resolveThresholds('conservative').heelToleranceRad).toBeCloseTo(degToRad(15), 12);
+    expect(resolveThresholds('moderate').heelToleranceRad).toBeCloseTo(degToRad(20), 12);
+    expect(resolveThresholds('bold').heelToleranceRad).toBeCloseTo(degToRad(25), 12);
+  });
+
+  it('keeps heelModerateRad (15°) and gustMarginRad (5°) the same in every preset', () => {
+    for (const preset of ['conservative', 'moderate', 'bold'] as const) {
+      const t = resolveThresholds(preset);
+      expect(t.heelModerateRad).toBeCloseTo(degToRad(15), 12);
+      expect(t.gustMarginRad).toBeCloseTo(degToRad(5), 12);
+    }
   });
 });

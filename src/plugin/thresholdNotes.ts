@@ -154,6 +154,18 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
     meaning: 'Close-hauled or close reaching in apparent wind above this, heel is high and a reef is likely.',
     basis: HEEL_BASIS,
   },
+  heelToleranceRad: {
+    meaning: 'The heel angle you will carry before reefing; the sail plan reefs to stay within it.',
+    basis: 'Judgement (practitioner, sail plan spec §9): tune it to your boat and crew',
+  },
+  heelModerateRad: {
+    meaning: 'Heel above this angle is moderate discomfort.',
+    basis: 'Judgement (practitioner, sail plan spec §9)',
+  },
+  gustMarginRad: {
+    meaning: 'A reef is chosen so the heel in gusts stays within the tolerance plus this margin.',
+    basis: 'Judgement (practitioner, sail plan spec §9)',
+  },
   wetAwsMps: {
     meaning: 'In head or bow seas, apparent wind above this means spray on deck (said in the on-board description).',
     basis: 'Judgement: a boat with high freeboard or a good dodger can raise it',

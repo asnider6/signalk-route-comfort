@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { calibrate } from "../../src/core/heel";
+import {
+  carriedSail,
+  defaultSailPlanConfig,
+  isHeelSailing,
+  requiredSail,
+} from "../../src/core/sailPlan";
+import { MODERATE } from "../../src/core/thresholds";
+import { degToRad, knToMps } from "../../src/core/units";
+import { record } from "../helpers/records";
+
+const plan = defaultSailPlanConfig();
+const BOAT = 0; // boat speed zero so true wind = apparent wind; heading is 0, so twdRad is the TWA
+const closeHauled = (twsKn: number, gustKn: number | null = null) =>
+  record({
+    wind: {
+      twsMps: knToMps(twsKn),
+      twdRad: degToRad(40),
+      gustMps: gustKn === null ? null : knToMps(gustKn),
+    },
+    option: { boatSpeedMps: BOAT },
+  });
+const running = (twsKn: number) =>
+  record({
+    wind: { twsMps: knToMps(twsKn), twdRad: Math.PI, gustMps: null },
+    option: { boatSpeedMps: 2.5 },
+  });
+
+describe("isHeelSailing", () => {
+  it("is true up to a beam reach only", () => {
+    expect(isHeelSailing("closeHauled")).toBe(true);
+    expect(isHeelSailing("closeReach")).toBe(true);
+    expect(isHeelSailing("beamReach")).toBe(true);
+    expect(isHeelSailing("broadReach")).toBe(false);
+    expect(isHeelSailing("running")).toBe(false);
+  });
+});
+
+describe("requiredSail", () => {
+  it("light close-hauled wind keeps full sail", () => {
+    const s = requiredSail(closeHauled(10), [], plan, MODERATE);
+    expect(s.step).toBe(0);
+    expect(s.basis).toBe("heel");
+    expect(s.heelRad).toBeLessThan(degToRad(20));
+  });
+
+  it("reefs at the default reef point", () => {
+    const s = requiredSail(closeHauled(18.5), [], plan, MODERATE);
+    expect(s.step).toBeGreaterThanOrEqual(1);
+    expect(s.reason).toContain("default reef point (no owner reef point set)");
+  });
+
+  it("the gust check goes one step deeper", () => {
+    const mean = requiredSail(closeHauled(16), [], plan, MODERATE);
+    expect(mean.step).toBe(0);
+    const s = requiredSail(closeHauled(16, 24), [], plan, MODERATE);
+    expect(s.step).toBe(1);
+    expect(s.reason).toContain("gusts");
+    expect(s.gustHeelRad).not.toBeNull();
+    expect(s.gustAwsMps).not.toBeNull();
+  });
+
+  it("skips the gust check without a gust forecast", () => {
+    const s = requiredSail(closeHauled(16), [], plan, MODERATE);
+    expect(s.reason).toContain("no gust forecast");
+    expect(s.reason).not.toContain("NaN");
+    expect(s.gustHeelRad).toBeNull();
+  });
+
+  it("uses the last step when none is enough", () => {
+    const p = {
+      ...plan,
+      calibration: calibrate(knToMps(6), degToRad(20), "owner"),
+    };
+    const s = requiredSail(closeHauled(30), [], p, MODERATE);
+    expect(s.step).toBe(p.steps.length - 1);
+    expect(s.reason.startsWith("Even the")).toBe(true);
+    expect(s.reason).toContain("Second reef, headsail reduced");
+  });
+
+  it("downwind uses true wind", () => {
+    const s = requiredSail(running(27), [], plan, MODERATE);
+    expect(s.step).toBe(1);
+    expect(s.heelRad).toBeNull();
+    expect(s.basis).toBe("downwind");
+    expect(s.reason).toContain("27 kn true");
+    expect(s.reason).toContain("25 kn downwind reef point");
+  });
+
+  it("a broaching hazard raises downwind to at least the first reef", () => {
+    expect(requiredSail(running(15), [], plan, MODERATE).step).toBe(0);
+    const s = requiredSail(running(15), ["broaching"], plan, MODERATE);
+    expect(s.step).toBe(1);
+    expect(s.reason.toLowerCase()).toContain("broaching");
+  });
+
+  it("goes deeper downwind as the true wind passes later points", () => {
+    expect(requiredSail(running(33), [], plan, MODERATE).step).toBe(2);
+    expect(requiredSail(running(40), [], plan, MODERATE).step).toBe(3);
+  });
+
+  it("motoring and unknown wind give no step", () => {
+    const motoring = { ...closeHauled(20), mode: "motoring" as const };
+    const mo = requiredSail(motoring, [], plan, MODERATE);
+    expect(mo).toMatchObject({ step: null, basis: "motoring" });
+    expect(mo.reason).toBe("Motoring: no sails up");
+    const unknown = { ...closeHauled(20), wind: null };
+    const u = requiredSail(unknown, [], plan, MODERATE);
+    expect(u).toMatchObject({ step: null, basis: "unknown", heelRad: null });
+    expect(u.reason).toBe("No wind forecast here");
+  });
+});
+
+describe("carriedSail", () => {
+  it("gives lower heel for a deeper step than requiredSail at the same wind", () => {
+    const r = closeHauled(16);
+    const req = requiredSail(r, [], plan, MODERATE);
+    const carried = carriedSail(r, 2, plan);
+    expect(carried.step).toBe(2);
+    expect(carried.heelRad).not.toBeNull();
+    expect(carried.heelRad as number).toBeLessThan(req.heelRad as number);
+    expect(carried.reason).toContain("Second reef");
+  });
+});

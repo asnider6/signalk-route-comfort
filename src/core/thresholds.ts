@@ -46,6 +46,12 @@ export interface Thresholds {
   /** Apparent wind speed for moderate and high heel. */
   heelModerateAwsMps: number;
   heelHighAwsMps: number;
+  /** Heel the skipper will carry: the sail plan reefs to stay within it (spec 2026-12-06 §5). */
+  heelToleranceRad: number;
+  /** Heel above this is moderate discomfort (spec 2026-12-06 §5). */
+  heelModerateRad: number;
+  /** A reef is chosen so the gust heel stays within the tolerance plus this margin. */
+  gustMarginRad: number;
   /** Wet deck when apparent wind is at least this and Hs at least wetMinHsM. */
   wetAwsMps: number;
   wetMinHsM: number;
@@ -90,6 +96,9 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   rollyDownwindHsM: 2,
   heelModerateAwsMps: knToMps(18),
   heelHighAwsMps: knToMps(25),
+  heelToleranceRad: degToRad(20),
+  heelModerateRad: degToRad(15),
+  gustMarginRad: degToRad(5),
   wetAwsMps: knToMps(15),
   wetMinHsM: 1,
   confusedHighFactor: 1.5,
@@ -133,6 +142,7 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   'rollyDownwindHsM',
   'heelModerateAwsMps',
   'heelHighAwsMps',
+  'heelToleranceRad',
   'wetAwsMps',
   'wetMinHsM',
 ] as const);

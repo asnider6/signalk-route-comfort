@@ -1,0 +1,241 @@
+/**
+ * The sail step each segment option needs (spec 2026-12-06 §4–§5): the first step whose heel stays
+ * within the skipper's tolerance when sailing to windward, or the true-wind reef points downwind.
+ * Pure: reads the conditions record and the plan; thresholds come in as an argument.
+ */
+import type { ConditionsRecord } from "./conditions";
+import { fmtKn } from "./format";
+import { calibrate, fmtHeel, heelRad, type HeelCalibration } from "./heel";
+import type { HazardKind } from "./hazards";
+import type { Thresholds } from "./thresholds";
+import { degToRad, knToMps, radToDeg } from "./units";
+import { apparentWind, type PointOfSail } from "./wind";
+
+export interface SailStep {
+  readonly name: string;
+  /** Sail area as a fraction of full sail. */
+  readonly areaFraction: number;
+}
+
+export interface SailPlanConfig {
+  readonly calibration: HeelCalibration;
+  readonly steps: readonly SailStep[];
+  /** True wind at which step i+1 is needed downwind; one value per step after full sail. */
+  readonly downwindReefTwsMps: readonly number[];
+  readonly minHoldHours: number;
+  readonly duskLeadHours: number;
+  readonly holdReefsUntilDaylight: boolean;
+}
+
+const FULL_SAIL: SailStep = { name: "Full sail", areaFraction: 1 };
+
+export const DEFAULT_SAIL_STEPS: readonly SailStep[] = [
+  FULL_SAIL,
+  { name: "First reef", areaFraction: 0.85 },
+  { name: "Second reef", areaFraction: 0.72 },
+  { name: "Second reef, headsail reduced", areaFraction: 0.55 },
+] as const;
+
+/** The third value is judgement: published downwind reef points stop at about 32 kn. */
+export const DEFAULT_DOWNWIND_REEF_TWS_KN: readonly number[] = [
+  25, 32, 38,
+] as const;
+
+export const defaultSailPlanConfig = (): SailPlanConfig => ({
+  calibration: calibrate(knToMps(18), degToRad(20), "default"),
+  steps: DEFAULT_SAIL_STEPS,
+  downwindReefTwsMps: DEFAULT_DOWNWIND_REEF_TWS_KN.map(knToMps),
+  minHoldHours: 2,
+  duskLeadHours: 4,
+  holdReefsUntilDaylight: true,
+});
+
+export type SailBasis = "heel" | "downwind" | "motoring" | "unknown";
+
+export interface SailAtSegment {
+  readonly step: number | null;
+  readonly stepName: string | null;
+  readonly heelRad: number | null;
+  readonly gustHeelRad: number | null;
+  readonly gustAwsMps: number | null;
+  readonly basis: SailBasis;
+  readonly reason: string;
+}
+
+/** Heel, not a run, decides the sail: up to a beam reach. */
+export const isHeelSailing = (pos: PointOfSail): boolean =>
+  pos === "closeHauled" || pos === "closeReach" || pos === "beamReach";
+
+/** The step at an index, clamped to the plan; an empty plan reads as full sail. */
+const stepAt = (p: SailPlanConfig, i: number): SailStep =>
+  p.steps[Math.min(Math.max(i, 0), p.steps.length - 1)] ?? FULL_SAIL;
+
+const deg = (rad: number): string => `${Math.round(radToDeg(rad))}°`;
+
+const noSail = (basis: SailBasis, reason: string): SailAtSegment => ({
+  step: null,
+  stepName: null,
+  heelRad: null,
+  gustHeelRad: null,
+  gustAwsMps: null,
+  basis,
+  reason,
+});
+
+interface HeelFigures {
+  readonly meanAwsMps: number;
+  readonly gustAwsMps: number | null;
+}
+
+const heelFigures = (r: ConditionsRecord): HeelFigures | null => {
+  const wind = r.wind;
+  if (wind === null) return null;
+  const gust = wind.gustMps;
+  return {
+    meanAwsMps: wind.awsMps,
+    gustAwsMps:
+      gust !== null && gust > wind.twsMps
+        ? apparentWind(gust, wind.twaRad, r.boatSpeedMps).awsMps
+        : null,
+  };
+};
+
+const atStep = (
+  step: number,
+  f: HeelFigures,
+  p: SailPlanConfig,
+): { heel: number; gustHeel: number | null } => {
+  const area = stepAt(p, step).areaFraction;
+  return {
+    heel: heelRad(p.calibration, area, f.meanAwsMps),
+    gustHeel:
+      f.gustAwsMps === null ? null : heelRad(p.calibration, area, f.gustAwsMps),
+  };
+};
+
+const heelReason = (
+  step: number,
+  f: HeelFigures,
+  p: SailPlanConfig,
+  prefix: string,
+): { heel: number; gustHeel: number | null; reason: string } => {
+  const { heel, gustHeel } = atStep(step, f, p);
+  const gust =
+    gustHeel === null || f.gustAwsMps === null
+      ? "; no gust forecast"
+      : ` (up to ${fmtHeel(gustHeel)} in gusts of ${fmtKn(f.gustAwsMps)})`;
+  const head =
+    prefix === ""
+      ? `Heeling about ${fmtHeel(heel)} with the ${stepAt(p, step).name} in ${fmtKn(f.meanAwsMps)} apparent`
+      : prefix;
+  const reason = `${head}${gust}; ${p.calibration.label}`;
+  return { heel, gustHeel, reason };
+};
+
+const heelResult = (
+  step: number,
+  f: HeelFigures,
+  p: SailPlanConfig,
+  prefix = "",
+): SailAtSegment => {
+  const { heel, gustHeel, reason } = heelReason(step, f, p, prefix);
+  return {
+    step,
+    stepName: stepAt(p, step).name,
+    heelRad: heel,
+    gustHeelRad: gustHeel,
+    gustAwsMps: gustHeel === null ? null : f.gustAwsMps,
+    basis: "heel",
+    reason,
+  };
+};
+
+const requiredHeelStep = (
+  f: HeelFigures,
+  p: SailPlanConfig,
+  t: Thresholds,
+): { readonly step: number; readonly fits: boolean } => {
+  const last = p.steps.length - 1;
+  const meanFit = p.steps.findIndex(
+    (_, i) => atStep(i, f, p).heel <= t.heelToleranceRad,
+  );
+  if (meanFit === -1) return { step: last, fits: false };
+  const gustHeel = atStep(meanFit, f, p).gustHeel;
+  const gustTooMuch =
+    gustHeel !== null && gustHeel > t.heelToleranceRad + t.gustMarginRad;
+  return {
+    step: gustTooMuch ? Math.min(meanFit + 1, last) : meanFit,
+    fits: true,
+  };
+};
+
+/** The heel at a given step in this record's wind, as when a smoothed plan carries that step. */
+export const carriedSail = (
+  r: ConditionsRecord,
+  step: number,
+  p: SailPlanConfig,
+): SailAtSegment => {
+  const f = heelFigures(r);
+  return f === null
+    ? noSail("unknown", "No wind forecast here")
+    : heelResult(step, f, p);
+};
+
+const downwindSail = (
+  r: ConditionsRecord,
+  hazardKinds: readonly HazardKind[],
+  p: SailPlanConfig,
+  twsMps: number,
+): SailAtSegment => {
+  const byWind = p.downwindReefTwsMps.reduce(
+    (deepest, limit, i) => (twsMps >= limit ? i + 1 : deepest),
+    0,
+  );
+  const broaching = hazardKinds.includes("broaching");
+  const step = Math.min(
+    broaching ? Math.max(byWind, 1) : byWind,
+    p.steps.length - 1,
+  );
+  const limit = step === 0 ? null : (p.downwindReefTwsMps[step - 1] ?? null);
+  const firstLimit = p.downwindReefTwsMps[0];
+  const raisedByBroaching = broaching && byWind < 1;
+  const reason = raisedByBroaching
+    ? `Running in ${fmtKn(twsMps)} true with a broaching risk: at least the ${stepAt(p, 1).name} (judgement)`
+    : limit === null
+      ? `Running in ${fmtKn(twsMps)} true${firstLimit === undefined ? "" : `, below the ${fmtKn(firstLimit)} downwind reef point`} (judgement)`
+      : `Running in ${fmtKn(twsMps)} true, above the ${fmtKn(limit)} downwind reef point (judgement)`;
+  return {
+    step,
+    stepName: stepAt(p, step).name,
+    heelRad: null,
+    gustHeelRad: null,
+    gustAwsMps: null,
+    basis: "downwind",
+    reason,
+  };
+};
+
+/** The least sail reduction that keeps heel within tolerance (or the downwind reef point), per option. */
+export const requiredSail = (
+  r: ConditionsRecord,
+  hazardKinds: readonly HazardKind[],
+  p: SailPlanConfig,
+  t: Thresholds,
+): SailAtSegment => {
+  if (r.mode === "motoring") return noSail("motoring", "Motoring: no sails up");
+  const wind = r.wind;
+  if (wind === null) return noSail("unknown", "No wind forecast here");
+  if (!isHeelSailing(wind.pointOfSail))
+    return downwindSail(r, hazardKinds, p, wind.twsMps);
+  const f = heelFigures(r);
+  if (f === null) return noSail("unknown", "No wind forecast here");
+  const { step, fits } = requiredHeelStep(f, p, t);
+  return fits
+    ? heelResult(step, f, p)
+    : heelResult(
+        step,
+        f,
+        p,
+        `Even the ${stepAt(p, step).name} heels about ${deg(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
+      );
+};
