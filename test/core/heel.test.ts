@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { calibrate, fmtHeel, heelingFraction, heelRad } from '../../src/core/heel';
+import { degToRad, knToMps } from '../../src/core/units';
+
+const c = calibrate(knToMps(18), degToRad(20), 'default');
+const w = knToMps(18);
+const lhs = (phi: number): number => Math.sin(phi) / Math.cos(phi) ** 2;
+
+describe('heel model', () => {
+  it('reproduces the calibration point', () => {
+    expect(Math.abs(heelRad(c, 1, w) - degToRad(20))).toBeLessThan(1e-9);
+  });
+
+  it('square law', () => {
+    const a = lhs(heelRad(c, 1, knToMps(10)));
+    const b = lhs(heelRad(c, 1, knToMps(20)));
+    expect(Math.abs(b / a - 4)).toBeLessThan(1e-9);
+  });
+
+  it('a smaller step heels less', () => {
+    const f = (a: number): number => heelRad(c, heelingFraction(a), w);
+    expect(f(0.72)).toBeLessThan(f(0.85));
+    expect(f(0.85)).toBeLessThan(f(1));
+  });
+
+  it('closed form matches a numeric solve', () => {
+    const solve = (x: number): number =>
+      Array.from({ length: 80 }).reduce<readonly [number, number]>(
+        ([lo, hi]) => {
+          const mid = (lo + hi) / 2;
+          return lhs(mid) < x ? [mid, hi] : [lo, mid];
+        },
+        [0, Math.PI / 2],
+      )[0];
+    [0.01, 0.3, 1, 5].forEach((x) => {
+      const aws = Math.sqrt(x / c.k);
+      expect(Math.abs(heelRad(c, 1, aws) - solve(x))).toBeLessThan(1e-9);
+    });
+  });
+
+  it('zero wind gives zero heel and display clamps', () => {
+    expect(heelRad(c, 1, 0)).toBe(0);
+    expect(fmtHeel(degToRad(50))).toBe('over 45°');
+    expect(fmtHeel(degToRad(19.4))).toBe('19°');
+  });
+
+  it('labels', () => {
+    expect(c.label).toBe('default reef point (no owner reef point set)');
+    expect(calibrate(knToMps(18), degToRad(20), 'owner').label).toBe(
+      "owner's reef point, 18 kn apparent at 20°",
+    );
+  });
+});
