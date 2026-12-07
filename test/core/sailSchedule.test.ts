@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import { defaultSailPlanConfig } from "../../src/core/sailPlan";
+import {
+  sailSchedule,
+  type SailFlag,
+  type ScheduleSegment,
+} from "../../src/core/sailSchedule";
+
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 11, 7, 12, 0);
+
+type Spec = number | "motor" | "gap";
+
+interface Opts {
+  readonly night?: (i: number) => boolean;
+  readonly flags?: (i: number) => readonly SailFlag[];
+}
+
+const segs = (spec: readonly Spec[], o: Opts = {}): readonly ScheduleSegment[] =>
+  spec.map((s, i) => ({
+    index: i,
+    startMs: T0 + i * HOUR,
+    endMs: T0 + (i + 1) * HOUR,
+    night: o.night?.(i) ?? false,
+    sailing: s !== "motor",
+    windKnown: s !== "motor" && s !== "gap",
+    required: typeof s === "number" ? s : null,
+    requiredReason: `needs step ${typeof s === "number" ? s : "none"} at segment ${i}`,
+    flags: o.flags?.(i) ?? [],
+  }));
+
+const plan = defaultSailPlanConfig();
+
+describe("sailSchedule", () => {
+  it("never delays a reef", () => {
+    const s = sailSchedule(segs([0, 0, 1, 1, 0, 0, 0]), plan);
+    expect(s.changes.filter((c) => c.kind === "reef").map((c) => c.segmentIndex)).toEqual([2]);
+    expect(s.changes[0]).toMatchObject({ fromStep: 0, toStep: 1 });
+  });
+
+  it("holds a reef through a short lull (hysteresis)", () => {
+    const s = sailSchedule(segs([1, 0, 1, 1]), plan);
+    expect(s.changes).toEqual([]);
+    expect(s.carried).toEqual([1, 1, 1, 1]);
+  });
+
+  it("shakes out once the lighter step holds", () => {
+    const s = sailSchedule(segs([1, 0, 0, 0, 0]), plan);
+    expect(s.changes).toHaveLength(1);
+    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1, fromStep: 1, toStep: 0 });
+    expect(s.carried).toEqual([1, 0, 0, 0, 0]);
+  });
+
+  it("holds the deeper step until the lighter one holds, then shakes out to it", () => {
+    const s = sailSchedule(segs([2, 0, 1, 1, 1]), plan);
+    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 2, fromStep: 2, toStep: 1 });
+  });
+
+  it("keeps the reef when the hold window runs past the end of the passage", () => {
+    const s = sailSchedule(segs([1, 0]), plan);
+    expect(s.changes).toEqual([]);
+    expect(s.carried).toEqual([1, 1]);
+  });
+
+  it("keeps the reef over a gap in the hold window and says why", () => {
+    const s = sailSchedule(segs([1, 0, "gap", 0]), plan);
+    expect(s.changes).toEqual([]);
+    expect(s.carried[1]).toBe(1);
+    expect(s.holds).toHaveLength(1);
+    expect(s.holds[0]?.segmentIndex).toBe(0);
+    expect(s.holds[0]?.reason).toContain("unknown");
+  });
+
+  it("says when the wind comes back above the lighter step", () => {
+    const s = sailSchedule(segs([1, 0, 1, 1]), plan);
+    expect(s.holds[0]?.reason).toBe("kept: wind back above the Full sail limit in 1 h");
+  });
+
+  it("suggests the reef at dusk", () => {
+    const s = sailSchedule(segs([0, 0, 0, 1], { night: (i) => i >= 3 }), plan);
+    expect(s.changes).toHaveLength(1);
+    const c = s.changes[0];
+    expect(c).toMatchObject({ segmentIndex: 3, suggestedSegmentIndex: 2 });
+    expect(c?.suggestedAtIso).toBe(new Date(T0 + 2 * HOUR).toISOString());
+    expect(c?.reason).toContain("Suggested at dusk (14:00 UTC): needed from 15:00 UTC when needs step 1");
+  });
+
+  it("makes no dusk suggestion without recent daylight in the run", () => {
+    const s = sailSchedule(segs([1, 1, 1], { night: () => true }), plan);
+    expect(s.starts[0]?.text).toBe("Leave with the First reef");
+    expect(s.changes).toEqual([]);
+
+    const far = sailSchedule(
+      segs([0, 0, 0, 0, 0, 0, 1], { night: (i) => i >= 1 }),
+      plan,
+    );
+    expect(far.changes[0]?.suggestedAtIso).toBeNull();
+    expect(far.changes[0]?.suggestedSegmentIndex).toBeNull();
+  });
+
+  it("does not look back across a restart for dusk", () => {
+    const s = sailSchedule(segs([0, "motor", 0, 1], { night: (i) => i >= 3 }), plan);
+    expect(s.changes[0]?.suggestedSegmentIndex).toBe(2);
+    const t = sailSchedule(segs([0, 0, "motor", 1], { night: (i) => i >= 3 }), plan);
+    expect(t.changes).toEqual([]);
+  });
+
+  it("holds night shake-outs until first light", () => {
+    const s = sailSchedule(
+      segs([1, 0, 0, 0, 0, 0, 0], { night: (i) => i >= 1 && i <= 3 }),
+      plan,
+    );
+    expect(s.changes).toHaveLength(1);
+    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 4 });
+    expect(s.changes[0]?.reason).toContain("held until first light");
+    expect(s.carried.slice(0, 5)).toEqual([1, 1, 1, 1, 0]);
+  });
+
+  it("shakes out at night when holding until daylight is off", () => {
+    const s = sailSchedule(
+      segs([1, 0, 0, 0], { night: () => true }),
+      { ...plan, holdReefsUntilDaylight: false },
+    );
+    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1 });
+  });
+
+  it("restarts the plan after motoring and after gaps", () => {
+    const s = sailSchedule(segs([0, "motor", 1]), plan);
+    expect(s.starts).toHaveLength(2);
+    expect(s.changes).toEqual([]);
+    expect(s.starts[1]?.text).toBe("Set sail with the First reef at 14:00 UTC");
+    expect(s.carried).toEqual([0, null, 1]);
+
+    const g = sailSchedule(segs([0, "gap", 1]), plan);
+    expect(g.starts).toHaveLength(2);
+    expect(g.unknown).toHaveLength(1);
+  });
+
+  it("handles all motoring and all unknown", () => {
+    const m = sailSchedule(segs(["motor", "motor"]), plan);
+    expect(m.starts).toEqual([]);
+    expect(m.changes).toEqual([]);
+    expect(m.carried).toEqual([null, null]);
+    expect(m.unknown).toEqual([]);
+
+    const u = sailSchedule(segs(["gap", "gap", "gap"]), plan);
+    expect(u.starts).toEqual([]);
+    expect(u.carried).toEqual([null, null, null]);
+    expect(u.unknown).toEqual([
+      {
+        fromIso: new Date(T0).toISOString(),
+        toIso: new Date(T0 + 3 * HOUR).toISOString(),
+        firstSegment: 0,
+        lastSegment: 2,
+      },
+    ]);
+  });
+
+  it("carries the segment's flags onto the change", () => {
+    const s = sailSchedule(
+      segs([0, 1], {
+        night: (i) => i === 1,
+        flags: (i) => (i === 1 ? ["night", "bigSea"] : []),
+      }),
+      plan,
+    );
+    expect(s.changes[0]?.flags).toEqual(["night", "bigSea"]);
+  });
+
+  it("carries the calibration label and the timing caveat", () => {
+    const s = sailSchedule(segs([0]), plan);
+    expect(s.calibrationLabel).toBe(plan.calibration.label);
+    expect(s.caveat).toBe(
+      "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.",
+    );
+    expect(s.steps).toBe(plan.steps);
+  });
+});
