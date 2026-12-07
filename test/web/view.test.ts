@@ -54,14 +54,14 @@ describe('departureCards', () => {
     const a = assessmentOf([{ startMs: T0, specs: [calm(), rated({ hazards: [hazard('warning')] })] }]);
     const card = departureCards(a, TZ)[0];
     expect(card?.hasHazard).toBe(true);
-    expect(card?.safetyLabel).toBe('Hazards on 1 segment: strong wind');
+    expect(card?.safetyLabel).toBe('On 1 segment: strong wind');
   });
 
   it('counts segments and names each hazard kind once', () => {
     const a = assessmentOf([
       { startMs: T0, specs: [rated({ hazards: [hazard('caution', 'strongWind')] }), rated({ hazards: [hazard('warning', 'broaching')] }), rated({ hazards: [hazard('caution', 'strongWind')] })] },
     ]);
-    expect(departureCards(a, TZ)[0]?.safetyLabel).toBe('Hazards on 3 segments: strong wind, broaching');
+    expect(departureCards(a, TZ)[0]?.safetyLabel).toBe('On 3 segments: strong wind, broaching');
   });
 
   it('says None only for a complete forecast with no hazards, and has no hazard mark', () => {
@@ -93,13 +93,16 @@ describe('departureCards', () => {
       { startMs: T0 + 6 * H, specs: [calm(), calm(), calm(), calm(), calm()] },
     ]);
     const cards = departureCards(a, TZ);
-    expect(cards.map((c) => c.slowerLabel)).toEqual(['fastest', '+2 h 00 min']);
+    expect(cards.map((c) => c.comparison)).toEqual([
+      { label: 'Quickest', value: 'of these departures' },
+      { label: 'Slower by', value: '+2 h 00 min' },
+    ]);
     expect(cards[0]?.totalLabel).toBe('3 h 00 min');
   });
 
   it('reads an incomplete departure as forecast incomplete, and says how much is missing', () => {
     const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), 'noForecast'] }]), TZ)[0];
-    expect(card?.slowerLabel).toBe('forecast incomplete');
+    expect(card?.comparison).toEqual({ label: 'Slower by', value: 'forecast incomplete' });
     expect(card?.complete).toBe(false);
     expect(card?.forecastLabel).toBe('1 of 2 segments without a forecast');
   });

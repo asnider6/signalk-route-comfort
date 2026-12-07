@@ -108,7 +108,9 @@ describe('App', () => {
     expect(cards[0]?.textContent).toContain('Hazard: warning');
     expect(cards[0]?.textContent).toContain('Forecast gaps');
     expect(cards[0]?.textContent).toContain('Heel: 1 h high');
-    expect(cards[1]?.textContent).toContain('fastest');
+    expect(cards[1]?.textContent).toContain('Quickest of these departures');
+    expect(cards[0]?.textContent).toContain('Slower by');
+    expect(cards.map((c) => c.textContent).join(' ')).not.toMatch(/Hazards\s*Hazards|Slower by\s*fastest/);
     expect(within(screen.getByRole('table', { name: 'Segments' })).getAllByRole('row')).toHaveLength(5); // header + 4
   });
 

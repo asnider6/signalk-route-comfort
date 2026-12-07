@@ -25,11 +25,11 @@ export interface DepartureCard {
   readonly departureIso: string;
   readonly departure: string;
   readonly totalLabel: string;
-  /** 'fastest' | '+1 h 20 min' | 'forecast incomplete' */
-  readonly slowerLabel: string;
+  /** Against the quickest complete departure: 'Quickest' 'of these departures', or 'Slower by' '+1 h 20 min' | 'forecast incomplete'. */
+  readonly comparison: { readonly label: string; readonly value: string };
   readonly headline: string;
   readonly hasHazard: boolean;
-  /** 'None' | 'Hazards on 2 segments: strong wind, broaching' | the status label when the forecast has gaps. */
+  /** 'None' | 'On 2 segments: strong wind, broaching' (shown after a 'Hazards' label) | the status label when the forecast has gaps. */
   readonly safetyLabel: string;
   readonly safetyBadge: { readonly label: string; readonly reason: string; readonly className: string };
   readonly gapsBadge: { readonly label: string } | null;
@@ -126,9 +126,11 @@ const partial = (label: string | null, complete: boolean): string => {
 const durationOrNull = (hours: number): string | null =>
   Math.round(hours * MINUTES_PER_HOUR) === 0 ? null : formatDuration(hours);
 
-function slowerLabel(slowerHours: number | null): string {
-  if (slowerHours === null) return 'forecast incomplete';
-  return Math.round(slowerHours * MINUTES_PER_HOUR) === 0 ? 'fastest' : `+${formatDuration(slowerHours)}`;
+function comparison(slowerHours: number | null): DepartureCard['comparison'] {
+  if (slowerHours === null) return { label: 'Slower by', value: 'forecast incomplete' };
+  return Math.round(slowerHours * MINUTES_PER_HOUR) === 0
+    ? { label: 'Quickest', value: 'of these departures' }
+    : { label: 'Slower by', value: `+${formatDuration(slowerHours)}` };
 }
 
 const GAP_COUNT_TEXT: Readonly<Record<ForecastGap, string>> = {
@@ -156,7 +158,7 @@ export const resultHeading = (a: Readonly<Assessment>, timeZone: string): string
 const hazardsLabel = (hazards: Departure['summary']['hazards']): string => {
   const segments = new Set(hazards.map((h) => h.segmentIndex)).size;
   const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
-  return `Hazards on ${plural(segments, 'segment')}: ${kinds.join(', ')}`;
+  return `On ${plural(segments, 'segment')}: ${kinds.join(', ')}`;
 };
 
 /**
@@ -204,7 +206,7 @@ function card(d: Departure, timeZone: string): DepartureCard {
     departureIso: s.departure,
     departure: formatTime(s.departure, timeZone),
     totalLabel: formatDuration(s.totalHours),
-    slowerLabel: slowerLabel(s.slowerThanFastestHours),
+    comparison: comparison(s.slowerThanFastestHours),
     headline: s.headline,
     hasHazard: s.hazards.length > 0,
     safetyLabel: cardSafetyLabel(d),

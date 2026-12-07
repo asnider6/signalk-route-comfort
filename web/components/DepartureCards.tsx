@@ -59,7 +59,7 @@ export function DepartureCards({ cards, selected, onSelect, chartDrawing, onShow
             ))}
             <span class="sail-plan-line">{c.sailPlanLine}</span>
             <Fact label="Total" value={c.totalLabel} />
-            <Fact label="Slower by" value={c.slowerLabel} />
+            <Fact label={c.comparison.label} value={c.comparison.value} />
             <Fact label="At night" value={c.nightLabel} />
             <Fact label="Forecast" value={c.forecastLabel} />
           </button>

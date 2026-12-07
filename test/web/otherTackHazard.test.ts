@@ -50,7 +50,7 @@ describe('a hazard on the other tack of a tacking segment', () => {
   it('marks the card', () => {
     const card = departureCards(tackingRun(), TZ)[0];
     expect(card?.hasHazard).toBe(true);
-    expect(card?.safetyLabel).toBe('Hazards on 1 segment: heavy rolling');
+    expect(card?.safetyLabel).toBe('On 1 segment: heavy rolling');
   });
 
   it('flags the segment in Freeboard, with the reason and the tack', async () => {
