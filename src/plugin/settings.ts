@@ -5,6 +5,7 @@
 import type { AssessConfig } from '../core/assess';
 import { resolveBoat, type BoatProfile, type BoatSources, type DesignCategory, type KeelType, type SourceConflict } from '../core/boat';
 import { parsePolar, type Polar } from '../core/polar';
+import { defaultSailPlanConfig } from '../core/sailPlan';
 import { segmentMaxLengthM } from '../core/segment';
 import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from '../core/thresholds';
 import { degToRad, knToMps } from '../core/units';
@@ -69,8 +70,6 @@ const TITLES: Record<keyof Thresholds, string> = {
   slamModerateRatio: 'Slamming moderate: ratio',
   slamHighRatio: 'Slamming high: ratio',
   rollyDownwindHsM: 'Rolly downwind: smallest wave height (m)',
-  heelModerateAwsMps: 'Heel moderate: apparent wind',
-  heelHighAwsMps: 'Heel high: apparent wind',
   heelToleranceRad: 'Heel tolerance: the angle you will carry before reefing',
   heelModerateRad: 'Heel moderate: angle',
   gustMarginRad: 'Heel in gusts: margin over the tolerance',
@@ -322,6 +321,7 @@ export function toAssessConfig(
       model: sources.model,
       assumedGmM: s.boat.assumedGmM,
     }),
+    sailPlan: defaultSailPlanConfig(),
   };
   return { config, warnings: [...warnings, ...sources.warnings, ...conflictWarnings(config.boat)] };
 }

@@ -2,6 +2,7 @@ import type { RecordInput } from "../../src/core/conditions";
 import { assessOption, type AssessedOption, type SegmentReport } from "../../src/core/report";
 import type { DiscomfortKind, Level } from "../../src/core/discomfort";
 import type { Hazard } from "../../src/core/hazards";
+import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
 import type { SailedOption } from "../../src/core/timeline";
 import { PS37_PROFILE } from "./records";
@@ -20,18 +21,18 @@ export const quietInput = (option: Partial<SailedOption> = {}): RecordInput => (
   night: false,
 });
 
-export const quiet = (option: Partial<SailedOption> = {}): AssessedOption => assessOption(quietInput(option), MODERATE);
+export const quiet = (option: Partial<SailedOption> = {}): AssessedOption => assessOption(quietInput(option), MODERATE, defaultSailPlanConfig());
 
 /** Wind but no wave data at all (no marine cell near the coast): only the wind checks can run. */
 export const windOnly = (option: Partial<SailedOption> = {}): AssessedOption => {
   const input = quietInput(option);
-  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE);
+  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE, defaultSailPlanConfig());
 };
 
 /** Wind and a combined sea height with no direction or period. */
 export const combinedOnly = (hsM: number, option: Partial<SailedOption> = {}): AssessedOption => {
   const input = quietInput(option);
-  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: hsM } }, MODERATE);
+  return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: hsM } }, MODERATE, defaultSailPlanConfig());
 };
 
 export const hazard = (severity: Hazard["severity"], kind: Hazard["kind"] = "strongWind"): Hazard => ({

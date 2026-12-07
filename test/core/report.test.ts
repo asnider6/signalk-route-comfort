@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { assessOption, chooseOption, isForecastGap } from "../../src/core/report";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
+import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
 import { hazard, noForecast, quietInput, rated, segment } from "../helpers/reports";
 
 describe("assessOption", () => {
   it("composes the record, hazards, discomfort and description for the same input", () => {
-    const a = assessOption(quietInput(), MODERATE);
+    const a = assessOption(quietInput(), MODERATE, defaultSailPlanConfig());
     expect(a.option).toEqual(quietInput().option);
     // Review I4: the boat is stored once, at assessment.boat, not copied into every option's record.
     expect("boat" in a.conditions).toBe(false);

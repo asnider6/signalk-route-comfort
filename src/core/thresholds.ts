@@ -43,9 +43,6 @@ export interface Thresholds {
   slamHighRatio: number;
   /** Downwind rolly when Hs is at least this. */
   rollyDownwindHsM: number;
-  /** Apparent wind speed for moderate and high heel. */
-  heelModerateAwsMps: number;
-  heelHighAwsMps: number;
   /** Heel the skipper will carry: the sail plan reefs to stay within it (spec 2026-12-06 §5). */
   heelToleranceRad: number;
   /** Heel above this is moderate discomfort (spec 2026-12-06 §5). */
@@ -94,8 +91,6 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   slamModerateRatio: 0.75,
   slamHighRatio: 1,
   rollyDownwindHsM: 2,
-  heelModerateAwsMps: knToMps(18),
-  heelHighAwsMps: knToMps(25),
   heelToleranceRad: degToRad(20),
   heelModerateRad: degToRad(15),
   gustMarginRad: degToRad(5),
@@ -120,6 +115,9 @@ export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
   'seasickMinHz',
   'seasickMaxHz',
   'seasickMinHsM',
+  // Heel now comes from the sail plan's heel model (spec 2026-12-06 §5).
+  'heelModerateAwsMps',
+  'heelHighAwsMps',
 ]);
 
 /** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
@@ -140,8 +138,6 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   'slamModerateRatio',
   'slamHighRatio',
   'rollyDownwindHsM',
-  'heelModerateAwsMps',
-  'heelHighAwsMps',
   'heelToleranceRad',
   'wetAwsMps',
   'wetMinHsM',

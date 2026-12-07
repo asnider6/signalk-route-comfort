@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { assessRoute, type AssessConfig, type RouteAssessment } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
+import { defaultSailPlanConfig } from '../../src/core/sailPlan';
 import { segmentMaxLengthM, segmentRoute } from '../../src/core/segment';
 import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
 import { resolveThresholds } from '../../src/core/thresholds';
@@ -27,6 +28,7 @@ const config: AssessConfig = {
   },
   thresholds: resolveThresholds('moderate'),
   boat: PS37_PROFILE,
+  sailPlan: defaultSailPlanConfig(),
 };
 
 /** What the plugin will do: prepare the forecast for every segment midpoint, then assess (§15.12). */

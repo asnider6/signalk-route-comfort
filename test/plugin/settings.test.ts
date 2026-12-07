@@ -43,14 +43,25 @@ describe('toAssessConfig', () => {
   it('skips retired overrides with a warning naming each, and still uses the rest (Review Focus 1)', () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
-      tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22 } },
+      tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22, wetAwsKn: 22 } },
     });
     const { config, warnings } = toAssessConfig(s, null, NO_SOURCES);
     expect(warnings).toEqual([
       'Threshold override windCautionKn is no longer used and was ignored',
       'Threshold override steepCaution is no longer used and was ignored',
+      'Threshold override heelHighAwsKn is no longer used and was ignored',
     ]);
-    expect(config.thresholds.heelHighAwsMps).toBe(knToMps(22));
+    expect(config.thresholds.wetAwsMps).toBe(knToMps(22));
+  });
+
+  it('warns about a saved override of either retired heel wind limit (sail plan spec §5)', () => {
+    const s = withDefaults({
+      boat: { loaM: 11.25 },
+      tolerance: { overrides: { heelModerateAwsKn: 18 } },
+    });
+    expect(toAssessConfig(s, null, NO_SOURCES).warnings).toEqual([
+      'Threshold override heelModerateAwsKn is no longer used and was ignored',
+    ]);
   });
 
   it('converts overrides without throwing on a retired key', () => {

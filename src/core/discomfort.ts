@@ -8,7 +8,6 @@ import type { ConditionsRecord, WaveConditions } from "./conditions";
 import {
   fmtDeg,
   fmtHz,
-  fmtKn,
   fmtM,
   fmtS,
   sideLabel,
@@ -20,6 +19,7 @@ import {
   verticalAccelRmsMps2,
   wfWeight,
 } from "./seasickness";
+import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
 import { ANGLE_TOL_RAD } from "./waves";
 import { POINT_OF_SAIL_LABEL } from "./wind";
@@ -71,7 +71,7 @@ const SOURCE: Readonly<Record<DiscomfortKind, string>> = {
   slamming:
     "Ochi's slamming conditions (bow emergence); NORDFORSK 1987 uses 3% slam probability for ships; estimate, no hull model",
   roll: "IMO MSC.1/Circ.1228 (resonance, adapted from ships); judgement for rolly downwind",
-  heel: "Sail force grows with apparent wind squared; thresholds are judgement",
+  heel: "Heel model calibrated from one reef point, for the sail step the plan carries; the tolerance and the moderate angle are judgement",
   confusedSea: "v1 cross-sea rule; judgement",
 };
 
@@ -321,35 +321,37 @@ const roll = withWaves("roll", (waves, r, t) => {
       : make("roll", worst.level, worst.reason, { judgement: worst.judgement });
 });
 
-const heel = (r: ConditionsRecord, t: Thresholds): Discomfort => {
+/**
+ * Heel in the mean apparent wind for the sail step carried (spec 2026-12-06 §5). High only when no step keeps
+ * heel within the skipper's tolerance; off the wind and motoring there is no heel to speak of.
+ */
+export const heelDiscomfort = (
+  r: ConditionsRecord,
+  t: Thresholds,
+  sail: SailAtSegment,
+): Discomfort => {
+  if (r.mode === "motoring" || sail.basis === "motoring")
+    return make("heel", "none", "Motoring: no sails up");
   const wind = r.wind;
   if (wind === null) return make("heel", "unknown", "No wind forecast here");
-  const closeSailed =
-    wind.pointOfSail === "closeHauled" || wind.pointOfSail === "closeReach";
-  const aws = fmtKn(wind.awsMps);
-  return !closeSailed
-    ? make(
-        "heel",
-        "none",
-        `Not close-hauled or close reaching (${POINT_OF_SAIL_LABEL[wind.pointOfSail].toLowerCase()}), apparent wind ${aws}`,
-      )
-    : wind.awsMps > t.heelHighAwsMps
-      ? make(
-          "heel",
-          "high",
-          `Close to the wind in ${aws} apparent, above ${fmtKn(t.heelHighAwsMps)}: heeled hard, reef likely`,
-        )
-      : wind.awsMps > t.heelModerateAwsMps
-        ? make(
-            "heel",
-            "moderate",
-            `Close to the wind in ${aws} apparent, above ${fmtKn(t.heelModerateAwsMps)}: heeled well over`,
-          )
-        : make(
-            "heel",
-            "none",
-            `Close to the wind but only ${aws} apparent, at or below ${fmtKn(t.heelModerateAwsMps)}`,
-          );
+  if (sail.basis === "unknown") return make("heel", "unknown", sail.reason);
+  if (sail.basis === "downwind")
+    return make(
+      "heel",
+      "none",
+      `Little heel ${wind.pointOfSail === "running" ? "when running" : `on a ${POINT_OF_SAIL_LABEL[wind.pointOfSail].toLowerCase()}`}: ${sail.reason}`,
+    );
+  const heelRad = sail.heelRad;
+  if (heelRad === null) return make("heel", "unknown", sail.reason);
+  const level: Level =
+    heelRad > t.heelToleranceRad
+      ? "high"
+      : heelRad >= t.heelModerateRad
+        ? "moderate"
+        : heelRad > 0
+          ? "low"
+          : "none";
+  return make("heel", level, sail.reason);
 };
 
 const confusedSea = withWaves("confusedSea", (waves, _r, t) => {
@@ -382,15 +384,19 @@ const confusedSea = withWaves("confusedSea", (waves, _r, t) => {
 });
 
 const EVALUATORS: Readonly<
-  Record<DiscomfortKind, (r: ConditionsRecord, t: Thresholds) => Discomfort>
-> = { seasickness, slamming, roll, heel, confusedSea };
+  Record<
+    DiscomfortKind,
+    (r: ConditionsRecord, t: Thresholds, sail: SailAtSegment) => Discomfort
+  >
+> = { seasickness, slamming, roll, heel: heelDiscomfort, confusedSea };
 
-/** One discomfort rating per kind. */
+/** One discomfort rating per kind; heel reads the sail step carried. */
 export function evaluateDiscomfort(
   r: ConditionsRecord,
   t: Thresholds,
+  sail: SailAtSegment,
 ): DiscomfortSet {
   return Object.fromEntries(
-    DISCOMFORT_KINDS.map((k) => [k, EVALUATORS[k](r, t)]),
+    DISCOMFORT_KINDS.map((k) => [k, EVALUATORS[k](r, t, sail)]),
   ) as DiscomfortSet;
 }

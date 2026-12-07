@@ -9,6 +9,7 @@ import { assessRoute, type AssessConfig } from "../../src/core/assess";
 import type { BoatProfile } from "../../src/core/boat";
 import { DISCOMFORT_KINDS, LEVEL_RANK } from "../../src/core/discomfort";
 import { parsePolar } from "../../src/core/polar";
+import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { segmentMaxLengthM } from "../../src/core/segment";
 import { resolveThresholds } from "../../src/core/thresholds";
 import { knToMps } from "../../src/core/units";
@@ -27,6 +28,7 @@ const configFor = (boat: BoatProfile): AssessConfig => ({
   },
   thresholds: resolveThresholds("moderate"),
   boat,
+  sailPlan: defaultSailPlanConfig(),
 });
 
 /** Each departure carries its own recorded forecast, so assess them one at a time. */
@@ -57,10 +59,22 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
     }
   });
 
-  it("segment 22: heel is high and the description says reef likely", () => {
+  it("segment 22 carries at least the first reef and its heel reason names the step", () => {
     const o = segments[21] === undefined ? undefined : chosen(segments[21]);
-    expect(o?.discomfort.heel.level).toBe("high");
-    expect(o?.onBoard).toContain("reef likely");
+    expect(run?.sailPlan.carried[21]).toBeGreaterThanOrEqual(1);
+    expect(o?.discomfort.heel.reason).toContain("reef");
+    expect(o?.onBoard).not.toContain("reef likely");
+  });
+
+  it("no sail change falls inside an unknown stretch", () => {
+    const plan = run?.sailPlan;
+    expect(plan).toBeDefined();
+    const inside = (i: number): boolean =>
+      (plan?.unknown ?? []).some((u) => i >= u.firstSegment && i <= u.lastSegment);
+    for (const c of plan?.changes ?? []) {
+      expect(inside(c.segmentIndex), `change at segment ${c.segmentIndex + 1}`).toBe(false);
+      if (c.suggestedSegmentIndex !== null) expect(inside(c.suggestedSegmentIndex)).toBe(false);
+    }
   });
 
   it("the downwind run (segments 42-74) shows roll, not silence", () => {

@@ -7,8 +7,8 @@ const KEYS = Object.keys(MODERATE) as (keyof Thresholds)[];
 
 describe('thresholdDescription', () => {
   it('says what a scaled limit means, what each preset sets it to and where it comes from', () => {
-    expect(thresholdDescription('heelHighAwsMps')).toBe(
-      "Close-hauled or close reaching in apparent wind above this, heel is high and a reef is likely. Presets: conservative 18.75 · moderate 25 · bold 31.25. Judgement: tune it to your boat's stiffness; heeling force grows with the square of the apparent wind. Leave blank to use your preset.",
+    expect(thresholdDescription('heelToleranceRad')).toBe(
+      'The heel angle you will carry before reefing; the sail plan reefs to stay within it. Presets: conservative 15 · moderate 20 · bold 25. Judgement (practitioner, sail plan spec §9): tune it to your boat and crew. Leave blank to use your preset.',
     );
   });
 
