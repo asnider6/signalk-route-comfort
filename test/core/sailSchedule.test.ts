@@ -55,6 +55,8 @@ describe("sailSchedule", () => {
     const s = sailSchedule(segs([2, 0, 1, 0, 0, 0]), { ...plan, minHoldHours: 3 });
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1, fromStep: 2, toStep: 1 });
     expect(s.carried.slice(0, 3)).toEqual([2, 1, 1]);
+    expect(s.changes[0]?.reason).toContain("needs step 1 at segment 2");
+    expect(s.changes[0]?.reason).not.toContain("at segment 1");
   });
 
   it("keeps the reef when the hold window runs past the end of the passage", () => {
@@ -135,6 +137,11 @@ describe("sailSchedule", () => {
     const g = sailSchedule(segs([0, "gap", 1]), plan);
     expect(g.starts).toHaveLength(2);
     expect(g.unknown).toHaveLength(1);
+  });
+
+  it("says Set sail after leading motoring or a leading gap", () => {
+    expect(sailSchedule(segs(["motor", 0]), plan).starts[0]?.text).toBe("Set sail with the Full sail at 13:00 UTC");
+    expect(sailSchedule(segs(["gap", 0]), plan).starts[0]?.text).toMatch(/^Set sail with/);
   });
 
   it("handles all motoring and all unknown", () => {

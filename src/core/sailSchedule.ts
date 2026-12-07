@@ -109,7 +109,7 @@ const isKnown = (s: ScheduleSegment): boolean =>
 
 /** Whether a lighter step than `carried` holds across the next `minHoldHours`; else why not. */
 type HoldCheck =
-  | { readonly holds: true; readonly target: number }
+  | { readonly holds: true; readonly target: number; readonly targetReason: string }
   | { readonly holds: false; readonly why: string };
 
 const checkHold = (
@@ -127,10 +127,11 @@ const checkHold = (
     return { holds: false, why: `kept: forecast unknown within ${hoursPhrase(p.minHoldHours)}` };
   if (last === undefined || last.endMs < limitMs)
     return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
-  const target = window.reduce((deepest, s) => Math.max(deepest, s.required ?? 0), 0);
+  const setter = window.reduce((deepest, s) => ((s.required ?? 0) > (deepest.required ?? 0) ? s : deepest));
+  const target = setter.required ?? 0;
   const back = window.find((s) => (s.required ?? 0) >= carried);
   return target < carried
-    ? { holds: true, target }
+    ? { holds: true, target, targetReason: setter.requiredReason }
     : {
         holds: false,
         why: `kept: wind back above the ${stepName(p, carried - 1)} limit in ${hoursPhrase(((back?.startMs ?? here.startMs) - here.startMs) / HOUR_MS)}`,
@@ -161,7 +162,7 @@ const addHold = (f: Fold, why: string): readonly SailHold[] =>
     : [...f.holds, { segmentIndex: f.origin, reason: why }];
 
 const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p: SailPlanConfig): Fold => {
-  const first = f.starts.length === 0 && f.unknown.length === 0;
+  const first = pos === 0;
   const name = stepName(p, required);
   return {
     ...f,
@@ -249,7 +250,7 @@ const lighterFold = (
         fromStep: carried,
         toStep: target,
         kind: "shakeOut",
-        reason: `Shake out to the ${stepName(p, target)}: ${s.requiredReason}, holding for ${hoursPhrase(p.minHoldHours)}${lightHeld}`,
+        reason: `Shake out to the ${stepName(p, target)}: ${check.targetReason}, holding for ${hoursPhrase(p.minHoldHours)}${lightHeld}`,
         suggestedAtIso: null,
         suggestedSegmentIndex: null,
         flags: s.flags,
