@@ -14,6 +14,7 @@ type Spec = number | "motor" | "gap";
 interface Opts {
   readonly night?: (i: number) => boolean;
   readonly flags?: (i: number) => readonly SailFlag[];
+  readonly windHazard?: (i: number) => string | null;
 }
 
 const segs = (spec: readonly Spec[], o: Opts = {}): readonly ScheduleSegment[] =>
@@ -27,6 +28,7 @@ const segs = (spec: readonly Spec[], o: Opts = {}): readonly ScheduleSegment[] =
     required: typeof s === "number" ? s : null,
     requiredReason: `needs step ${typeof s === "number" ? s : "none"} at segment ${i}`,
     flags: o.flags?.(i) ?? [],
+    windHazard: o.windHazard?.(i) ?? null,
   }));
 
 const plan = defaultSailPlanConfig();
@@ -62,6 +64,33 @@ describe("sailSchedule", () => {
     expect(s.changes).toHaveLength(1);
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1, fromStep: 1, toStep: 0 });
     expect(s.carried).toEqual([1, 0, 0, 0, 0]);
+  });
+
+  describe("strong wind hazard", () => {
+    const gale = (at: number) => (i: number) => (i === at ? "wind 37 kn gusting 45 kn" : null);
+
+    it("keeps the reef on a segment with a strong wind hazard, and says why", () => {
+      const s = sailSchedule(segs([1, 0, 0, 0, 0], { windHazard: gale(1) }), plan);
+      expect(s.changes.map((c) => c.segmentIndex)).toEqual([2]);
+      expect(s.carried[1]).toBe(1);
+      expect(s.holds[0]?.reason).toBe("kept: strong wind hazard (wind 37 kn gusting 45 kn)");
+    });
+
+    it("keeps the reef when the hazard is inside the hold window", () => {
+      const s = sailSchedule(segs([1, 0, 0, 0], { windHazard: gale(2) }), plan);
+      expect(s.carried[1]).toBe(1);
+      expect(s.holds[0]?.reason).toContain("kept: strong wind hazard");
+    });
+
+    it("shakes out as before with no hazard, or one past the window", () => {
+      const s = sailSchedule(segs([1, 0, 0, 0, 0], { windHazard: gale(4) }), plan);
+      expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1 });
+    });
+
+    it("never delays a reef", () => {
+      const s = sailSchedule(segs([0, 1, 1], { windHazard: gale(1) }), plan);
+      expect(s.changes[0]).toMatchObject({ kind: "reef", segmentIndex: 1 });
+    });
   });
 
   it("partial shake-out to the window's deepest step", () => {

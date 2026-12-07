@@ -134,6 +134,19 @@ describe("scheduleSegments", () => {
   });
 });
 
+describe("scheduleSegments windHazard", () => {
+  const strong = { kind: "strongWind", severity: "warning", reason: "Wind 37 kn gusting 45 kn; hard on the rig", source: "s" } as const;
+
+  it("is set from a strong wind hazard on the other tack, and null without one", () => {
+    const shown = rated({ tack: "port" });
+    const other = rated({ tack: "starboard", hazards: [strong] });
+    const [s] = scheduleSegments([segment(0, { mode: "tacking", options: [shown, other], recommended: 0 })]);
+    expect(s?.windHazard).toBe("wind 37 kn gusting 45 kn");
+    const [q] = scheduleSegments([segment(0, { options: [rated({})] })]);
+    expect(q?.windHazard).toBeNull();
+  });
+});
+
 describe("scheduleSegments flags", () => {
   const withSea = (o: AssessedOption, totalHsM: number): AssessedOption => ({ ...o, conditions: { ...o.conditions, totalHsM } });
   const broaching = { kind: "broaching", severity: "caution", reason: "Following sea 2.1 m at 6.0 s; boat 7 kn", source: "s" } as const;

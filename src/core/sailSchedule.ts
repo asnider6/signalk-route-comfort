@@ -24,6 +24,8 @@ export interface ScheduleSegment {
   readonly required: number | null;
   readonly requiredReason: string;
   readonly flags: readonly SailFlag[];
+  /** The segment's strong wind hazard on either tack, in a clause with numbers; null when there is none. */
+  readonly windHazard: string | null;
 }
 
 export interface SailStart {
@@ -133,6 +135,8 @@ const checkHold = (
     return { holds: false, why: `kept: forecast unknown within ${hoursPhrase(p.minHoldHours)}` };
   if (last === undefined || last.endMs < limitMs)
     return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
+  const hazardous = window.find((s) => s.windHazard !== null);
+  if (hazardous?.windHazard != null) return { holds: false, why: `kept: strong wind hazard (${hazardous.windHazard})` };
   const setter = window.reduce((deepest, s) => ((s.required ?? 0) > (deepest.required ?? 0) ? s : deepest));
   const target = setter.required ?? 0;
   const back = window.find((s) => (s.required ?? 0) >= carried);

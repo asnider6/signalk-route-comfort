@@ -232,11 +232,19 @@ const bigSeaFlag = (options: readonly AssessedOption[]): readonly SailFlag[] => 
 };
 
 /** `hazard: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason. */
+const hazardClause = (h: Hazard): string => lowerFirst(h.reason.split("; ")[0] ?? h.reason);
+
 const hazardFlags = (s: SegmentReport): readonly SailFlag[] =>
   segmentHazards(s).map((h) => ({
     kind: "hazard",
-    text: `hazard: ${HAZARD_LABEL[h.kind]} (${lowerFirst(h.reason.split("; ")[0] ?? h.reason)})`,
+    text: `hazard: ${HAZARD_LABEL[h.kind]} (${hazardClause(h)})`,
   }));
+
+/** The first clause of the segment's strong wind hazard on either tack, or null: a shake-out waits for it to pass. */
+const windHazardOf = (s: SegmentReport): string | null => {
+  const h = segmentHazards(s).find((x) => x.kind === "strongWind");
+  return h === undefined ? null : hazardClause(h);
+};
 
 /** What makes a change on this segment harder to do (spec §5), each flag with its reason in numbers. */
 const flagsOf = (s: SegmentReport): readonly SailFlag[] => [
@@ -264,5 +272,6 @@ export const scheduleSegments = (segments: readonly SegmentReport[]): readonly S
       required: deepest?.step ?? null,
       requiredReason: deepest?.reason ?? shown?.sail.reason ?? "No forecast",
       flags: flagsOf(s),
+      windHazard: windHazardOf(s),
     };
   });
