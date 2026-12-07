@@ -123,11 +123,12 @@ const FLAG_WORDS: Readonly<Record<SailFlag, string>> = { night: 'at night', bigS
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** One note per sail change: time, reason, flags in words, and the earlier time suggested before dusk if any. */
-function sailChangeNote(plan: SailSchedule, change: SailChange, s: SegmentReport): Record<string, unknown> {
+/** One note per sail change: which departure and segment, time, reason, flags in words, and the earlier time suggested before dusk if any. */
+function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): Record<string, unknown> {
   const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
   const title = `${change.kind === 'reef' ? 'Reef' : 'Shake out'}: ${stepName}`;
   const parts = [
+    `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
     `${utc(change.atIso)}.`,
     `${change.reason}.`,
     change.flags.length > 0 ? `${capitalized(change.flags.map((f) => FLAG_WORDS[f]).join(', '))}.` : '',
@@ -239,7 +240,7 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
             const s = departure.segments.find((seg) => seg.index === change.segmentIndex);
             if (s === undefined) continue;
             const noteId = randomUUID();
-            await resources.set('notes', noteId, sailChangeNote(departure.sailPlan, change, s));
+            await resources.set('notes', noteId, sailChangeNote(a, when, departure.sailPlan, change, s));
             written.push(`notes/${noteId}`);
           }
         } finally {
