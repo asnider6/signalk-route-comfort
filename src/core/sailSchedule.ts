@@ -237,8 +237,9 @@ const lighterFold = (
   });
   const check = checkHold(segments, pos, carried, p);
   if (!check.holds) return keep(check.why, false);
-  if (s.night && p.holdReefsUntilDaylight) return keep("kept: held until first light", true);
   const target = check.target;
+  if (s.night && p.holdReefsUntilDaylight)
+    return keep(`kept: held until first light; the ${stepName(p, target)} would hold for ${hoursPhrase(p.minHoldHours)}`, true);
   const lightHeld = f.waitingForLight ? "; held until first light" : "";
   return {
     ...f,

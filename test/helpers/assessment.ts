@@ -1,4 +1,4 @@
-/** A stored (schema 2) assessment for plugin tests, and builders for the departures in it. */
+/** A stored (schema 3) assessment for plugin tests, and builders for the departures in it. */
 import { randomUUID } from 'node:crypto';
 import { departureStatus, summarizeDeparture } from '../../src/core/departure';
 import { scheduleSegments, type SegmentReport } from '../../src/core/report';

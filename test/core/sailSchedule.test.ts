@@ -131,6 +131,7 @@ describe("sailSchedule", () => {
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 4 });
     expect(s.changes[0]?.reason).toContain("held until first light");
     expect(s.carried.slice(0, 5)).toEqual([1, 1, 1, 1, 0]);
+    expect(s.holds[0]?.reason).toBe("kept: held until first light; the Full sail would hold for 2 h");
   });
 
   it("shakes out at night when holding until daylight is off", () => {
