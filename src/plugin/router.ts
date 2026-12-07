@@ -1,5 +1,5 @@
 /**
- * REST routes at the plugin's own path (design §10). Signal K makes plugin routes admin-only by default;
+ * REST routes at the plugin's own path. Signal K makes plugin routes admin-only by default;
  * crew can run and read assessments, so these are opened to readwrite and readonly users.
  */
 import type { PluginRouter } from '@signalk/server-api';

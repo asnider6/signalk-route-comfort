@@ -71,7 +71,7 @@ describe('createStore', () => {
     expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
   });
 
-  it('skips a file that is JSON but not an assessment, and still saves (M6 review)', async () => {
+  it('skips a file that is JSON but not an assessment, and still saves', async () => {
     const dir = tempDir();
     const store = createStore(dir);
     writeFileSync(join(dir, `${randomUUID()}.json`), JSON.stringify({ hello: 'world' }));
@@ -88,7 +88,7 @@ describe('createStore', () => {
     ranking: [],
   });
 
-  it('does not list or get a schema 1 document (Review Focus 3)', async () => {
+  it('does not list or get a schema 1 document', async () => {
     const dir = tempDir();
     const old = v1();
     writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));

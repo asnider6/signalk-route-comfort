@@ -1,5 +1,5 @@
 /**
- * The ETA chain along a route (design §8.1, §15.4, §15.5, §15.8, §15.9, §15.11).
+ * The ETA chain along a route.
  * Each segment starts when the previous one ends; how fast it goes depends on the wind there and then.
  */
 import { angleDiffRad, wrap2Pi, wrapPi } from './angles';
@@ -91,7 +91,7 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
   const bearing = segment.bearingRad;
   const fixed = kn(params.fallbackSpeedMps);
   const { twsMps, twdRad } = c;
-  // Unreachable from buildTimeline, whose lookup only passes points with wind (§15.22); kept for the type narrowing.
+  // Unreachable from buildTimeline, whose lookup only passes points with wind; kept for the type narrowing.
   if (twsMps === null || twdRad === null) {
     return motoring(bearing, 0, params, `No wind data: motoring at ${fixed} assumed`);
   }
@@ -117,7 +117,7 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
     const best = mode === 'tacking' ? up : down;
     if (tooSlow(best.boatSpeedMps)) return motoring(bearing, twa, params, slowNote(best.boatSpeedMps, best.angleRad));
     const sailed = split(mode, twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
-    // §15.14: what sets the ETA is the speed made good along the leg, not the boat speed.
+    // What sets the ETA is the speed made good along the leg, not the boat speed.
     if (tooSlow(sailed.alongLegSpeedMps)) {
       const angle = Math.round(radToDeg(best.angleRad));
       return motoring(
@@ -143,12 +143,12 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
 const hasWind = (c: PointConditions): boolean =>
   c.twsMps !== null && c.twdRad !== null && Number.isFinite(c.twsMps) && Number.isFinite(c.twdRad);
 
-/** §15.19: no usable wind and no wave data at all is what the end of a model's horizon looks like. */
+/** No usable wind and no wave data at all is what the end of a model's horizon looks like. */
 const hasData = (c: PointConditions): boolean => hasWind(c) || c.waves !== null || c.combinedHsM !== null;
 
 /**
- * §15.22: wind is the primary input, so a point without it is unknown, exactly like a time past the forecast.
- * Waves alone never make a segment rateable: an unknown is never shown as easy (§15.9).
+ * Wind is the primary input, so a point without it is unknown, exactly like a time past the forecast.
+ * Waves alone never make a segment rateable: an unknown is never shown as easy.
  */
 const NO_FORECAST = 'No forecast for this time';
 const NO_WIND = 'No wind forecast for this time';

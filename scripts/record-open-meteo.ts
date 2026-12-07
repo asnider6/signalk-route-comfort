@@ -1,8 +1,8 @@
 /**
- * Records raw Open-Meteo responses as test fixtures (design §9.1). Not part of the test suite:
+ * Records raw Open-Meteo responses as test fixtures. Not part of the test suite:
  * run by hand with `npx tsx scripts/record-open-meteo.ts [name ...]`, then review the diff before committing.
  * With names, only those fixtures are re-recorded (re-record marine and wind on the same UTC day so their
- * hours line up). Requests mirror what the source sends: pinned models (§15.15, §15.16, §15.20), sea cells,
+ * hours line up). Requests mirror what the source sends: pinned models, sea cells,
  * m/s, UTC unix time.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -63,9 +63,9 @@ async function main(): Promise<void> {
   const all = Object.values(POINTS);
   await save('marine-batch', marineUrl(all));
   await save('wind-batch', windUrl(all));
-  // Near-shore nulls: Port Angeles harbor with nearest-cell selection returns all-null wave data (§9.1).
+  // Near-shore nulls: Port Angeles harbor with nearest-cell selection returns all-null wave data.
   await save('marine-port-angeles-nearest', marineUrl([PORT_ANGELES], 'nearest'));
-  // The ECMWF WAM fallback for hours MeteoFrance has no wave data (§15.20): total wave height only.
+  // The ECMWF WAM fallback for hours MeteoFrance has no wave data: total wave height only.
   await save('marine-ecmwf-port-angeles', ecmwfUrl([PORT_ANGELES]));
   await save('meta-meteofrance_wave', metaUrl('meteofrance_wave'));
   await save('meta-ncep_gfs013', metaUrl('ncep_gfs013'));

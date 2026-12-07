@@ -12,7 +12,7 @@ describe("assessOption", () => {
   it("composes the record, hazards, discomfort and description for the same input", () => {
     const a = assessOption(quietInput(), MODERATE, defaultSailPlanConfig());
     expect(a.option).toEqual(quietInput().option);
-    // Review I4: the boat is stored once, at assessment.boat, not copied into every option's record.
+    // The boat is stored once, at assessment.boat, not copied into every option's record.
     expect("boat" in a.conditions).toBe(false);
     expect(a.hazards).toEqual([]);
     expect(DISCOMFORT_KINDS.map((k) => a.discomfort[k].kind)).toEqual(DISCOMFORT_KINDS);
@@ -126,7 +126,7 @@ describe("withCarriedSail", () => {
 });
 
 describe("scheduleSegments", () => {
-  it("knows the wind on a segment with wind but no wave forecast (spec §5, amended 2026-12-07)", () => {
+  it("knows the wind on a segment with wind but no wave forecast", () => {
     const input = quietInput();
     const windOnly = assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE, defaultSailPlanConfig());
     const [s] = scheduleSegments([segment(0, { options: [windOnly] })]);

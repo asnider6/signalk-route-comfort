@@ -172,7 +172,7 @@ describe('departureCards', () => {
 });
 
 describe('creditLine', () => {
-  it('credits Open-Meteo under CC BY 4.0 and the provider behind each model used (design §9.1)', () => {
+  it('credits Open-Meteo under CC BY 4.0 and the provider behind each model used', () => {
     expect(creditLine(['meteofrance_wave', 'gfs_seamless', 'ecmwf_wam025'])).toBe(
       'Forecast data from Open-Meteo.com, CC BY 4.0, free for non-commercial use only. ' +
         'Models: Météo-France (meteofrance_wave), NOAA (gfs_seamless), ECMWF (ecmwf_wam025).',
@@ -265,7 +265,7 @@ describe('segmentRows', () => {
     expect(working.find((w) => w.group === 'Wind' && w.label === 'True wind speed')?.provenance).toBe('forecast');
   });
 
-  it("reads the boat's figures for the working from the assessment's one copy of the boat (review I4)", () => {
+  it("reads the boat's figures for the working from the assessment's one copy of the boat", () => {
     const other = resolveBoat({ settings: { loaM: 9.5 }, signalK: {}, model: null, assumedGmM: 1 });
     const working = segmentRows(d, {}, TZ, other)[0]?.working ?? [];
     expect(working.find((w) => w.group === 'Boat' && w.label === 'Length overall')).toMatchObject({ value: '9.5 m', provenance: 'settings' });

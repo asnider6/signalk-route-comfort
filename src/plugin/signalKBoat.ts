@@ -1,5 +1,5 @@
 /**
- * The boat's own figures from Signal K (design §7.2). Read only: getSelfPath is called once per assessment,
+ * The boat's own figures from Signal K. Read only: getSelfPath is called once per assessment,
  * and every value is checked here, because Signal K is outside our control.
  */
 import { mapSignalKKeel, type BoatSources } from '../core/boat';

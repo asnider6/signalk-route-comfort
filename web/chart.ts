@@ -1,5 +1,5 @@
 /**
- * The discomfort strip's geometry (design 2026-12-03 §12): one lane per discomfort kind, a cell per segment,
+ * The discomfort strip's geometry: one lane per discomfort kind, a cell per segment,
  * and a tick per hazard. Pure: no DOM, no Preact.
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';

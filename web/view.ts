@@ -1,5 +1,5 @@
 /**
- * The view model (design 2026-12-03 §13, §15.21): turns a stored assessment into what the page shows.
+ * The view model: turns a stored assessment into what the page shows.
  * Pure and framework-free: no Preact, no DOM, no clock. Components only render what this returns.
  * Safety and discomfort are kept apart, and missing data reads as unknown, never as the lowest level.
  */
@@ -117,7 +117,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 const PART_ONLY = ' (forecast part only)';
 const NONE_IN_PART = 'None in the forecast part';
 
-/** For a departure past the forecast, a figure covers the forecast part only and must say so (§15.9). */
+/** For a departure past the forecast, a figure covers the forecast part only and must say so. */
 const partial = (label: string | null, complete: boolean): string => {
   if (complete) return label ?? 'None';
   return label === null ? NONE_IN_PART : `${label}${PART_ONLY}`;
@@ -453,7 +453,7 @@ const waveLines = (c: StoredConditions): readonly WorkingLine[] => {
   ];
 };
 
-/** The boat's figures come from the assessment's one copy of the profile (review I4). */
+/** The boat's figures come from the assessment's one copy of the profile. */
 const boatLines = (c: StoredConditions, boat: BoatProfile): readonly WorkingLine[] => [
   line('Boat', 'Heading', `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, 'computed'),
   line('Boat', 'Boat speed', `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, 'computed'),
@@ -616,7 +616,7 @@ export interface CreditParts {
   readonly after: string;
 }
 
-/** The CC BY 4.0 credit the data's licence requires (design §9.1), in parts so the page can link Open-Meteo. */
+/** The CC BY 4.0 credit the data's licence requires, in parts so the page can link Open-Meteo. */
 export const creditParts = (models: readonly string[]): CreditParts => ({
   before: 'Forecast data from ',
   link: 'Open-Meteo.com',

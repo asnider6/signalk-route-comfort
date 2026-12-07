@@ -1,5 +1,5 @@
 /**
- * Open-Meteo sea-state source (design §9, §9.1, §15.12, §15.15, §15.16, §15.19).
+ * Open-Meteo sea-state source.
  * Fetches per 0.25° cell, converts to SI and radians, and answers lookups by linear interpolation in time.
  */
 import { interpolateAngleRad, wrap2Pi } from '../core/angles';
@@ -15,7 +15,7 @@ const metaUrl = (model: string): string => `https://api.open-meteo.com/data/${mo
 
 export const WAVE_MODEL = 'meteofrance_wave';
 export const DEFAULT_WIND_MODEL = 'gfs_seamless';
-/** Blends have no meta.json of their own; report their main component's run, marked approximate (§15.16). */
+/** Blends have no meta.json of their own; report their main component's run, marked approximate. */
 const WIND_META: Record<string, string> = { gfs_seamless: 'ncep_gfs013' };
 
 const CELL_DEG = 0.25;
@@ -38,7 +38,7 @@ interface Hour {
   twdRad: number | null;
   gustMps: number | null;
   combinedHsM: number | null;
-  /** Set when combinedHsM came from the ECMWF fallback (§15.20). */
+  /** Set when combinedHsM came from the ECMWF fallback. */
   combinedHsSource?: string;
   /** null when every per-system variable is null at this hour. */
   waves: WaveSystem[] | null;
@@ -57,7 +57,7 @@ function cellOf(pos: LatLon): LatLon {
   return { lat: snap(pos.lat), lon: lon >= 180 ? lon - 360 : lon };
 }
 
-/** The 0.25° cell containing pos (design §9). */
+/** The 0.25° cell containing pos. */
 export function cellKey(pos: LatLon): string {
   const c = cellOf(pos);
   return `${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
@@ -109,7 +109,7 @@ function parseMarine(h: Hourly): Map<number, Pick<Hour, 'combinedHsM' | 'waves'>
         const [heightM, periodS, dir] = [c.height[i], c.period[i], c.dir[i]];
         if (heightM == null || periodS == null || dir == null) continue;
         const s: WaveSystem = { kind: c.kind, heightM, periodS, fromRad: wrap2Pi(degToRad(dir)) };
-        // Open-Meteo reports calm partitions as height 0 / period 0 (§9.1): drop anything invalid.
+        // Open-Meteo reports calm partitions as height 0 / period 0: drop anything invalid.
         if (isValidWaveSystem(s)) waves.push(s);
       }
     }
@@ -134,7 +134,7 @@ function parseWind(h: Hourly): Map<number, Pick<Hour, 'twsMps' | 'twdRad' | 'gus
   return out;
 }
 
-/** Hours present in both APIs only: past the marine horizon there is no forecast, not "no waves" (§9.1). */
+/** Hours present in both APIs only: past the marine horizon there is no forecast, not "no waves". */
 function merge(marine: ReturnType<typeof parseMarine>, wind: ReturnType<typeof parseWind>, fetchedAtMs: number): Series {
   const timesMs = [...marine.keys()].filter((t) => wind.has(t)).sort((a, b) => a - b);
   const hours = timesMs.map((t) => ({ ...(wind.get(t) as Hour), ...(marine.get(t) as Hour) }));
@@ -204,7 +204,7 @@ function at(series: Series, timeMs: number): PointConditions | undefined {
   };
   const source = nearer(a, b, f).combinedHsSource ?? nearer(b, a, f).combinedHsSource;
   if (source !== undefined && c.combinedHsM !== null) c.combinedHsSource = source;
-  // §15.19: nothing usable at all is the end of the forecast, not a calm.
+  // Nothing usable at all is the end of the forecast, not a calm.
   const noWind = c.twsMps === null || c.twdRad === null;
   return noWind && c.waves === null && c.combinedHsM === null ? undefined : c;
 }
@@ -215,7 +215,7 @@ export interface OpenMeteoDeps {
   fetch: typeof fetch;
   now: () => number;
   cacheMinutes: number;
-  /** Open-Meteo forecast model for wind (§15.16). */
+  /** Open-Meteo forecast model for wind. */
   windModel?: string;
   /** Give up on a request after this long, body included. A stalled boat link must not hold the assessment lock. */
   timeoutMs?: number;
@@ -223,7 +223,7 @@ export interface OpenMeteoDeps {
 
 export const DEFAULT_TIMEOUT_MS = 20_000;
 
-/** Fallback for the combined height only, where MeteoFrance has no wave data (§15.20). */
+/** Fallback for the combined height only, where MeteoFrance has no wave data. */
 const FALLBACK_MODEL = 'ecmwf_wam025';
 const FALLBACK_LABEL = 'ECMWF WAM';
 const HOUR_MS = 3_600_000;
@@ -270,13 +270,13 @@ const asList = (body: unknown): unknown[] => (Array.isArray(body) ? body : [body
 interface Cell extends Series {
   /** The last hour this fetch asked for: 23:00 UTC of its last forecast day. */
   coverEndMs: number;
-  /** Run time per model of the data in this cell, captured when it was fetched (design §9: keyed by run). */
+  /** Run time per model of the data in this cell, captured when it was fetched. */
   runs: Record<string, string | null>;
 }
 
 /**
  * The point requested for a cell: the first route point seen in it, to 0.01°. Cell centres can fall on land,
- * even on a mountain (Port Angeles's is 1239 m up in the Olympics, §9.1); a route point is at sea.
+ * even on a mountain (Port Angeles's is 1239 m up in the Olympics); a route point is at sea.
  */
 const requestPoint = (p: LatLon): LatLon => ({ lat: Number(p.lat.toFixed(2)), lon: Number(p.lon.toFixed(2)) });
 
@@ -294,7 +294,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       const t = meta.last_run_initialisation_time;
       return typeof t === 'number' && Number.isFinite(t) ? new Date(t * 1000).toISOString() : null;
     } catch {
-      return null; // Unknown, never guessed (§15.15).
+      return null; // Unknown, never guessed.
     }
   }
 
@@ -323,7 +323,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
   }
 
   /**
-   * §15.20: for hours where MeteoFrance has no wave data at all, fill only the combined height from ECMWF WAM.
+   * For hours where MeteoFrance has no wave data at all, fill only the combined height from ECMWF WAM.
    * Best effort: if the fallback fails, those hours keep the plain no-wave-data result.
    */
   async function fillFromFallback(pts: LatLon[], series: Series[], days: number): Promise<void> {
@@ -360,7 +360,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       const nowMs = deps.now();
       const startOfDay = Math.floor(nowMs / DAY_MS) * DAY_MS;
       // Hourly data ends at 23:00 UTC of the last day: add an hour so a window ending after 23:00 is covered.
-      // Wind past the marine horizon can't be used (§9.1), so both APIs ask for the same days.
+      // Wind past the marine horizon can't be used, so both APIs ask for the same days.
       const days = Math.min(MARINE_MAX_DAYS, Math.max(1, Math.ceil((window.endMs + HOUR_MS - startOfDay) / DAY_MS)));
       const coverEndMs = startOfDay + days * DAY_MS - HOUR_MS;
 

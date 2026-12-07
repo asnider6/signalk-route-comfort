@@ -1,5 +1,5 @@
 export interface AdvisoryBannerProps {
-  /** Names the forecast models and their run times (design §4: never hide where the numbers came from). */
+  /** Names the forecast models and their run times. */
   readonly advisory: string;
   readonly warnings: readonly string[];
   /** Which of the boat's figures are estimates, or null. */

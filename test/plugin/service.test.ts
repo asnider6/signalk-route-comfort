@@ -145,7 +145,7 @@ describe('createService.assess', () => {
     expect(e.message).toContain('nowhere');
   });
 
-  it('400s a route with fewer than two distinct points, with the reason (Review Focus 4)', async () => {
+  it('400s a route with fewer than two distinct points, with the reason', async () => {
     const e = await failure(setup().service.assess({ routeId: 'single' }));
     expect(e.status).toBe(400);
     expect(e.message).toBe('route needs at least two distinct points');
@@ -185,7 +185,7 @@ describe('createService.assess', () => {
     expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
   });
 
-  it('runs one assessment at a time and says so to a second caller (M6 review)', async () => {
+  it('runs one assessment at a time and says so to a second caller', async () => {
     const { service } = setup();
     const first = service.assess({ routeId: 'puget' });
     const e = await failure(service.assess({ routeId: 'puget' }));

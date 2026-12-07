@@ -5,7 +5,7 @@ export interface ModelRun {
   model: string;
   /** ISO time the model run was initialised; null when it can't be determined. Never guessed. */
   runTime: string | null;
-  /** True when the model is a blend and runTime is that of its main component (design §15.16). */
+  /** True when the model is a blend and runTime is that of its main component. */
   approximate: boolean;
 }
 
@@ -25,6 +25,6 @@ export interface ForecastGrid {
 }
 
 export interface SeaStateSource {
-  /** Fetch (or reuse cached) forecasts for every point over the window, then answer lookups from memory (§15.12). */
+  /** Fetch (or reuse cached) forecasts for every point over the window, then answer lookups from memory. */
   prepare(points: LatLon[], window: { startMs: number; endMs: number }): Promise<ForecastGrid>;
 }

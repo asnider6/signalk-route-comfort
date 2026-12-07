@@ -1,6 +1,6 @@
 /**
  * One segment's assessment: the conditions record, safety hazards, discomfort by kind and the on-board
- * description, per sailed option, plus the choice between tacks (design 2026-12-03 §12).
+ * description, per sailed option, plus the choice between tacks.
  */
 import type { BoatProfile } from "./boat";
 import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
@@ -16,7 +16,7 @@ import type { LatLon } from "./types";
 
 /**
  * The record as stored and returned: everything but the boat, which the assessment holds once (`assessment.boat`).
- * A copy per option tripled the stored documents (review I4).
+ * A copy per option tripled the stored documents.
  */
 export type StoredConditions = Omit<ConditionsRecord, "boat">;
 
@@ -26,7 +26,7 @@ export interface AssessedOption {
   readonly hazards: readonly Hazard[];
   readonly discomfort: DiscomfortSet;
   readonly onBoard: string;
-  /** The sail step for this option: required before the plan is smoothed, carried after (spec 2026-12-06 §5). */
+  /** The sail step for this option: required before the plan is smoothed, carried after. */
   readonly sail: SailAtSegment;
 }
 
@@ -82,7 +82,7 @@ const compareOptions = (a: AssessedOption, b: AssessedOption): number =>
 
 /**
  * Fewer/less severe hazards (worst severity, then count), then lower worst discomfort (LEVEL_RANK), then the
- * longer tack, then starboard (v1 §15.5: both tacks make the same speed along the leg). -1 for no options.
+ * longer tack, then starboard. -1 for no options.
  */
 export function chooseOption(options: readonly AssessedOption[]): number {
   return options.reduce(
@@ -146,7 +146,7 @@ export interface TackHazard extends Hazard {
 }
 
 /**
- * A segment's hazards across every option, each kind at its worst severity, tagged with its tack (review C1). On a
+ * A segment's hazards across every option, each kind at its worst severity, tagged with its tack. On a
  * tacking or gybing segment the boat sails both tacks, so a hazard on either one is a hazard of the segment. A tie
  * goes to the option shown (the recommended one unless given), so a single-option segment is unchanged.
  */
@@ -163,7 +163,7 @@ export function segmentHazards(s: SegmentReport, shown: number = s.recommended):
 }
 
 /**
- * How much of a segment's forecast the checks could use: the one gap rule (reviews I1, I2). Every layer (rows, lanes,
+ * How much of a segment's forecast the checks could use: the one gap rule. Every layer (rows, lanes,
  * Freeboard, the departure's unknown hours, completeness, badge and headline) reads it, because a chart or table
  * with no mark over a gap reads as calm.
  * - missing: no forecast for the segment, or nothing known about its discomfort (every kind unknown) and no hazard;
@@ -246,7 +246,7 @@ const windHazardOf = (s: SegmentReport): string | null => {
   return h === undefined ? null : hazardClause(h);
 };
 
-/** What makes a change on this segment harder to do (spec §5), each flag with its reason in numbers. */
+/** What makes a change on this segment harder to do, each flag with its reason in numbers. */
 const flagsOf = (s: SegmentReport): readonly SailFlag[] => [
   ...(s.options[s.recommended]?.conditions.night === true ? [{ kind: "night", text: "at night" } as const] : []),
   ...bigSeaFlag(s.options),
@@ -254,9 +254,9 @@ const flagsOf = (s: SegmentReport): readonly SailFlag[] => [
 ];
 
 /**
- * What the reefing schedule needs from each segment (spec 2026-12-06 §5). Tacks sail the same true wind angle, so
+ * What the reefing schedule needs from each segment. Tacks sail the same true wind angle, so
  * they normally agree; if not, the deeper step is required. Only a segment with no wind splits the plan: sail choice
- * rests on wind, so a wave-only gap keeps its plan (spec §5, amended 2026-12-07).
+ * rests on wind, so a wave-only gap keeps its plan.
  */
 export const scheduleSegments = (segments: readonly SegmentReport[]): readonly ScheduleSegment[] =>
   segments.map((s): ScheduleSegment => {

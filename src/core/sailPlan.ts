@@ -1,5 +1,5 @@
 /**
- * The sail step each segment option needs (spec 2026-12-06 §4–§5): the first step whose heel stays
+ * The sail step each segment option needs: the first step whose heel stays
  * within the skipper's tolerance when sailing to windward, or the true-wind reef points downwind.
  * Pure: reads the conditions record and the plan; thresholds come in as an argument.
  */

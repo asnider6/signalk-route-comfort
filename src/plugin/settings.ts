@@ -1,5 +1,5 @@
 /**
- * Plugin settings (design §10): what the user sets in the Admin UI, in knots, degrees and nautical miles,
+ * Plugin settings: what the user sets in the Admin UI, in knots, degrees and nautical miles,
  * and their conversion to the core's SI config. Units are converted here and nowhere else.
  */
 import type { AssessConfig } from '../core/assess';
@@ -132,7 +132,7 @@ export interface PluginSettings {
   departureOffsetsHours: number[];
   maxPassageHours: number;
   cacheMinutes: number;
-  /** Open-Meteo forecast model for wind (§15.16). */
+  /** Open-Meteo forecast model for wind. */
   windModel: string;
   writeFreeboard: boolean;
 }
@@ -172,7 +172,7 @@ const OPTIONAL_BOAT_KEYS: ReadonlySet<string> = new Set([
   'rollPeriodS',
 ] satisfies readonly (keyof PluginSettings['boat'])[]);
 
-/** An optional boat setting saved as null (a cleared field in the Admin UI) is one that was not entered (review I5). */
+/** An optional boat setting saved as null (a cleared field in the Admin UI) is one that was not entered. */
 const withoutNullOptionals = (boat: Readonly<Record<string, unknown>>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(boat).filter(([k, v]) => !(v === null && OPTIONAL_BOAT_KEYS.has(k))));
 

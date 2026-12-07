@@ -49,7 +49,7 @@ describe('createAssessmentProvider', () => {
     await expect(provider.methods.deleteResource(a.id)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('reads a dotted property path the way the server passes it, wrapped in { value } (M6 review)', async () => {
+  it('reads a dotted property path the way the server passes it, wrapped in { value }', async () => {
     const { provider, a } = await setup();
     expect(await provider.methods.getResource(a.id, 'routeId')).toEqual({ value: a.routeId });
     expect(await provider.methods.getResource(a.id, 'forecast.provider')).toEqual({ value: 'Open-Meteo' });

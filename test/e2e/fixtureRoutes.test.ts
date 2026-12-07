@@ -31,7 +31,7 @@ const config: AssessConfig = {
   sailPlan: defaultSailPlanConfig(),
 };
 
-/** What the plugin will do: prepare the forecast for every segment midpoint, then assess (§15.12). */
+/** What the plugin will do: prepare the forecast for every segment midpoint, then assess. */
 async function assess(route: LatLon[], departures: number[], fake: Fake = fakeFetch()): Promise<RouteAssessment> {
   const mids = segmentRoute(route, config.segmentMaxLengthM).map((s) => s.mid);
   const grid = await createOpenMeteoSource({ fetch: fake.fetch, now: () => T0, cacheMinutes: 60 }).prepare(mids, {
@@ -93,14 +93,14 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     expectHonestReasons(r);
   });
 
-  it('gets small real waves in the Sound from MFWAM, not nulls (design §9.1)', async () => {
+  it('gets small real waves in the Sound from MFWAM, not nulls', async () => {
     const r = await assess(route, departures);
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
     expect(inner.length).toBeGreaterThan(0);
     for (const s of inner) expect(s.options[s.recommended]?.conditions.waves).not.toBeNull();
   });
 
-  it('falls back to ECMWF WAM\'s combined height where MeteoFrance has no data (design §15.20)', async () => {
+  it('falls back to ECMWF WAM\'s combined height where MeteoFrance has no data', async () => {
     const fake = fakeFetch({ marine: { puget: fixture('marine-port-angeles-nearest') } });
     const r = await assess(route, departures, fake);
     const inner = r.departures[0]?.segments.filter((s) => servedBy(s.mid) === 'puget') ?? [];
@@ -111,7 +111,7 @@ describe('Puget Sound: Shilshole → Point Wilson → Port Angeles → Neah Bay'
     expectHonestReasons(r);
   });
 
-  it('says "No wave forecast here" where no model has wave data (Review Focus 2)', async () => {
+  it('says "No wave forecast here" where no model has wave data', async () => {
     const fake = fakeFetch({
       marine: { puget: fixture('marine-port-angeles-nearest') },
       failWhere: { ecmwf_wam025: 500 },

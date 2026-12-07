@@ -23,7 +23,7 @@ export interface PointConditions {
   twdRad: number | null;
   gustMps: number | null;
   combinedHsM: number | null;
-  /** Where combinedHsM came from when it isn't the primary wave model (design §15.20), e.g. "ECMWF WAM". */
+  /** Where combinedHsM came from when it isn't the primary wave model, e.g. "ECMWF WAM". */
   combinedHsSource?: string;
   /** null means there is no wave data at this point (sheltered water or outside the wave model). */
   waves: WaveSystem[] | null;

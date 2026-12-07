@@ -32,7 +32,7 @@ export interface FitResult {
 /** Keel dummies, in coefficient order; fin is the baseline. */
 const KEEL_DUMMIES = ['bulb', 'wing', 'long', 'lifting'] as const;
 
-/** Each target's formulas, best first (spec §7.4). */
+/** Each target's formulas, best first. */
 const SPECS: readonly { readonly target: Target; readonly variants: readonly (readonly Predictor[])[] }[] = [
   { target: 'lwlM', variants: [['loaM', 'designYear'], ['loaM']] },
   { target: 'beamM', variants: [['loaM', 'lwlM'], ['loaM', 'designYear'], ['loaM']] },

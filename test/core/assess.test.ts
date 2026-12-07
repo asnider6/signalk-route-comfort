@@ -89,7 +89,7 @@ describe('assessRoute', () => {
     expect(r.departures[0]?.summary.complete).toBe(false);
   });
 
-  it('says when there is no wave data and never reads it as calm (Review Focus 2)', () => {
+  it('says when there is no wave data and never reads it as calm', () => {
     const sheltered: ConditionsLookup = () => ({ ...westerly, combinedHsM: null, waves: null });
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, sheltered);
     const s = r.departures[0]?.segments[0];
@@ -99,7 +99,7 @@ describe('assessRoute', () => {
     expect(option?.discomfort.seasickness.level).toBe('unknown');
   });
 
-  it('never calls a point with no wind and no wave data easy (M4 review, design §15.19)', () => {
+  it('never calls a point with no wind and no wave data easy', () => {
     const nothing: ConditionsLookup = () => ({
       twsMps: null,
       twdRad: null,
@@ -116,7 +116,7 @@ describe('assessRoute', () => {
     expect(r.departures[0]?.status.safetyLabel).not.toBe('No hazards found');
   });
 
-  it('never calls a point with waves but no wind easy: unknown, and the departure incomplete (design §15.22)', () => {
+  it('never calls a point with waves but no wind easy: unknown, and the departure incomplete', () => {
     const wavesOnly: ConditionsLookup = () => ({ ...westerly, twsMps: null, twdRad: null, gustMps: null });
     const r = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, wavesOnly);
     for (const s of r.departures[0]?.segments ?? []) {
@@ -127,7 +127,7 @@ describe('assessRoute', () => {
     expect(r.departures[0]?.summary.complete).toBe(false);
   });
 
-  it('does not call a sea calm when only the combined height is known (design §15.19)', () => {
+  it('does not call a sea calm when only the combined height is known', () => {
     const combinedOnly: ConditionsLookup = () => ({ ...westerly, combinedHsM: 2.8, waves: [] });
     const s = assessRoute(loadFixtureRoute('puget-sound'), [T0], config, combinedOnly).departures[0]?.segments[0];
     const option = s?.options[s.recommended];
@@ -135,7 +135,7 @@ describe('assessRoute', () => {
     expect(option?.discomfort.seasickness.level).toBe('unknown');
   });
 
-  it('assesses a 200 nm route × 4 departures in under a second (§4)', () => {
+  it('assesses a 200 nm route × 4 departures in under a second', () => {
     const start: LatLon = { lat: 45, lon: -125 };
     const route: LatLon[] = [0, 50, 100, 150, 200].map((nm) => ({ lat: start.lat - nmToM(nm) / 111195.08, lon: start.lon }));
     const t = performance.now();
@@ -210,7 +210,7 @@ describe('assessRoute: the sail plan', () => {
     expect(motoring?.sailing).toBe(false);
   });
 
-  it('keeps a sail plan where the wind is known but the waves are not (spec §5, amended 2026-12-07)', () => {
+  it('keeps a sail plan where the wind is known but the waves are not', () => {
     const noWaves: ConditionsLookup = (p, t) => ({ ...lull(p, t), combinedHsM: null, waves: null } as PointConditions);
     const d = assessRoute(route, [T0], config, noWaves).departures[0];
     expect(d?.sailPlan.unknown).toEqual([]);

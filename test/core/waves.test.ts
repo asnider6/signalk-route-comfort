@@ -23,17 +23,17 @@ describe('deep-water wave quantities', () => {
     expect(wavelengthM(8)).toBeCloseTo(99.89, 2);
   });
 
-  it('computes steepness Hs/L, matching the spec example (2.4 m at 6 s → 0.043)', () => {
+  it('computes steepness Hs/L, matching the worked example (2.4 m at 6 s → 0.043)', () => {
     expect(steepness(2.4, 6)).toBeCloseTo(0.0427, 4);
   });
 });
 
 describe('encounterPeriod', () => {
-  it('§12 worked example: an 8 s sea at 6 kn heading into it gives Te ≈ 6.4 s', () => {
+  it('worked example: an 8 s sea at 6 kn heading into it gives Te ≈ 6.4 s', () => {
     expect(encounterPeriod(8, knToMps(6), 0, EPS).periodS).toBeCloseTo(6.4, 1);
   });
 
-  it('§12 worked example: an 8 s sea at 6 kn running with it gives Te ≈ 10.6 s', () => {
+  it('worked example: an 8 s sea at 6 kn running with it gives Te ≈ 10.6 s', () => {
     expect(encounterPeriod(8, knToMps(6), Math.PI, EPS).periodS).toBeCloseTo(10.6, 1);
   });
 

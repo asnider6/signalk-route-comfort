@@ -1,4 +1,4 @@
-/** Splits a route into short great-circle segments (design §8.1, §15.10). */
+/** Splits a route into short great-circle segments. */
 import { distanceM, initialBearingRad, intermediatePoint } from './geo';
 import type { LatLon } from './types';
 import { nmToM } from './units';

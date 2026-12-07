@@ -41,7 +41,7 @@ function assertIncreasing(values: number[], what: string, lineNos: number[]): vo
 }
 
 /**
- * A blank cell means "no data" (design §15.13): fill it by interpolating along its TWS column between the
+ * A blank cell means "no data": fill it by interpolating along its TWS column between the
  * nearest known rows on either side. With no known value on one side (e.g. tighter than the boat can point), 0.
  */
 function fillBlanks(raw: (number | null)[][], twaDeg: number[]): number[][] {

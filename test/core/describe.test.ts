@@ -184,7 +184,7 @@ describe("describeOnBoard: motion", () => {
     ).toBeNull();
   });
 
-  it("rolling: only when the roll rating is moderate or worse, so the row never says rolling over roll none (review I3)", () => {
+  it("rolling: only when the roll rating is moderate or worse, so the row never says rolling over roll none", () => {
     // A 2 m beam sea: whatever its size, the word follows the roll rating.
     const r = record({ wind: CALM, waves: [wave(2, 6, 90)] });
     const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
@@ -218,7 +218,7 @@ describe("describeOnBoard: motion", () => {
 
   it("corkscrewing: a bow and a quarter system, both from 1 m", () => {
     // Quarter is the larger so pitching stays out of it.
-    // These seas rate roll below moderate, so "rolling" is not among the words (review I3).
+    // These seas rate roll below moderate, so "rolling" is not among the words.
     expect(
       motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(1, 6, 45)] })),
     ).toBe("corkscrewing");

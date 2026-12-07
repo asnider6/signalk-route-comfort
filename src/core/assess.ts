@@ -1,7 +1,7 @@
 /**
  * Assess a route for several departures: segment → timeline → conditions, hazards, required sail and discomfort
  * per option → chosen tack → sail plan → heel at the step carried → departure summary and status. No score and no
- * ranking (design 2026-12-03 §12, sail plan spec 2026-12-06 §6).
+ * ranking.
  */
 import type { BoatProfile } from "./boat";
 import { departureStatus, summarizeDeparture, withTimeDifferences, type DepartureStatus, type DepartureSummary } from "./departure";

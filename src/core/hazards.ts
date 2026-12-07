@@ -1,5 +1,5 @@
 /**
- * Safety hazards by kind (design §9). A pure function from the conditions record to a list of
+ * Safety hazards by kind. A pure function from the conditions record to a list of
  * hazards, at most one per kind (the worst across wave systems). Every hazard carries a reason with
  * the actual numbers and a source. Thresholds come from `Thresholds`; none are hard-coded here.
  */

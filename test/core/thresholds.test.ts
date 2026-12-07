@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { MODERATE, RETIRED_THRESHOLDS, resolveThresholds, SCALED_KEYS, type Thresholds } from '../../src/core/thresholds';
 import { degToRad, knToMps } from '../../src/core/units';
 
-describe('MODERATE (design §8.3, §15.6)', () => {
-  it('uses the §8.3 wind and gust limits in m/s', () => {
+describe('MODERATE', () => {
+  it('uses the wind and gust limits in m/s', () => {
     expect(MODERATE.windWarningMps).toBeCloseTo(knToMps(30), 9);
     expect(MODERATE.gustWarningMps).toBeCloseTo(knToMps(35), 9);
   });
 
-  it('uses the §8.3 sea limits', () => {
+  it('uses the sea limits', () => {
     expect(MODERATE).toMatchObject({
       headCautionHsM: 1.5,
       headWarningHsM: 2.5,
@@ -44,7 +44,7 @@ describe('resolveThresholds', () => {
     expect(c.crossSeaMinHsM).toBeCloseTo(0.75, 12);
   });
 
-  it('keeps angles, the surf ratio, the roll window, minSystemHs and epsilon fixed (§15.7)', () => {
+  it('keeps angles, the surf ratio, the roll window, minSystemHs and epsilon fixed', () => {
     for (const preset of ['conservative', 'bold'] as const) {
       const t = resolveThresholds(preset);
       expect(t.crossSeaMinAngleRad).toBe(MODERATE.crossSeaMinAngleRad);
@@ -81,7 +81,7 @@ describe('resolveThresholds', () => {
     expect(() => resolveThresholds('moderate', { ridingWithWavesEpsilon: eps })).toThrow(RangeError);
   });
 
-  it.each([NaN, -1, Infinity])('rejects a %s override of any threshold (M4 review)', (v) => {
+  it.each([NaN, -1, Infinity])('rejects a %s override of any threshold', (v) => {
     expect(() => resolveThresholds('moderate', { windWarningMps: v })).toThrow(RangeError);
     expect(() => resolveThresholds('moderate', { minSystemHsM: v })).toThrow(RangeError);
   });
@@ -106,7 +106,7 @@ describe('resolveThresholds', () => {
     }
   });
 
-  it('rejects an override of the retired apparent-wind heel limits (sail plan spec §5)', () => {
+  it('rejects an override of the retired apparent-wind heel limits', () => {
     expect(RETIRED_THRESHOLDS).toContain('heelHighAwsMps');
     expect(() => resolveThresholds('moderate', { heelHighAwsMps: 10 } as unknown as Partial<Thresholds>)).toThrow(
       /unknown threshold "heelHighAwsMps"/,

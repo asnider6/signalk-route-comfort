@@ -8,7 +8,7 @@ import { PS37_PROFILE } from '../helpers/records';
 import { assessmentOf, calm, rated, T0, TZ } from '../helpers/web';
 
 /**
- * Review C1: on a tacking segment the boat sails both tacks, so a hazard on only one of them must reach every
+ * on a tacking segment the boat sails both tacks, so a hazard on only one of them must reach every
  * departure readout even when the other tack is recommended.
  */
 const rolling: Hazard = {

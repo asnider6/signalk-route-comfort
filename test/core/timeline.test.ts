@@ -78,7 +78,7 @@ describe('buildTimeline: sailing modes', () => {
     expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(5.41, 2);
   });
 
-  it('motors in light wind and says so (Review Focus 5)', () => {
+  it('motors in light wind and says so', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant(wind(2, 90)), params);
     expect(s?.mode).toBe('motoring');
     expect(mpsToKn(s?.alongLegSpeedMps ?? NaN)).toBeCloseTo(5, 9);
@@ -99,7 +99,7 @@ describe('buildTimeline: sailing modes', () => {
     expect(s?.notes.join(' ')).toMatch(/No polar: fixed 5\.0 kn/);
   });
 
-  it('treats a forecast with waves but no wind as unknown, like past the forecast (design §15.22)', () => {
+  it('treats a forecast with waves but no wind as unknown, like past the forecast', () => {
     const noWind = { ...wind(10, 90), twsMps: null, waves: [] };
     const [s] = buildTimeline(northLeg(5), T0, constant(noWind), params);
     expect(s?.mode).toBe('noForecast');
@@ -109,7 +109,7 @@ describe('buildTimeline: sailing modes', () => {
 });
 
 describe('buildTimeline: time', () => {
-  it('marks segments past the forecast as noForecast (Review Focus 3)', () => {
+  it('marks segments past the forecast as noForecast', () => {
     const lookup: ConditionsLookup = (_p, t) => (t < T0 + 3 * HOUR ? wind(10, 90) : undefined);
     const segs = buildTimeline(northLeg(40), T0, lookup, params);
     const late = segs.filter((s) => s.startMs >= T0 + 3 * HOUR);
@@ -146,7 +146,7 @@ describe('buildTimeline: time', () => {
   });
 });
 
-describe('buildTimeline: never an infinite ETA (M3 review, Review Focus 5)', () => {
+describe('buildTimeline: never an infinite ETA', () => {
   it('motors in a dead calm even when minSailSpeedMps is 0', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant(wind(0, 90)), { ...params, minSailSpeedMps: 0 });
     expect(s?.mode).toBe('motoring');
@@ -160,7 +160,7 @@ describe('buildTimeline: never an infinite ETA (M3 review, Review Focus 5)', () 
   });
 });
 
-describe('buildTimeline: no data is no forecast (design §15.19)', () => {
+describe('buildTimeline: no data is no forecast', () => {
   const empty: PointConditions = { twsMps: null, twdRad: null, gustMps: null, combinedHsM: null, waves: null };
 
   it('treats a point with no wind and no wave data as past the forecast', () => {
@@ -170,7 +170,7 @@ describe('buildTimeline: no data is no forecast (design §15.19)', () => {
     expect(s?.options).toEqual([]);
   });
 
-  it('treats waves without wind as unknown too, saying the wind is what is missing (design §15.22)', () => {
+  it('treats waves without wind as unknown too, saying the wind is what is missing', () => {
     const wavesOnly = { ...empty, waves: [] };
     const [s] = buildTimeline(northLeg(5), T0, constant(wavesOnly), params);
     expect(s?.mode).toBe('noForecast');
@@ -189,7 +189,7 @@ describe('buildTimeline: no data is no forecast (design §15.19)', () => {
   });
 });
 
-describe('buildTimeline: motoring check on made-good speed (design §15.14)', () => {
+describe('buildTimeline: motoring check on made-good speed', () => {
   const truncated = parsePolar('twa/tws;6;10;15\n45;4.5;5.8;6.4\n60;5;6.4;7\n100;5.4;6.6;7.4\n');
 
   it('motors dead downwind when gybing at 100° makes under 3 kn toward the mark', () => {
@@ -205,7 +205,7 @@ describe('buildTimeline: motoring check on made-good speed (design §15.14)', ()
   });
 });
 
-describe('buildTimeline: notes tell the truth (M3 review)', () => {
+describe('buildTimeline: notes tell the truth', () => {
   it('treats NaN wind speed from the source as no wind forecast', () => {
     const [s] = buildTimeline(northLeg(5), T0, constant({ ...wind(10, 90), twsMps: NaN, waves: [] }), params);
     expect(s?.mode).toBe('noForecast');

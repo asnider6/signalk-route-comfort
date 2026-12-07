@@ -1,5 +1,5 @@
 /**
- * The web app's only side effects: HTTP calls to the Signal K server and this plugin (design §10).
+ * The web app's only side effects: HTTP calls to the Signal K server and this plugin.
  * fetch is passed in, so the page and the tests share one implementation.
  */
 import type { Assessment } from '../src/plugin/store';

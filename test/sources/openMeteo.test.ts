@@ -44,7 +44,7 @@ describe('createOpenMeteoSource: conversion', () => {
     expect(c?.twsMps).toBeCloseTo(((raw.wind_speed_10m?.[0] ?? NaN) + (raw.wind_speed_10m?.[1] ?? NaN)) / 2, 9);
   });
 
-  it('interpolates a direction across north through 0°, not 180° (Review Focus 1)', async () => {
+  it('interpolates a direction across north through 0°, not 180°', async () => {
     const w = fixture('wind-offshore');
     const dirs = w.hourly.wind_direction_10m ?? [];
     dirs[0] = 350;
@@ -67,7 +67,7 @@ describe('createOpenMeteoSource: conversion', () => {
   });
 });
 
-describe('createOpenMeteoSource: near-shore data (Review Focus 2, design §9.1)', () => {
+describe('createOpenMeteoSource: near-shore data', () => {
   it('Puget Sound mid-channel returns small real waves, not null, and drops zero-period systems', async () => {
     const raw = fixture('marine-puget').hourly;
     const zeroHour = (raw.wind_wave_period ?? []).findIndex((p) => p === 0);
@@ -89,7 +89,7 @@ describe('createOpenMeteoSource: near-shore data (Review Focus 2, design §9.1)'
     expect(c?.twsMps).not.toBeNull();
   });
 
-  it('treats an hour with no wind and no waves as no forecast (design §15.19)', async () => {
+  it('treats an hour with no wind and no waves as no forecast', async () => {
     const w = fixture('wind-puget');
     w.hourly.wind_speed_10m = (w.hourly.wind_speed_10m ?? []).map(() => null);
     const grid = await source(
@@ -131,7 +131,7 @@ describe('createOpenMeteoSource: requests', () => {
     expect(grid.lookup(OFFSHORE, T0)?.twsMps).toBeCloseTo(10.61, 9);
   });
 
-  it('asks for enough forecast days to cover the window, up to the marine limit for both (§9.1)', async () => {
+  it('asks for enough forecast days to cover the window, up to the marine limit for both', async () => {
     const fake = fakeFetch();
     await source(fake).prepare([OFFSHORE], { startMs: T0, endMs: T0 + 30 * 24 * HOUR });
     const days = (path: string): string | null =>
@@ -172,7 +172,7 @@ describe('createOpenMeteoSource: cache', () => {
   });
 });
 
-describe('createOpenMeteoSource: meta (design §9, §15.15, §15.16)', () => {
+describe('createOpenMeteoSource: meta', () => {
   it('names the models and the run times', async () => {
     const grid = await source(fakeFetch()).prepare([OFFSHORE], WINDOW);
     expect(grid.meta.provider).toBe('Open-Meteo');
@@ -201,7 +201,7 @@ describe('createOpenMeteoSource: meta (design §9, §15.15, §15.16)', () => {
   });
 });
 
-describe('createOpenMeteoSource: M5 review fixes', () => {
+describe('createOpenMeteoSource: edge cases', () => {
   const DAY = 24 * HOUR;
 
   it('covers the last hour of a window that ends between 23:00 and midnight UTC', async () => {
@@ -232,14 +232,14 @@ describe('createOpenMeteoSource: M5 review fixes', () => {
     expect(grid.lookup(OFFSHORE, T0)?.twsMps).toBeCloseTo(10.61, 9);
   });
 
-  it('asks for sea cells for wind too, so inshore wind is not read over land (§9.1)', async () => {
+  it('asks for sea cells for wind too, so inshore wind is not read over land', async () => {
     const fake = fakeFetch();
     await source(fake).prepare([PUGET], WINDOW);
     const wind = new URL(fake.urls.find((u) => u.includes('/v1/forecast')) ?? '');
     expect(wind.searchParams.get('cell_selection')).toBe('sea');
   });
 
-  it('requests at a route point inside the cell, not the cell centre, which can be on land (§9.1)', async () => {
+  it('requests at a route point inside the cell, not the cell centre, which can be on land', async () => {
     const fake = fakeFetch();
     // Port Angeles harbor's 0.25° cell centre is (48.00, −123.50), 1239 m up in the Olympics.
     const harbor = { lat: 48.125, lon: -123.43 };
@@ -265,7 +265,7 @@ describe('createOpenMeteoSource: M5 review fixes', () => {
   });
 });
 
-describe('createOpenMeteoSource: ECMWF fallback (design §15.20)', () => {
+describe('createOpenMeteoSource: ECMWF fallback', () => {
   const nullMarine = { puget: fixture('marine-port-angeles-nearest') };
 
   it('fills the combined height from ECMWF WAM where MeteoFrance has no wave data, and names it', async () => {

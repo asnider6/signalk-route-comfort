@@ -1,5 +1,5 @@
 /**
- * Optional Freeboard notes and regions for flagged segments (design §10), drawn only when asked for and
+ * Optional Freeboard notes and regions for flagged segments, drawn only when asked for and
  * only if writeFreeboard is set. One departure is drawn at a time; drawing a route again replaces its notes.
  * Only `notes` and `regions` are ever written: never routes, waypoints or anything on the course.
  */

@@ -1,5 +1,5 @@
 /**
- * Runs one assessment end to end (design §7, §15.12): route → segments → forecast for every midpoint over
+ * Runs one assessment end to end: route → segments → forecast for every midpoint over
  * [earliest departure, latest departure + maxPassageHours] → assessRoute → stored document.
  */
 import { randomUUID } from 'node:crypto';

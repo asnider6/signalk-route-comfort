@@ -1,5 +1,5 @@
 /**
- * The recorded findings run (Neah Bay to Newport, 2026-12-03): raw forecast values per segment per departure.
+ * The recorded run (Neah Bay to Newport, 2026-12-03): raw forecast values per segment per departure.
  * The fixture holds one time per segment per departure, so the lookup ignores time.
  */
 import { readFileSync } from "node:fs";

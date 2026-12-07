@@ -1,5 +1,5 @@
 /**
- * Heel model calibrated from one reef point (spec §4). Heeling moment grows with wind pressure
+ * Heel model calibrated from one reef point. Heeling moment grows with wind pressure
  * (AWS²) and with the sail area's heeling fraction; the righting moment is taken as proportional
  * to sin φ · cos² φ, so sin φ / cos² φ = k · m · AWS², solved in closed form.
  */

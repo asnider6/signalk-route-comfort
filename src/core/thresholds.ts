@@ -1,5 +1,5 @@
 /**
- * Rule thresholds (design §8.3, §15.6, §15.7). All SI. These are untested starting points, meant to be tuned.
+ * Rule thresholds. All SI. These are untested starting points, meant to be tuned.
  */
 import { degToRad, knToMps } from './units';
 
@@ -43,9 +43,9 @@ export interface Thresholds {
   slamHighRatio: number;
   /** Downwind rolly when Hs is at least this. */
   rollyDownwindHsM: number;
-  /** Heel the skipper will carry: the sail plan reefs to stay within it (spec 2026-12-06 §5). */
+  /** Heel the skipper will carry: the sail plan reefs to stay within it. */
   heelToleranceRad: number;
-  /** Heel above this is moderate discomfort (spec 2026-12-06 §5). */
+  /** Heel above this is moderate discomfort. */
   heelModerateRad: number;
   /** A reef is chosen so the gust heel stays within the tolerance plus this margin. */
   gustMarginRad: number;
@@ -102,7 +102,7 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
 });
 
 /**
- * Threshold names the v1 rules used and the conditions-on-board rules do not (design 2026-12-03 §13).
+ * Threshold names the v1 rules used and the conditions-on-board rules do not.
  * An override with one of these names is no longer accepted; the settings layer can say so.
  */
 export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
@@ -115,12 +115,12 @@ export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
   'seasickMinHz',
   'seasickMaxHz',
   'seasickMinHsM',
-  // Heel now comes from the sail plan's heel model (spec 2026-12-06 §5).
+  // Heel now comes from the sail plan's heel model.
   'heelModerateAwsMps',
   'heelHighAwsMps',
 ]);
 
-/** The fields a preset scales (§15.7): wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
+/** The fields a preset scales: wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
 export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   'windWarningMps',
   'gustWarningMps',

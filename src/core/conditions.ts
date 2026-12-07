@@ -1,5 +1,5 @@
 /**
- * The conditions on board for one sailed option on one segment (design §8): what the boat meets,
+ * The conditions on board for one sailed option on one segment: what the boat meets,
  * with the boat's own figures alongside. Hazards, discomfort and the description all read this record.
  */
 import { wrapPi } from "./angles";
@@ -50,7 +50,7 @@ export interface ConditionsRecord {
   readonly wind: WindConditions | null;
   /** Valid systems at or above minSystemHsM. null when there is no breakdown by system. */
   readonly waves: readonly WaveConditions[] | null;
-  /** Set only when a combined height is known without a usable breakdown (v1 §15.23). */
+  /** Set only when a combined height is known without a usable breakdown. */
   readonly combinedOnly: {
     readonly hsM: number;
     readonly source: string | null;

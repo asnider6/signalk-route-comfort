@@ -81,7 +81,7 @@ describe('segmentMaxLengthM', () => {
   });
 });
 
-describe('segmentRoute: invalid positions (M3 review)', () => {
+describe('segmentRoute: invalid positions', () => {
   it.each([
     ['NaN latitude', { lat: NaN, lon: -122.4 }],
     ['latitude above 90°', { lat: 91, lon: -122.4 }],

@@ -1,4 +1,4 @@
-/** A fake fetch serving the recorded Open-Meteo fixtures (test/fixtures/open-meteo, design §9.1). */
+/** A fake fetch serving the recorded Open-Meteo fixtures (test/fixtures/open-meteo). */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LatLon } from '../../src/core/types';
@@ -28,7 +28,7 @@ const NEAR: Record<FixtureName, LatLon> = { offshore: OFFSHORE, puget: PUGET, st
 export interface FakeOptions {
   marine?: Partial<Record<FixtureName, Json>>;
   wind?: Partial<Record<FixtureName, Json>>;
-  /** The ECMWF WAM fallback response (§15.20); defaults to the recorded Port Angeles one for every point. */
+  /** The ECMWF WAM fallback response; defaults to the recorded Port Angeles one for every point. */
   ecmwf?: Json;
   /** Fail every request with this HTTP status. */
   status?: number;

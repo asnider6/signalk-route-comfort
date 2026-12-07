@@ -1,5 +1,5 @@
 /**
- * A departure summarised in time order, with no score and no ranking (design 2026-12-03 §12).
+ * A departure summarised in time order, with no score and no ranking.
  * The skipper decides; this says what each departure holds.
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
@@ -23,7 +23,7 @@ const HOURS_EPSILON = 1e-6;
 
 const allUnknown = (unknownHours: number, totalHours: number): boolean => unknownHours >= totalHours - HOURS_EPSILON;
 
-/** A segment's hazard, from whichever tack it is on (review C1: the boat sails both tacks of a tacking segment). */
+/** A segment's hazard, from whichever tack it is on (the boat sails both tacks of a tacking segment). */
 export interface SegmentHazard extends TackHazard {
   readonly segmentIndex: number;
   readonly startTime: string;
@@ -184,7 +184,7 @@ const gapSentence = (gapHours: Readonly<Record<ForecastGap, number>>): readonly 
   return text === "" ? [] : [`${text.charAt(0).toUpperCase()}${text.slice(1)}.`];
 };
 
-/** The discomfort sentence, never calm over unknown or short data (spec §10). null when every hour is unknown. */
+/** The discomfort sentence, never calm over unknown or short data. null when every hour is unknown. */
 const discomfortSentence = (
   segments: readonly SegmentReport[],
   stretches: readonly Stretch[],
@@ -270,7 +270,7 @@ export interface DiscomfortChip {
   readonly reason: string;
 }
 
-/** Two separate readouts, never combined, never ranked (design 2026-12-03 §12). */
+/** Two separate readouts, never combined, never ranked. */
 export interface DepartureStatus {
   readonly safety: SafetyStatus;
   readonly safetyLabel: string;
@@ -286,7 +286,7 @@ const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
   none: "No hazards found",
 };
 
-/** What a passage with no usable data reads as: never "no hazards found" (review of Task 9b). */
+/** What a passage with no usable data reads as: never "no hazards found". */
 type DataState = "ok" | "noSegments" | "noForecast" | "noCompletePart";
 
 const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours" | "gapHours">): DataState =>

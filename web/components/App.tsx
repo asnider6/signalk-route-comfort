@@ -1,5 +1,5 @@
 /**
- * The page (design §10): pick a route and departures, run, then compare departures and read each segment.
+ * The page: pick a route and departures, run, then compare departures and read each segment.
  * All state lives here and flows down as props; what to show comes from the pure view model.
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';

@@ -1,5 +1,5 @@
 /**
- * The reefing schedule (spec 2026-12-06 §5): turns each segment's required sail step into a
+ * The reefing schedule: turns each segment's required sail step into a
  * passage-long plan. Reefs go in the moment they are needed; they come out only when the lighter
  * step holds, and not in the dark. Pure: a single left fold over the segments in time order.
  */
@@ -19,7 +19,7 @@ export interface ScheduleSegment {
   readonly night: boolean;
   /** False when motoring. */
   readonly sailing: boolean;
-  /** False with no wind forecast; a wave-only gap keeps the plan (spec §5, amended 2026-12-07). */
+  /** False with no wind forecast; a wave-only gap keeps the plan. */
   readonly windKnown: boolean;
   readonly required: number | null;
   readonly requiredReason: string;
@@ -70,7 +70,7 @@ export interface SailSchedule {
   readonly carried: readonly (number | null)[];
   readonly starts: readonly SailStart[];
   readonly changes: readonly SailChange[];
-  /** Additive to the spec's shape: the reasons a shake-out was held back. */
+  /** Additive to the original shape: the reasons a shake-out was held back. */
   readonly holds: readonly SailHold[];
   readonly unknown: readonly UnknownStretch[];
   readonly calibrationLabel: string;

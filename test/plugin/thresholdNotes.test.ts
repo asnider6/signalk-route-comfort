@@ -25,7 +25,7 @@ describe('thresholdDescription', () => {
     expect(thresholdDescription('breakingSteepness')).toContain('0.08 in every preset');
   });
 
-  it('calls the breaking steepness derived, not a published limit (review I7)', () => {
+  it('calls the breaking steepness derived, not a published limit', () => {
     expect(THRESHOLD_NOTES.breakingSteepness.basis).toBe(
       'Derived from the 1:7 breaking limit, applied to the largest likely wave (1.86 × the significant height) over the mean-period wavelength',
     );

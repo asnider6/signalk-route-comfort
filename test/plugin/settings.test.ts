@@ -41,7 +41,7 @@ describe('toAssessConfig', () => {
     expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(/unknown threshold "bogusKn"/);
   });
 
-  it('skips retired overrides with a warning naming each, and still uses the rest (Review Focus 1)', () => {
+  it('skips retired overrides with a warning naming each, and still uses the rest', () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
       tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22, wetAwsKn: 22 } },
@@ -55,7 +55,7 @@ describe('toAssessConfig', () => {
     expect(config.thresholds.wetAwsMps).toBe(knToMps(22));
   });
 
-  it('warns about a saved override of either retired heel wind limit (sail plan spec §5)', () => {
+  it('warns about a saved override of either retired heel wind limit', () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
       tolerance: { overrides: { heelModerateAwsKn: 18 } },
@@ -69,7 +69,7 @@ describe('toAssessConfig', () => {
     expect(overridesToSi({ windCautionKn: 20, wetMinHsM: 2 } as never)).toEqual({ wetMinHsM: 2 });
   });
 
-  it('throws the LOA message when no length is set (Review Focus 2)', () => {
+  it('throws the LOA message when no length is set', () => {
     expect(() => toAssessConfig(withDefaults({}), null, NO_SOURCES)).toThrow(/Boat length overall \(LOA\) is not set/);
   });
 
@@ -127,7 +127,7 @@ describe('toAssessConfig', () => {
     ['departureOffsetsHours', { departureOffsetsHours: [0, -6] }],
     ['departureOffsetsHours', { departureOffsetsHours: Array.from({ length: 13 }, (_, i) => i) }],
     ['segmentMaxNm', { segmentMaxNm: 0.05 }],
-  ])('rejects a bad %s, naming it (M3 carried note)', (name, raw) => {
+  ])('rejects a bad %s, naming it', (name, raw) => {
     const withBoat = withDefaults({ ...raw, boat: { loaM: 11.25, ...(raw.boat as object | undefined) } });
     expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(
       new RegExp(`^Setting ${name.replace('.', '\\.')} `),
@@ -260,7 +260,7 @@ describe('boat.model validation', () => {
   });
 });
 
-describe('null in an optional boat setting (review I5)', () => {
+describe('null in an optional boat setting', () => {
   // The Admin UI can save a cleared field as null; it must read as not entered, not break start-up.
   const OPTIONAL = ['loaM', 'lwlM', 'beamM', 'draftM', 'displacementKg', 'ballastKg', 'designYear', 'keelType', 'designCategory', 'model', 'polarPath', 'rollPeriodS'] as const;
 

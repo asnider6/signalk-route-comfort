@@ -1,5 +1,5 @@
 /**
- * The `routeAssessments` custom resource type (design §10), backed by the assessment store.
+ * The `routeAssessments` custom resource type, backed by the assessment store.
  * Read and delete only: assessments are made by POST /assess, never written through the Resources API.
  */
 import type { ResourceProvider } from '@signalk/server-api';

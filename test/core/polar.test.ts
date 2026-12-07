@@ -25,14 +25,14 @@ describe('parsePolar', () => {
     expect(parsePolar(messy)).toEqual(polar);
   });
 
-  it('treats a blank at the edge of its column as 0 (unsailable, design §15.13)', () => {
+  it('treats a blank at the edge of its column as 0 (unsailable)', () => {
     const p = parsePolar('twa/tws;6;10\n45;;5.8\n60;5.0;6.4\n');
     expect(p.speedMps[0]?.[0]).toBe(0);
     const q = parsePolar('twa/tws;6;10\n45;4;5.8\n60;5.0;\n');
     expect(q.speedMps[1]?.[1]).toBe(0);
   });
 
-  it('fills an interior blank by interpolating along its TWS column (design §15.13)', () => {
+  it('fills an interior blank by interpolating along its TWS column', () => {
     const p = parsePolar('twa/tws;6;10\n45;4;5.8\n60;4.5;\n90;5;7.0\n');
     expect(mpsToKn(p.speedMps[1]?.[1] ?? NaN)).toBeCloseTo(6.2, 9);
   });
@@ -43,7 +43,7 @@ describe('parsePolar', () => {
     expect(mpsToKn(p.speedMps[2]?.[1] ?? NaN)).toBeCloseTo(7, 9);
   });
 
-  it('keeps the best upwind angle when an interior cell is blank (M3 review)', () => {
+  it('keeps the best upwind angle when an interior cell is blank', () => {
     const sparse = parsePolar(text.replace(/^60;([^;]*);[^;]*;/m, '60;$1;;'));
     expect(sparse.speedMps[1]?.[1]).toBeGreaterThan(0);
     expect(radToDeg(bestVmg(sparse, knToMps(10), 'up').angleRad)).toBeCloseTo(45, 6);

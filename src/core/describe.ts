@@ -1,5 +1,5 @@
 /**
- * The plain-language description of what it is like on board (design §11): point of sail and wind,
+ * The plain-language description of what it is like on board: point of sail and wind,
  * the seas, the motion, wet decks and night. A pure function of the conditions record and its
  * discomfort ratings. Missing data reads as missing, never as calm. Display units only here.
  */
@@ -85,7 +85,7 @@ const motion: Sentence = (r, d) => {
   const largest = largestFirst(waves)[0];
   const entries: readonly (string | null)[] = [
     largest !== undefined && isHeadOrBow(largest) ? "pitching" : null,
-    // The word follows the roll rating (review I3): a beam or quarter sea that rates roll none or low is still
+    // The word follows the roll rating: a beam or quarter sea that rates roll none or low is still
     // described in the seas sentence, by size, side and period, but is not called rolling.
     LEVEL_RANK[d.roll.level] >= LEVEL_RANK.moderate ? "rolling" : null,
     waves.some((w) => w.angleClass === "bow" && bigEnough(w)) &&

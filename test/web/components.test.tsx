@@ -165,7 +165,7 @@ describe('App', () => {
     expect(within(table).queryByText(STARBOARD_TEXT)).toBeNull();
     expect(within(table).queryByText('Warning: broaching')).toBeNull();
     expect(within(table).getByText('Rolling: moderate')).toBeTruthy();
-    // The boat sails both tacks: the hazard on the tack not shown stays in view, with its reason (review C1).
+    // The boat sails both tacks: the hazard on the tack not shown stays in view, with its reason.
     expect(within(table).getByText('On the other tack: warning: broaching: r')).toBeTruthy();
   });
 

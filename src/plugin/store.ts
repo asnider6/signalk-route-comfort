@@ -1,5 +1,5 @@
 /**
- * Saved assessments: one JSON file per assessment, named by its UUID, newest `maxKept` kept (design §10).
+ * Saved assessments: one JSON file per assessment, named by its UUID, newest `maxKept` kept.
  * Small enough for a Raspberry Pi: at most a few dozen files, read on demand.
  */
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';

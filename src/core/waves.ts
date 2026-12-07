@@ -1,5 +1,5 @@
 /**
- * Deep-water wave physics and wave-vs-boat geometry (design §8.2).
+ * Deep-water wave physics and wave-vs-boat geometry.
  * Conventions: wave direction is where the waves come FROM; μ = 0 is head seas, μ = π following seas.
  */
 import { wrapPi } from './angles';
@@ -37,7 +37,7 @@ const BOW_MAX = degToRad(70);
 const BEAM_MAX = degToRad(110);
 const QUARTER_MAX = degToRad(160);
 
-/** Bands from §8.2: head < 45°, bow < 70°, beam ≤ 110°, quarter ≤ 160°, following above. */
+/** Bands: head < 45°, bow < 70°, beam ≤ 110°, quarter ≤ 160°, following above. */
 export function angleClass(muRad: number): AngleClass {
   if (muRad < HEAD_MAX - ANGLE_TOL_RAD) return 'head';
   if (muRad < BOW_MAX - ANGLE_TOL_RAD) return 'bow';
@@ -48,7 +48,7 @@ export function angleClass(muRad: number): AngleClass {
 
 /**
  * Te = T / |1 + V·cos μ / c|. When the denominator is within epsilon of zero the boat is
- * riding with the waves (design §15.3): Te is undefined and reported as null.
+ * riding with the waves: Te is undefined and reported as null.
  */
 export function encounterPeriod(
   periodS: number,

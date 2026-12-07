@@ -1,6 +1,6 @@
 /**
- * The findings run of 2026-12-03 (Neah Bay to Newport via 100 nm offshore), replayed from recorded
- * forecast values (design 2026-12-03-conditions-on-board §14). Departure index 3 is the findings run.
+ * The run of 2026-12-03 (Neah Bay to Newport via 100 nm offshore), replayed from recorded
+ * forecast values. Departure index 3 is the recorded run.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,7 +44,7 @@ const assessDepartures = (boat: BoatProfile) =>
 const findings = (boat: BoatProfile) => assessDepartures(boat)[FINDINGS_RUN];
 const chosen = (s: NonNullable<ReturnType<typeof findings>>["segments"][number]) => s.options[s.recommended];
 
-describe("Neah Bay to Newport, the findings run (departure 3)", () => {
+describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   const run = findings(PS37_PROFILE);
   const segments = run?.segments ?? [];
 
@@ -117,7 +117,7 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
     }
   });
 
-  it("the findings run's Freeboard notes carry numbers, and none is broken", async () => {
+  it("the recorded run's Freeboard notes carry numbers, and none is broken", async () => {
     expect(run).toBeDefined();
     if (run === undefined) return;
     const notes: Record<string, unknown>[] = [];
@@ -164,7 +164,7 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
             if (r.level !== "none") expect(r.reason, `${k} on segment ${s.index + 1}`).toMatch(/\d/);
           }
           expect(o.onBoard).not.toMatch(/NaN|undefined/);
-          // Review I3: the description says rolling only where roll discomfort is moderate or worse.
+          // The description says rolling only where roll discomfort is moderate or worse.
           if (/\brolling\b/.test(o.onBoard)) {
             expect(LEVEL_RANK[o.discomfort.roll.level], `segment ${s.index + 1}: ${o.onBoard}`).toBeGreaterThanOrEqual(LEVEL_RANK.moderate);
           }
@@ -173,7 +173,7 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
     }
   });
 
-  it("every departure carries a status; the category A findings run shows heel and has no hazard", () => {
+  it("every departure carries a status; category A shows heel and has no hazard", () => {
     const departures = assessDepartures(PS37_PROFILE);
     for (const d of departures) expect(d?.status.safetyLabel.length).toBeGreaterThan(0);
     const status = departures[FINDINGS_RUN]?.status;
@@ -192,7 +192,7 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
   });
 });
 
-describe("design category envelope (spec §14)", () => {
+describe("design category envelope", () => {
   const downwind = (boat: BoatProfile) => (findings(boat)?.segments ?? []).slice(41);
   const envelope = (boat: BoatProfile) =>
     downwind(boat).filter((s) =>

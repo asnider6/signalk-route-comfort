@@ -1,5 +1,5 @@
 /**
- * What each limit means and where it comes from, for the Admin UI (design 2026-12-03 §13). The values shown
+ * What each limit means and where it comes from, for the Admin UI. The values shown
  * are computed from the thresholds, so a changed preset changes the text; only the wording is written here.
  */
 import { resolveThresholds, SCALED_KEYS, type Preset, type Thresholds } from '../core/thresholds';

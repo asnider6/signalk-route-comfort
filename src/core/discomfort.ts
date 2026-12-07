@@ -1,5 +1,5 @@
 /**
- * Discomfort by kind (design §10): seasickness, slamming, roll, heel and confused sea, each with a
+ * Discomfort by kind: seasickness, slamming, roll, heel and confused sea, each with a
  * level and a reason with the actual numbers. Kept apart from safety (`hazards.ts`). A pure function
  * of the conditions record; thresholds come from `Thresholds`. Missing data is `unknown`, never `none`.
  */
@@ -322,7 +322,7 @@ const roll = withWaves("roll", (waves, r, t) => {
 });
 
 /**
- * Heel in the mean apparent wind for the sail step carried (spec 2026-12-06 §5). High only when no step keeps
+ * Heel in the mean apparent wind for the sail step carried. High only when no step keeps
  * heel within the skipper's tolerance; off the wind and motoring there is no heel to speak of.
  */
 export const heelDiscomfort = (

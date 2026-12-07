@@ -25,7 +25,7 @@ describe('fitted boat estimators', () => {
     });
   });
 
-  it('have the typical errors in the design', () => {
+  it('have the typical errors expected', () => {
     const err = (target: string, inputs: readonly string[]): number | undefined =>
       DIMENSION_FITS.find((f) => f.target === target && f.inputs.join() === inputs.join())
         ?.typicalErrorPct;
