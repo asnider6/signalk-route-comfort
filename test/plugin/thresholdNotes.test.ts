@@ -8,7 +8,7 @@ const KEYS = Object.keys(MODERATE) as (keyof Thresholds)[];
 describe('thresholdDescription', () => {
   it('says what a scaled limit means, what each preset sets it to and where it comes from', () => {
     expect(thresholdDescription('heelToleranceRad')).toBe(
-      'The heel angle you will carry before reefing; the sail plan reefs to stay within it. Presets: conservative 15 · moderate 20 · bold 25. Judgement (practitioner, sail plan spec §9): tune it to your boat and crew. Leave blank to use your preset.',
+      'The heel angle you will carry before reefing; the sail plan reefs to stay within it. Presets: conservative 15 · moderate 20 · bold 25. Judgement (practitioner sources): tune it to your boat and crew. Leave blank to use your preset.',
     );
   });
 

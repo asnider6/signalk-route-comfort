@@ -270,10 +270,10 @@ describe("evaluateHazards: big sea, direction unknown", () => {
     expect(ofKind("bigSeaDirectionUnknown", combined(1))).toBeUndefined();
   });
 
-  it("has a reason with the height and the v1 source", () => {
+  it("has a reason with the height and its source", () => {
     const h = ofKind("bigSeaDirectionUnknown", combined(2.6));
     expect(h?.reason).toContain("2.6 m");
-    expect(h?.source).toBe("v1 design §15.23");
+    expect(h?.source).toBe("Judgement: without wave directions, the angle to the boat cannot be checked");
   });
 });
 

@@ -54,10 +54,10 @@ const SOURCE_ENVELOPE = "ISO 12217-2 design categories";
 const SOURCE_BREAKING =
   "Model tests after the 1979 Fastnet (Wolfson Unit, Southampton; USYRU/SNAME): breaking beam seas 30% of LOA capsized some yachts, 60% all; largest wave by the Rayleigh distribution (secondary sources)";
 const SOURCE_BROACHING =
-  "IMO MSC.1/Circ.1228 §4.2.1, with the v1 wave-speed test";
+  "IMO MSC.1/Circ.1228 §4.2.1, with a wave-speed test";
 const SOURCE_ROLLING = "IMO MSC.1/Circ.1228 §3.2–3.3, §4.2.3";
 const SOURCE_WIND = "Beaufort scale; thresholds are judgement";
-const SOURCE_BIG_SEA = "v1 design §15.23";
+const SOURCE_BIG_SEA = "Judgement: without wave directions, the angle to the boat cannot be checked";
 
 const BEAM_SIDED = ["beam", "quarter"] as const;
 const isBeamOrQuarter = (w: WaveConditions): boolean =>
