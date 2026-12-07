@@ -71,6 +71,24 @@ describe("requiredSail", () => {
     expect(s.gustHeelRad).toBeNull();
   });
 
+  it("says the gust is no stronger than the mean, rather than that none is forecast", () => {
+    const s = requiredSail(closeHauled(16, 16), [], plan, MODERATE);
+    expect(s.reason).toContain("no gust above the mean wind");
+    expect(s.reason).not.toContain("no gust forecast");
+    expect(s.gustHeelRad).toBeNull();
+  });
+
+  it("never says heeling about over 45°", () => {
+    const p = {
+      ...plan,
+      calibration: calibrate(knToMps(6), degToRad(20), "owner"),
+    };
+    const carried = carriedSail(closeHauled(60, 70), 0, p);
+    expect(carried.reason).toMatch(/^Heeling over 45°/);
+    expect(carried.reason).toContain("(over 45° in gusts of");
+    expect(carried.reason).not.toContain("about over");
+  });
+
   it("uses the last step when none is enough", () => {
     const p = {
       ...plan,
@@ -89,7 +107,8 @@ describe("requiredSail", () => {
     };
     const s = requiredSail(closeHauled(60), [], p, MODERATE);
     expect(s.reason.startsWith("Even the")).toBe(true);
-    expect(s.reason).toContain("heels about over 45°");
+    expect(s.reason).toContain("heels over 45°");
+    expect(s.reason).not.toContain("about over");
   });
 
   it("downwind uses true wind", () => {

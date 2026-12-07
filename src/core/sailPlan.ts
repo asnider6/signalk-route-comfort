@@ -5,7 +5,7 @@
  */
 import type { ConditionsRecord } from "./conditions";
 import { fmtKn } from "./format";
-import { calibrate, fmtHeel, heelRad, type HeelCalibration } from "./heel";
+import { calibrate, fmtHeel, HEEL_DISPLAY_MAX_RAD, heelPhrase, heelRad, type HeelCalibration } from "./heel";
 import type { HazardKind } from "./hazards";
 import type { Thresholds } from "./thresholds";
 import { degToRad, knToMps, radToDeg } from "./units";
@@ -84,7 +84,9 @@ const noSail = (basis: SailBasis, reason: string): SailAtSegment => ({
 
 interface HeelFigures {
   readonly meanAwsMps: number;
+  /** Null with no gust forecast, or a gust no stronger than the mean wind. */
   readonly gustAwsMps: number | null;
+  readonly gustForecast: boolean;
 }
 
 const heelFigures = (r: ConditionsRecord): HeelFigures | null => {
@@ -93,6 +95,7 @@ const heelFigures = (r: ConditionsRecord): HeelFigures | null => {
   const gust = wind.gustMps;
   return {
     meanAwsMps: wind.awsMps,
+    gustForecast: gust !== null,
     gustAwsMps:
       gust !== null && gust > wind.twsMps
         ? apparentWind(gust, wind.twaRad, r.boatSpeedMps).awsMps
@@ -123,11 +126,13 @@ const heelReason = (
   const { heel, gustHeel } = atStep(step, f, p);
   const gust =
     gustHeel === null || f.gustAwsMps === null
-      ? "; no gust forecast"
-      : ` (up to ${fmtHeel(gustHeel)} in gusts of ${fmtKn(f.gustAwsMps)})`;
+      ? f.gustForecast
+        ? "; no gust above the mean wind"
+        : "; no gust forecast"
+      : ` (${gustHeel > HEEL_DISPLAY_MAX_RAD ? "" : "up to "}${fmtHeel(gustHeel)} in gusts of ${fmtKn(f.gustAwsMps)})`;
   const head =
     prefix === ""
-      ? `Heeling about ${fmtHeel(heel)} with the ${stepAt(p, step).name} in ${fmtKn(f.meanAwsMps)} apparent`
+      ? `Heeling ${heelPhrase(heel)} with the ${stepAt(p, step).name} in ${fmtKn(f.meanAwsMps)} apparent`
       : prefix;
   const deepened =
     meanFitStep === null || meanFitStep === step || f.gustAwsMps === null
@@ -256,6 +261,6 @@ export const requiredSail = (
         step,
         f,
         p,
-        `Even the ${stepAt(p, step).name} heels about ${fmtHeel(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
+        `Even the ${stepAt(p, step).name} heels ${heelPhrase(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
       );
 };

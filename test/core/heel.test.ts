@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrate, fmtHeel, heelingFraction, heelRad } from '../../src/core/heel';
+import { calibrate, fmtHeel, heelingFraction, heelPhrase, heelRad } from '../../src/core/heel';
 import { degToRad, knToMps } from '../../src/core/units';
 
 const c = calibrate(knToMps(18), degToRad(20), 'default');
@@ -47,6 +47,12 @@ describe('heel model', () => {
     expect(heelRad(c, 1, 0)).toBe(0);
     expect(fmtHeel(degToRad(50))).toBe('over 45°');
     expect(fmtHeel(degToRad(19.4))).toBe('19°');
+  });
+
+  it('puts heel in a sentence as "about 19°" or "over 45°", never "about over 45°"', () => {
+    expect(heelPhrase(degToRad(19.4))).toBe('about 19°');
+    expect(heelPhrase(degToRad(50))).toBe('over 45°');
+    expect(heelPhrase(degToRad(45))).toBe('about 45°');
   });
 
   it('labels', () => {

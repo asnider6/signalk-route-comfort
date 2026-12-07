@@ -48,3 +48,7 @@ export const heelRad = (c: HeelCalibration, areaFraction: number, awsMps: number
 
 export const fmtHeel = (rad: number): string =>
   rad > HEEL_DISPLAY_MAX_RAD ? 'over 45°' : `${Math.round(radToDeg(rad))}°`;
+
+/** Heel in a sentence: "about 19°", or "over 45°" past the display limit (never "about over 45°"). */
+export const heelPhrase = (rad: number): string =>
+  rad > HEEL_DISPLAY_MAX_RAD ? fmtHeel(rad) : `about ${fmtHeel(rad)}`;

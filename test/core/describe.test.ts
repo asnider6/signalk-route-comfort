@@ -52,6 +52,14 @@ describe("describeOnBoard: the pinned template", () => {
 });
 
 describe("describeOnBoard: sentence 1", () => {
+  it("says heeling over 45°, never about over 45°", () => {
+    const r = record({ wind: { twsMps: knToMps(20), twdRad: degToRad(40) } });
+    const sail: SailAtSegment = { ...sailFor(r), heelRad: degToRad(50) };
+    const text = describeRecord(r, undefined, sail);
+    expect(text).toContain(`${sail.stepName}: heeling over 45°.`);
+    expect(text).not.toContain("about over");
+  });
+
   it("says motoring with no wind forecast", () => {
     const r = {
       ...record({ wind: { twsMps: null, twdRad: null } }),

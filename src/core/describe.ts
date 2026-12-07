@@ -6,7 +6,7 @@
 import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { LEVEL_RANK, type DiscomfortSet } from "./discomfort";
 import { fmtKn, fmtM, fmtS, sideLabel, waveLabel } from "./format";
-import { HEEL_DISPLAY_MAX_RAD, fmtHeel } from "./heel";
+import { heelPhrase } from "./heel";
 import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
 import { POINT_OF_SAIL_LABEL } from "./wind";
@@ -41,7 +41,7 @@ const capitalise = (s: string): string =>
 const heelPart = (sail: SailAtSegment): string =>
   sail.basis !== "heel" || sail.stepName === null || sail.heelRad === null
     ? ""
-    : `, ${sail.stepName}: heeling ${sail.heelRad > HEEL_DISPLAY_MAX_RAD ? "" : "about "}${fmtHeel(sail.heelRad)}`;
+    : `, ${sail.stepName}: heeling ${heelPhrase(sail.heelRad)}`;
 
 const pointAndWind: Sentence = (r, _d, _t, sail) => {
   const motoring = r.mode === "motoring";
