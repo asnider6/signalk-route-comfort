@@ -214,11 +214,20 @@ const downwindSail = (
     0,
   );
   const broaching = hazardKinds.includes("broaching");
-  const step = Math.min(
+  const meanStep = Math.min(
     broaching ? Math.max(byWind, 1) : byWind,
     p.steps.length - 1,
   );
-  const limit = step === 0 ? null : (p.downwindReefTwsMps[step - 1] ?? null);
+  // Gusts are checked against the same reef points (judgement, like the other downwind numbers): the gust sets the
+  // step if it is deeper than the mean wind's, and the reason names the reef point it reached.
+  const gustMps = r.wind?.gustMps ?? null;
+  const gustAboveMean = gustMps !== null && gustMps > twsMps;
+  const gustStep = gustAboveMean
+    ? p.downwindReefTwsMps.filter((limit) => gustMps >= limit).length
+    : 0;
+  const step = Math.min(Math.max(meanStep, gustStep), p.steps.length - 1);
+  const gustDeepens = step > meanStep;
+  const limit = meanStep === 0 ? null : (p.downwindReefTwsMps[meanStep - 1] ?? null);
   const firstLimit = p.downwindReefTwsMps[0];
   const raisedByBroaching = broaching && byWind < 1;
   // Broaching is a wave hazard: without a wave breakdown it could not be checked, so the step rests on wind alone.
@@ -228,7 +237,18 @@ const downwindSail = (
     : limit === null
       ? `Running in ${fmtKn(twsMps)} true${firstLimit === undefined ? "" : `, below the ${fmtKn(firstLimit)} downwind reef point`} (judgement)`
       : `Running in ${fmtKn(twsMps)} true, above the ${fmtKn(limit)} downwind reef point (judgement)`;
-  const reason = `${byWindReason}${unchecked}`;
+  const nextLimit = p.downwindReefTwsMps[meanStep];
+  const reached = p.downwindReefTwsMps[step - 1];
+  const gustReason = !gustAboveMean
+    ? gustMps === null
+      ? "; no gust forecast"
+      : "; no gust above the mean wind"
+    : gustDeepens && reached !== undefined
+      ? `; gusts of ${fmtKn(gustMps)} true reach the ${fmtKn(reached)} reef point, so one step deeper`
+      : nextLimit === undefined
+        ? `; gusts of ${fmtKn(gustMps)} true, already at the deepest step`
+        : `; gusts of ${fmtKn(gustMps)} true stay below the ${fmtKn(nextLimit)} reef point`;
+  const reason = `${byWindReason}${gustReason}${unchecked}`;
   return {
     step,
     stepName: stepAt(p, step).name,

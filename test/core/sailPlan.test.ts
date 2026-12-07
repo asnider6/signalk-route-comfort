@@ -21,9 +21,9 @@ const closeHauled = (twsKn: number, gustKn: number | null = null) =>
     },
     option: { boatSpeedMps: BOAT },
   });
-const running = (twsKn: number) =>
+const running = (twsKn: number, gustKn: number | null = null) =>
   record({
-    wind: { twsMps: knToMps(twsKn), twdRad: Math.PI, gustMps: null },
+    wind: { twsMps: knToMps(twsKn), twdRad: Math.PI, gustMps: gustKn === null ? null : knToMps(gustKn) },
     option: { boatSpeedMps: 2.5 },
   });
 
@@ -146,6 +146,38 @@ describe("requiredSail", () => {
   it("goes deeper downwind as the true wind passes later points", () => {
     expect(requiredSail(running(33), [], plan, MODERATE).step).toBe(2);
     expect(requiredSail(running(40), [], plan, MODERATE).step).toBe(3);
+  });
+
+  describe("downwind gusts (judgement)", () => {
+    it("goes a step deeper when the gust reaches the next reef point", () => {
+      const s = requiredSail(running(24, 37), [], plan, MODERATE);
+      expect(s.step).toBe(2);
+      expect(s.reason).toContain("gusts of 37 kn true reach the 32 kn reef point, so one step deeper");
+      expect(s.reason).toContain("(judgement)");
+    });
+
+    it("deepens a step chosen by the mean wind", () => {
+      const s = requiredSail(running(24, 28), [], plan, MODERATE);
+      expect(s.step).toBe(1);
+      expect(s.reason).toContain("gusts of 28 kn true reach the 25 kn reef point, so one step deeper");
+    });
+
+    it("keeps the step when the gust stays below the next reef point", () => {
+      const s = requiredSail(running(20, 22), [], plan, MODERATE);
+      expect(s.step).toBe(0);
+      expect(s.reason).toContain("gusts of 22 kn true stay below the 25 kn reef point");
+    });
+
+    it("says so with no gust forecast or no gust above the mean", () => {
+      expect(requiredSail(running(20), [], plan, MODERATE).reason).toContain("; no gust forecast");
+      const same = requiredSail(running(20, 20), [], plan, MODERATE);
+      expect(same.step).toBe(0);
+      expect(same.reason).toContain("; no gust above the mean wind");
+    });
+
+    it("never goes past the last step", () => {
+      expect(requiredSail(running(40, 60), [], plan, MODERATE).step).toBe(3);
+    });
   });
 
   it("motoring and unknown wind give no step", () => {
