@@ -216,11 +216,14 @@ const downwindSail = (
   const limit = step === 0 ? null : (p.downwindReefTwsMps[step - 1] ?? null);
   const firstLimit = p.downwindReefTwsMps[0];
   const raisedByBroaching = broaching && byWind < 1;
-  const reason = raisedByBroaching
+  // Broaching is a wave hazard: without a wave breakdown it could not be checked, so the step rests on wind alone.
+  const unchecked = r.waves === null ? "; no wave forecast, so broaching not checked" : "";
+  const byWindReason = raisedByBroaching
     ? `Running in ${fmtKn(twsMps)} true with a broaching risk: at least the ${stepAt(p, 1).name} (judgement)`
     : limit === null
       ? `Running in ${fmtKn(twsMps)} true${firstLimit === undefined ? "" : `, below the ${fmtKn(firstLimit)} downwind reef point`} (judgement)`
       : `Running in ${fmtKn(twsMps)} true, above the ${fmtKn(limit)} downwind reef point (judgement)`;
+  const reason = `${byWindReason}${unchecked}`;
   return {
     step,
     stepName: stepAt(p, step).name,

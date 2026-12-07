@@ -209,4 +209,11 @@ describe('assessRoute: the sail plan', () => {
     expect(gap).toMatchObject({ sailing: true, windKnown: false, required: null });
     expect(motoring?.sailing).toBe(false);
   });
+
+  it('keeps a sail plan where the wind is known but the waves are not (spec §5, amended 2026-12-07)', () => {
+    const noWaves: ConditionsLookup = (p, t) => ({ ...lull(p, t), combinedHsM: null, waves: null } as PointConditions);
+    const d = assessRoute(route, [T0], config, noWaves).departures[0];
+    expect(d?.sailPlan.unknown).toEqual([]);
+    expect(d?.sailPlan.carried.every((c) => c !== null)).toBe(true);
+  });
 });

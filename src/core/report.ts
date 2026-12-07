@@ -92,14 +92,24 @@ export function chooseOption(options: readonly AssessedOption[]): number {
 
 /**
  * The sail an option carries at the plan's step. To windward and reaching, heel is worked out again at that step;
- * downwind the step changes but heel does not. An unchanged step keeps the required sail and its reason.
+ * downwind the step changes but heel does not. A deeper step than the option needs says what it needs on its own.
+ * An unchanged step keeps the required sail and its reason.
  */
-const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p: SailPlanConfig): SailAtSegment =>
-  sail.step === step || sail.step === null
-    ? sail
-    : sail.basis === "heel"
-      ? carriedSail(r, step, p)
-      : { ...sail, step, stepName: p.steps[step]?.name ?? sail.stepName };
+const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p: SailPlanConfig): SailAtSegment => {
+  if (sail.step === step || sail.step === null) return sail;
+  const needs = `on its own this segment needs the ${p.steps[sail.step]?.name ?? sail.stepName ?? "a lighter step"}`;
+  const carried = p.steps[step]?.name ?? `step ${step + 1}`;
+  if (sail.basis === "heel") {
+    const at = carriedSail(r, step, p);
+    return step > sail.step ? { ...at, reason: `${at.reason}; ${needs}` } : at;
+  }
+  return {
+    ...sail,
+    step,
+    stepName: carried,
+    reason: step > sail.step ? `Carrying the ${carried} from the sail plan; ${needs}: ${sail.reason}` : sail.reason,
+  };
+};
 
 /**
  * Pass 2 of the sail plan: each option carries the plan's step for the segment (unchanged when `step` is null), so
@@ -202,8 +212,8 @@ const flagsOf = (o: AssessedOption | undefined): readonly SailFlag[] =>
 
 /**
  * What the reefing schedule needs from each segment (spec 2026-12-06 §5). Tacks sail the same true wind angle, so
- * they normally agree; if not, the deeper step is required. Any forecast gap (the shared gap rule) reads as unknown
- * wind, so the plan splits there.
+ * they normally agree; if not, the deeper step is required. Only a segment with no wind splits the plan: sail choice
+ * rests on wind, so a wave-only gap keeps its plan (spec §5, amended 2026-12-07).
  */
 export const scheduleSegments = (segments: readonly SegmentReport[]): readonly ScheduleSegment[] =>
   segments.map((s): ScheduleSegment => {
@@ -215,7 +225,7 @@ export const scheduleSegments = (segments: readonly SegmentReport[]): readonly S
       endMs: Date.parse(s.endTime),
       night: shown?.conditions.night ?? false,
       sailing: s.mode !== "motoring",
-      windKnown: !isForecastGap(s) && s.options.some((o) => o.conditions.wind !== null),
+      windKnown: s.options.some((o) => o.conditions.wind !== null),
       required: deepest?.step ?? null,
       requiredReason: deepest?.reason ?? shown?.sail.reason ?? "No forecast",
       flags: flagsOf(shown),

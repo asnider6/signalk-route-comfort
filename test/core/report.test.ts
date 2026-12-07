@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assessOption, chooseOption, isForecastGap } from "../../src/core/report";
+import { assessOption, chooseOption, isForecastGap, scheduleSegments, withCarriedSail } from "../../src/core/report";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
+import { knToMps } from "../../src/core/units";
+import { PS37_PROFILE } from "../helpers/records";
 import { hazard, noForecast, quietInput, rated, segment } from "../helpers/reports";
 
 describe("assessOption", () => {
@@ -84,5 +86,49 @@ describe("isForecastGap", () => {
   it("judges the recommended option", () => {
     expect(isForecastGap(segment(0, { options: [rated({}), unknownAll], recommended: 1 }))).toBe(true);
     expect(isForecastGap(segment(0, { options: [rated({}), unknownAll], recommended: 0 }))).toBe(false);
+  });
+});
+
+describe("withCarriedSail", () => {
+  const plan = defaultSailPlanConfig();
+  const at = (twsKn: number, twdRad: number) => {
+    const input = quietInput({ twaRad: twdRad });
+    return assessOption({ ...input, conditions: { ...input.conditions, twsMps: knToMps(twsKn), twdRad } }, MODERATE, plan);
+  };
+  const carried = (o: ReturnType<typeof at>, step: number) =>
+    withCarriedSail(segment(0, { options: [o] }), step, PS37_PROFILE, plan, MODERATE).options[0];
+
+  it("explains a deeper carried step to windward: the heel at that step, and what the segment needs on its own", () => {
+    const o = at(10, 0);
+    expect(o.sail.step).toBe(0);
+    const c = carried(o, 1);
+    expect(c?.sail.step).toBe(1);
+    expect(c?.sail.reason).toMatch(/^Heeling about \d+° with the First reef in /);
+    expect(c?.sail.reason).toContain("; on its own this segment needs the Full sail");
+    expect(c?.discomfort.heel.reason).toBe(c?.sail.reason);
+  });
+
+  it("explains a deeper carried step downwind, keeping the requirement's numbers", () => {
+    const o = at(22, Math.PI);
+    expect(o.sail).toMatchObject({ basis: "downwind", step: 0 });
+    const c = carried(o, 1);
+    expect(c?.sail).toMatchObject({ basis: "downwind", step: 1, stepName: "First reef" });
+    expect(c?.sail.reason).toMatch(
+      /^Carrying the First reef from the sail plan; on its own this segment needs the Full sail: Running in 22 kn true, below the 25 kn downwind reef point/,
+    );
+  });
+
+  it("leaves the sail alone when the plan carries the step required", () => {
+    const o = at(22, Math.PI);
+    expect(carried(o, 0)).toBe(o);
+  });
+});
+
+describe("scheduleSegments", () => {
+  it("knows the wind on a segment with wind but no wave forecast (spec §5, amended 2026-12-07)", () => {
+    const input = quietInput();
+    const windOnly = assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE, defaultSailPlanConfig());
+    const [s] = scheduleSegments([segment(0, { options: [windOnly] })]);
+    expect(s).toMatchObject({ sailing: true, windKnown: true, required: 0 });
   });
 });

@@ -108,6 +108,22 @@ describe("requiredSail", () => {
     expect(s.reason.toLowerCase()).toContain("broaching");
   });
 
+  it("says broaching was not checked downwind without a wave forecast", () => {
+    const noWaves = record({
+      wind: { twsMps: knToMps(15), twdRad: Math.PI, gustMps: null },
+      option: { boatSpeedMps: 2.5 },
+      waves: null,
+    });
+    expect(requiredSail(noWaves, [], plan, MODERATE).reason).toContain("; no wave forecast, so broaching not checked");
+    const withWaves = record({
+      wind: { twsMps: knToMps(15), twdRad: Math.PI, gustMps: null },
+      option: { boatSpeedMps: 2.5 },
+      waves: [{ kind: "windSea", heightM: 1, periodS: 5, fromRad: Math.PI }],
+    });
+    expect(withWaves.waves).not.toBeNull();
+    expect(requiredSail(withWaves, [], plan, MODERATE).reason).not.toContain("broaching not checked");
+  });
+
   it("goes deeper downwind as the true wind passes later points", () => {
     expect(requiredSail(running(33), [], plan, MODERATE).step).toBe(2);
     expect(requiredSail(running(40), [], plan, MODERATE).step).toBe(3);

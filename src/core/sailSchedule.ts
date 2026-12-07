@@ -15,7 +15,7 @@ export interface ScheduleSegment {
   readonly night: boolean;
   /** False when motoring. */
   readonly sailing: boolean;
-  /** False over a forecast gap (the shared gap rule) or with no wind. */
+  /** False with no wind forecast; a wave-only gap keeps the plan (spec §5, amended 2026-12-07). */
   readonly windKnown: boolean;
   readonly required: number | null;
   readonly requiredReason: string;
