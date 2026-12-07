@@ -15,7 +15,7 @@ const SAIL_PATTERN: Readonly<Record<string, string>> = {
   'sail-0': 'plain',
   'sail-1': 'bottom line',
   'sail-2': 'stripes',
-  'sail-3': 'dark stripes',
+  'sail-3': 'grid',
 };
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
@@ -47,6 +47,10 @@ export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
           </pattern>
           <pattern id="stripes-sail" width="5" height="8" patternUnits="userSpaceOnUse">
             <line x1="1.5" y1="0" x2="1.5" y2="8" class="sail-stripe" />
+          </pattern>
+          <pattern id="grid-sail" width="5" height="5" patternUnits="userSpaceOnUse">
+            <line x1="1.5" y1="0" x2="1.5" y2="5" class="sail-stripe" />
+            <line x1="0" y1="1.5" x2="5" y2="1.5" class="sail-stripe" />
           </pattern>
           <pattern id="dots-high" width="5" height="5" patternUnits="userSpaceOnUse">
             <circle cx="2.5" cy="2.5" r="1.2" class="dot" />
@@ -83,7 +87,8 @@ export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
             <g key={i} class={c.className}>
               <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
               {c.className === 'sail-1' && <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />}
-              {(c.className === 'sail-2' || c.className === 'sail-3') && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === 'sail-2' && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === 'sail-3' && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
               <title>{`${sail.label}: ${c.label}`}</title>
             </g>
           ))}

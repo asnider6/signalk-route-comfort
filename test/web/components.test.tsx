@@ -356,7 +356,10 @@ describe('DiscomfortStrip sail lane', () => {
     expect(lane?.getAttribute('aria-label')).toBe('Sail by segment: segments 1–2 Full sail');
     expect(lane?.querySelector('.sail-0 title')?.textContent).toBe('Sail plan: Full sail');
     const items = [...container.querySelectorAll('.legend[aria-label="Sail steps"] li')].map((li) => li.textContent.trim());
-    expect(items).toEqual(['Full sail (plain)', 'First reef (bottom line)', 'Second reef (stripes)', 'Second reef, headsail reduced (dark stripes)', 'motoring (empty)']);
+    expect(items).toEqual(['Full sail (plain)', 'First reef (bottom line)', 'Second reef (stripes)', 'Second reef, headsail reduced (grid)', 'motoring (empty)']);
+    const patterns = items.map((t) => /\(([^)]*)\)$/.exec(t)?.[1]);
+    expect(new Set(patterns).size).toBe(items.length);
+    expect(container.querySelector('.sail-lane .cell-sail-grid')).toBeNull();
   });
 });
 
