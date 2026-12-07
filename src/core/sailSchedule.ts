@@ -6,7 +6,11 @@
 import { hoursPhrase } from "./format";
 import type { SailPlanConfig, SailStep } from "./sailPlan";
 
-export type SailFlag = "night" | "bigSea" | "hazard";
+/** What makes a change harder to do, with its reason in words and numbers (`in a 3.4 m sea (rolling moderate)`). */
+export interface SailFlag {
+  readonly kind: "night" | "bigSea" | "hazard";
+  readonly text: string;
+}
 
 export interface ScheduleSegment {
   readonly index: number;
@@ -29,6 +33,10 @@ export interface SailStart {
   readonly text: string;
 }
 
+/**
+ * Texts and reasons carry no clock time: the page shows local time and Freeboard UTC, each from `atIso` and
+ * `suggestedAtIso`. The reason gives the wind and heel numbers; the step is in `toStep`.
+ */
 export interface SailChange {
   readonly atIso: string;
   readonly segmentIndex: number;
@@ -73,8 +81,6 @@ export const TIMING_CAVEAT =
 const HOUR_MS = 3_600_000;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
-const hhmm = (ms: number): string => `${iso(ms).slice(11, 16)} UTC`;
-const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 const stepName = (p: SailPlanConfig, i: number): string =>
   p.steps[i]?.name ?? `step ${i + 1}`;
@@ -173,7 +179,7 @@ const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p
         atIso: iso(s.startMs),
         segmentIndex: s.index,
         step: required,
-        text: first ? `Leave with the ${name}` : `Set sail with the ${name} at ${hhmm(s.startMs)}`,
+        text: first ? `Leave with the ${name}` : `Set sail with the ${name}`,
       },
     ],
     runStart: pos,
@@ -192,11 +198,6 @@ const reefFold = (
   p: SailPlanConfig,
 ): Fold => {
   const dusk = s.night && f.runStart !== null ? duskSegment(segments, f.runStart, pos, p) : null;
-  const base = `Reef to the ${stepName(p, required)}: ${s.requiredReason}`;
-  const reason =
-    dusk === null
-      ? base
-      : `${base}. Suggested at dusk (${hhmm(dusk.startMs)}): needed from ${hhmm(s.startMs)} when ${lowerFirst(s.requiredReason)}`;
   return {
     ...f,
     carried: [...f.carried, required],
@@ -208,7 +209,7 @@ const reefFold = (
         fromStep: carried,
         toStep: required,
         kind: "reef",
-        reason,
+        reason: s.requiredReason,
         suggestedAtIso: dusk === null ? null : iso(dusk.startMs),
         suggestedSegmentIndex: dusk === null ? null : dusk.index,
         flags: s.flags,
@@ -250,7 +251,7 @@ const lighterFold = (
         fromStep: carried,
         toStep: target,
         kind: "shakeOut",
-        reason: `Shake out to the ${stepName(p, target)}: ${check.targetReason}, holding for ${hoursPhrase(p.minHoldHours)}${lightHeld}`,
+        reason: `${check.targetReason}, holding for ${hoursPhrase(p.minHoldHours)}${lightHeld}`,
         suggestedAtIso: null,
         suggestedSegmentIndex: null,
         flags: s.flags,

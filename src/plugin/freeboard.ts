@@ -9,7 +9,7 @@ import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfo
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
 import { hoursPhrase } from '../core/format';
 import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from '../core/report';
-import type { SailChange, SailFlag, SailSchedule } from '../core/sailSchedule';
+import type { SailChange, SailSchedule } from '../core/sailSchedule';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
@@ -119,11 +119,9 @@ function describe(a: Assessment, departureIso: string, s: SegmentReport): string
   return parts.filter((p) => p !== '').join(' ');
 }
 
-const FLAG_WORDS: Readonly<Record<SailFlag, string>> = { night: 'at night', bigSea: 'big sea', hazard: 'hazard' };
-
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** One note per sail change: which departure and segment, time, reason, flags in words, and the earlier time suggested before dusk if any. */
+/** One note per sail change: which departure and segment, time (UTC), reason, flags with their numbers, and the earlier time suggested before dusk if any. */
 function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): Record<string, unknown> {
   const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
   const title = `${change.kind === 'reef' ? 'Reef' : 'Shake out'}: ${stepName}`;
@@ -131,7 +129,7 @@ function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule,
     `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
     `${utc(change.atIso)}.`,
     `${change.reason}.`,
-    change.flags.length > 0 ? `${capitalized(change.flags.map((f) => FLAG_WORDS[f]).join(', '))}.` : '',
+    change.flags.length > 0 ? `${capitalized(change.flags.map((f) => f.text).join(', '))}.` : '',
     change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : '',
   ];
   return {

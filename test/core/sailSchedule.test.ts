@@ -30,8 +30,21 @@ const segs = (spec: readonly Spec[], o: Opts = {}): readonly ScheduleSegment[] =
   }));
 
 const plan = defaultSailPlanConfig();
+const NIGHT: SailFlag = { kind: "night", text: "at night" };
+const SEA: SailFlag = { kind: "bigSea", text: "in a 3.4 m sea (rolling moderate)" };
 
 describe("sailSchedule", () => {
+  it("gives a reef's reason without repeating the step, and no clock time anywhere", () => {
+    const s = sailSchedule(segs([0, "motor", 0, 1, 0, 0, 0, 0], { night: (i) => i === 3 }), plan);
+    const reef = s.changes.find((c) => c.kind === "reef");
+    expect(reef?.reason).toBe("needs step 1 at segment 3");
+    expect(reef?.suggestedSegmentIndex).toBe(2);
+    const shake = s.changes.find((c) => c.kind === "shakeOut");
+    expect(shake?.reason).toBe("needs step 0 at segment 4, holding for 2 h");
+    const texts = [...s.starts.map((t) => t.text), ...s.changes.map((c) => c.reason), ...s.holds.map((h) => h.reason)];
+    for (const t of texts) expect(t).not.toMatch(/UTC|\d{2}:\d{2}/);
+  });
+
   it("never delays a reef", () => {
     const s = sailSchedule(segs([0, 0, 1, 1, 0, 0, 0]), plan);
     expect(s.changes.filter((c) => c.kind === "reef").map((c) => c.segmentIndex)).toEqual([2]);
@@ -85,7 +98,8 @@ describe("sailSchedule", () => {
     const c = s.changes[0];
     expect(c).toMatchObject({ segmentIndex: 3, suggestedSegmentIndex: 2 });
     expect(c?.suggestedAtIso).toBe(new Date(T0 + 2 * HOUR).toISOString());
-    expect(c?.reason).toContain("Suggested at dusk (14:00 UTC): needed from 15:00 UTC when needs step 1");
+    // The time is the renderers' job (local on the page, UTC in Freeboard): the reason carries no clock and no suggestion.
+    expect(c?.reason).toBe("needs step 1 at segment 3");
   });
 
   it("makes no dusk suggestion without recent daylight in the run", () => {
@@ -131,7 +145,8 @@ describe("sailSchedule", () => {
     const s = sailSchedule(segs([0, "motor", 1]), plan);
     expect(s.starts).toHaveLength(2);
     expect(s.changes).toEqual([]);
-    expect(s.starts[1]?.text).toBe("Set sail with the First reef at 14:00 UTC");
+    expect(s.starts[1]?.text).toBe("Set sail with the First reef");
+    expect(s.starts[1]?.atIso).toBe(new Date(T0 + 2 * HOUR).toISOString());
     expect(s.carried).toEqual([0, null, 1]);
 
     const g = sailSchedule(segs([0, "gap", 1]), plan);
@@ -140,7 +155,7 @@ describe("sailSchedule", () => {
   });
 
   it("says Set sail after leading motoring or a leading gap", () => {
-    expect(sailSchedule(segs(["motor", 0]), plan).starts[0]?.text).toBe("Set sail with the Full sail at 13:00 UTC");
+    expect(sailSchedule(segs(["motor", 0]), plan).starts[0]?.text).toBe("Set sail with the Full sail");
     expect(sailSchedule(segs(["gap", 0]), plan).starts[0]?.text).toMatch(/^Set sail with/);
   });
 
@@ -168,11 +183,11 @@ describe("sailSchedule", () => {
     const s = sailSchedule(
       segs([0, 1], {
         night: (i) => i === 1,
-        flags: (i) => (i === 1 ? ["night", "bigSea"] : []),
+        flags: (i) => (i === 1 ? [NIGHT, SEA] : []),
       }),
       plan,
     );
-    expect(s.changes[0]?.flags).toEqual(["night", "bigSea"]);
+    expect(s.changes[0]?.flags).toEqual([NIGHT, SEA]);
   });
 
   it("carries the calibration label and the timing caveat", () => {

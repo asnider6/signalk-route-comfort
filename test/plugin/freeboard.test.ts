@@ -230,7 +230,12 @@ describe('createFreeboardWriter', () => {
       };
     };
     const changes = [
-      change({ flags: ['night', 'bigSea'] as const, suggestedAtIso: '2026-06-02T15:00:00.000Z', suggestedSegmentIndex: 0 }),
+      change({
+        flags: [
+          { kind: 'night', text: 'at night' },
+          { kind: 'bigSea', text: 'in a 3.4 m sea (rolling moderate)' },
+        ],
+        suggestedAtIso: '2026-06-02T15:00:00.000Z', suggestedSegmentIndex: 0 }),
       change({ segmentIndex: 0, fromStep: 1, toStep: 0, kind: 'shakeOut', reason: 'Wind eased to 12 kn' }),
     ];
 
@@ -242,7 +247,7 @@ describe('createFreeboardWriter', () => {
       expect(notes[0]?.value).toMatchObject({ position: { latitude: seg(1, []).mid.lat, longitude: -123.4 } });
       expect(notes[1]?.value).toMatchObject({ position: { latitude: seg(0, []).mid.lat, longitude: -123.4 } });
       expect(String(notes[0]?.value?.description)).toBe(
-        'Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 2. 2026-06-02 01:00 UTC. Apparent wind reaches 19 kn. At night, big sea. Suggested earlier, at 2026-06-02 15:00 UTC, before dusk.',
+        'Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 2. 2026-06-02 01:00 UTC. Apparent wind reaches 19 kn. At night, in a 3.4 m sea (rolling moderate). Suggested earlier, at 2026-06-02 15:00 UTC, before dusk.',
       );
       expect(String(notes[1]?.value?.description)).toBe('Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 1. 2026-06-02 01:00 UTC. Wind eased to 12 kn.');
       expect(f.calls.filter((c) => c.type === 'regions')).toEqual([]);

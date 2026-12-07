@@ -5,8 +5,9 @@
 import type { BoatProfile } from "./boat";
 import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
 import { describeOnBoard } from "./describe";
-import { DISCOMFORT_KINDS, evaluateDiscomfort, heelDiscomfort, LEVEL_RANK, type DiscomfortSet } from "./discomfort";
-import { byHazardOrder, evaluateHazards, SEVERITY_RANK, type Hazard } from "./hazards";
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, evaluateDiscomfort, heelDiscomfort, LEVEL_RANK, type DiscomfortKind, type DiscomfortSet } from "./discomfort";
+import { fmtM } from "./format";
+import { byHazardOrder, evaluateHazards, HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "./hazards";
 import { carriedSail, requiredSail, type SailAtSegment, type SailPlanConfig } from "./sailPlan";
 import type { SailFlag, ScheduleSegment } from "./sailSchedule";
 import type { Thresholds } from "./thresholds";
@@ -94,6 +95,10 @@ export function chooseOption(options: readonly AssessedOption[]): number {
  * The sail an option carries at the plan's step. To windward and reaching, heel is worked out again at that step;
  * downwind the step changes but heel does not. A deeper step than the option needs says what it needs on its own.
  * An unchanged step keeps the required sail and its reason.
+ *
+ * Invariant: the schedule never carries a step lighter than the one required (reefs go in the moment they are
+ * needed, and a shake-out goes only to the deepest step its hold window requires), so `step < sail.step` does not
+ * arise from `sailSchedule`, and nothing here explains a lighter carried step.
  */
 const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p: SailPlanConfig): SailAtSegment => {
   if (sail.step === step || sail.step === null) return sail;
@@ -198,17 +203,47 @@ const deepestSail = (options: readonly AssessedOption[]): SailAtSegment | null =
     null,
   );
 
-const flagsOf = (o: AssessedOption | undefined): readonly SailFlag[] =>
-  o === undefined
-    ? []
-    : [
-        ...(o.conditions.night ? (["night"] as const) : []),
-        ...(LEVEL_RANK[o.discomfort.roll.level] >= LEVEL_RANK.moderate ||
-        LEVEL_RANK[o.discomfort.confusedSea.level] >= LEVEL_RANK.moderate
-          ? (["bigSea"] as const)
-          : []),
-        ...(o.hazards.length > 0 ? (["hazard"] as const) : []),
-      ];
+const SEA_KINDS: readonly DiscomfortKind[] = ["roll", "confusedSea"] as const;
+
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** The sea kinds rated moderate or worse on an option, worst level first. */
+const roughSea = (o: AssessedOption): readonly DiscomfortKind[] =>
+  SEA_KINDS.filter((k) => LEVEL_RANK[o.discomfort[k].level] >= LEVEL_RANK.moderate);
+
+const seaRank = (o: AssessedOption): number => Math.max(0, ...roughSea(o).map((k) => LEVEL_RANK[o.discomfort[k].level]));
+
+/** `in a 3.4 m sea (rolling high, confused sea moderate)`, from the option with the worst sea on either tack. */
+const bigSeaFlag = (options: readonly AssessedOption[]): readonly SailFlag[] => {
+  const worst = options.reduce<AssessedOption | null>(
+    (w, o) => (seaRank(o) > (w === null ? 0 : seaRank(w)) ? o : w),
+    null,
+  );
+  if (worst === null) return [];
+  const kinds = roughSea(worst);
+  const levels = kinds.map((k) => `${DISCOMFORT_LABEL[k]} ${worst.discomfort[k].level}`).join(", ");
+  const hsM = worst.conditions.totalHsM ?? worst.conditions.combinedOnly?.hsM ?? null;
+  const first = kinds[0];
+  const text =
+    hsM !== null
+      ? `in a ${fmtM(hsM)} sea (${levels})`
+      : `in a rough sea (${levels}: ${first === undefined ? "" : lowerFirst(worst.discomfort[first].reason)})`;
+  return [{ kind: "bigSea", text }];
+};
+
+/** `hazard: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason. */
+const hazardFlags = (s: SegmentReport): readonly SailFlag[] =>
+  segmentHazards(s).map((h) => ({
+    kind: "hazard",
+    text: `hazard: ${HAZARD_LABEL[h.kind]} (${lowerFirst(h.reason.split("; ")[0] ?? h.reason)})`,
+  }));
+
+/** What makes a change on this segment harder to do (spec §5), each flag with its reason in numbers. */
+const flagsOf = (s: SegmentReport): readonly SailFlag[] => [
+  ...(s.options[s.recommended]?.conditions.night === true ? [{ kind: "night", text: "at night" } as const] : []),
+  ...bigSeaFlag(s.options),
+  ...hazardFlags(s),
+];
 
 /**
  * What the reefing schedule needs from each segment (spec 2026-12-06 §5). Tacks sail the same true wind angle, so
@@ -228,6 +263,6 @@ export const scheduleSegments = (segments: readonly SegmentReport[]): readonly S
       windKnown: s.options.some((o) => o.conditions.wind !== null),
       required: deepest?.step ?? null,
       requiredReason: deepest?.reason ?? shown?.sail.reason ?? "No forecast",
-      flags: flagsOf(shown),
+      flags: flagsOf(s),
     };
   });

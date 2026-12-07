@@ -10,8 +10,7 @@ import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
 import type { Provenance, Valued } from '../src/core/provenance';
 import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport, type StoredConditions } from '../src/core/report';
 import type { SegmentMode } from '../src/core/timeline';
-import { fmtHeel } from '../src/core/heel';
-import type { SailFlag } from '../src/core/sailSchedule';
+import { heelPhrase } from '../src/core/heel';
 import { mpsToKn, radToDeg } from '../src/core/units';
 import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
 import type { Assessment } from '../src/plugin/store';
@@ -40,7 +39,10 @@ export interface DepartureCard {
   readonly complete: boolean;
   /** "Whole passage", or how many segments have each kind of forecast gap (the shared gap rule). */
   readonly forecastLabel: string;
-  /** 'Sail plan: 3 changes (1 at night)' | 'Sail plan: no changes' | 'Sail plan: not sailing' | 'Sail plan: no wind forecast'. */
+  /**
+   * 'Sail plan: 3 changes (1 at night)' | 'Sail plan: no changes' | 'Sail plan: not sailing' | 'Sail plan: no wind forecast',
+   * with ', wind unknown on 2 segments' when part of a plan is unknown.
+   */
   readonly sailPlanLine: string;
 }
 
@@ -105,6 +107,10 @@ const formatTime = (iso: string, timeZone: string): string =>
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(iso));
+
+/** "18:10": the dusk line sits beside the change's own date and time, a few hours earlier. */
+const formatClock = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -172,20 +178,22 @@ const discomfortLine = (kind: DiscomfortKind, d: Departure): readonly string[] =
 
 /** Not sailing when every segment motors; otherwise nothing carried means the wind is unknown. No colour judgement. */
 function sailPlanLine(d: Departure): string {
-  const { carried, changes, starts } = d.sailPlan;
+  const { carried, changes, starts, unknown } = d.sailPlan;
   const nothingCarried = carried.every((c) => c === null);
   const motoringEverywhere =
     d.segments.length > 0 && d.segments.every((s) => s.options[s.recommended]?.sail.basis === 'motoring');
-  const atNight = changes.filter((c) => c.flags.includes('night')).length;
+  const atNight = changes.filter((c) => c.flags.some((f) => f.kind === 'night')).length;
+  const unknownSegments = unknown.reduce((n, u) => n + u.lastSegment - u.firstSegment + 1, 0);
+  const partlyUnknown = unknownSegments > 0 ? `, wind unknown on ${plural(unknownSegments, 'segment')}` : '';
   return `Sail plan: ${
     nothingCarried
       ? motoringEverywhere
         ? 'not sailing'
         : 'no wind forecast'
       : changes.length > 0
-        ? `${plural(changes.length, 'change')}${atNight > 0 ? ` (${atNight} at night)` : ''}`
+        ? `${plural(changes.length, 'change')}${atNight > 0 ? ` (${atNight} at night)` : ''}${partlyUnknown}`
         : starts.length > 0
-          ? 'no changes'
+          ? `no changes${partlyUnknown}`
           : 'no wind forecast'
   }`;
 }
@@ -222,14 +230,12 @@ export interface SailPlanItem {
   /** 1-based, as in the segment table. */
   readonly segment: number;
   readonly text: string;
-  /** Why, with numbers; empty when the text already says it. */
+  /** Why, with numbers, without repeating the text; empty when the text already says it. */
   readonly reason: string;
   /** The dusk suggestion line, or null. */
   readonly suggestion: string | null;
   readonly flags: readonly string[];
 }
-
-const FLAG_TEXT: Readonly<Record<SailFlag, string>> = { night: 'at night', bigSea: 'big sea', hazard: 'hazard' };
 
 interface Timed {
   readonly ms: number;
@@ -259,8 +265,8 @@ export function sailPlanView(
         suggestion:
           c.suggestedAtIso === null || c.suggestedSegmentIndex === null
             ? null
-            : `Suggested at dusk: ${formatTime(c.suggestedAtIso, timeZone)} (segment ${c.suggestedSegmentIndex + 1})`,
-        flags: c.flags.map((f) => FLAG_TEXT[f]),
+            : `Suggested at dusk, ${formatClock(c.suggestedAtIso, timeZone)} (segment ${c.suggestedSegmentIndex + 1}): needed from ${formatClock(c.atIso, timeZone)}`,
+        flags: c.flags.map((f) => f.text),
       }),
     ),
     ...plan.holds.flatMap((h) => {
@@ -471,7 +477,7 @@ const envelopeLines = (c: StoredConditions): readonly WorkingLine[] => [
 const sailLines = (picked: AssessedOption): readonly WorkingLine[] => {
   const { stepName, heelRad, reason } = picked.sail;
   return [
-    line('Sail', 'Sail', stepName !== null && heelRad !== null ? `${stepName}, heeling about ${fmtHeel(heelRad)}` : reason, 'computed'),
+    line('Sail', 'Sail', stepName !== null && heelRad !== null ? `${stepName}, heeling ${heelPhrase(heelRad)}` : reason, 'computed'),
   ];
 };
 

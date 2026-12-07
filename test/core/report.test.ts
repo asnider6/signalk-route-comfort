@@ -6,6 +6,7 @@ import { MODERATE } from "../../src/core/thresholds";
 import { knToMps } from "../../src/core/units";
 import { PS37_PROFILE } from "../helpers/records";
 import { hazard, noForecast, quietInput, rated, segment } from "../helpers/reports";
+import type { AssessedOption } from "../../src/core/report";
 
 describe("assessOption", () => {
   it("composes the record, hazards, discomfort and description for the same input", () => {
@@ -130,5 +131,34 @@ describe("scheduleSegments", () => {
     const windOnly = assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE, defaultSailPlanConfig());
     const [s] = scheduleSegments([segment(0, { options: [windOnly] })]);
     expect(s).toMatchObject({ sailing: true, windKnown: true, required: 0 });
+  });
+});
+
+describe("scheduleSegments flags", () => {
+  const withSea = (o: AssessedOption, totalHsM: number): AssessedOption => ({ ...o, conditions: { ...o.conditions, totalHsM } });
+  const broaching = { kind: "broaching", severity: "caution", reason: "Following sea 2.1 m at 6.0 s; boat 7 kn", source: "s" } as const;
+
+  it("flags night, the worst sea and every hazard across both tacks, each with its numbers", () => {
+    const shown = withSea(rated({ night: true, tack: "port", levels: { roll: "moderate" } }), 1.2);
+    const other = withSea(rated({ tack: "starboard", levels: { roll: "high", confusedSea: "moderate" }, hazards: [broaching] }), 3.4);
+    const [s] = scheduleSegments([segment(0, { mode: "tacking", options: [shown, other], recommended: 0 })]);
+    expect(s?.flags).toEqual([
+      { kind: "night", text: "at night" },
+      { kind: "bigSea", text: "in a 3.4 m sea (rolling high, confused sea moderate)" },
+      { kind: "hazard", text: "hazard: broaching (following sea 2.1 m at 6.0 s)" },
+    ]);
+  });
+
+  it("does not flag a sea below moderate", () => {
+    const [s] = scheduleSegments([segment(0, { options: [withSea(rated({ levels: { roll: "low", confusedSea: "low" } }), 3.4)] })]);
+    expect(s?.flags).toEqual([]);
+  });
+
+  it("names a sea with no height known by its rating's own reason", () => {
+    const o = rated({ levels: { roll: "moderate" } });
+    const noHeight: AssessedOption = { ...o, conditions: { ...o.conditions, totalHsM: null, combinedOnly: null } };
+    const [s] = scheduleSegments([segment(0, { options: [noHeight] })]);
+    expect(s?.flags[0]?.kind).toBe("bigSea");
+    expect(s?.flags[0]?.text).toContain(o.discomfort.roll.reason.charAt(0).toLowerCase() + o.discomfort.roll.reason.slice(1));
   });
 });
