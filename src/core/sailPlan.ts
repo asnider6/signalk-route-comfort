@@ -244,7 +244,7 @@ const downwindSail = (
       ? "; no gust forecast"
       : "; no gust above the mean wind"
     : gustDeepens && reached !== undefined
-      ? `; gusts of ${fmtKn(gustMps)} true reach the ${fmtKn(reached)} reef point, so one step deeper`
+      ? `; gusts of ${fmtKn(gustMps)} true reach the ${fmtKn(reached)} reef point, so the ${stepAt(p, step).name}`
       : nextLimit === undefined
         ? `; gusts of ${fmtKn(gustMps)} true, already at the deepest step`
         : `; gusts of ${fmtKn(gustMps)} true stay below the ${fmtKn(nextLimit)} reef point`;

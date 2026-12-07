@@ -152,14 +152,14 @@ describe("requiredSail", () => {
     it("goes a step deeper when the gust reaches the next reef point", () => {
       const s = requiredSail(running(24, 37), [], plan, MODERATE);
       expect(s.step).toBe(2);
-      expect(s.reason).toContain("gusts of 37 kn true reach the 32 kn reef point, so one step deeper");
+      expect(s.reason).toContain("gusts of 37 kn true reach the 32 kn reef point, so the Second reef");
       expect(s.reason).toContain("(judgement)");
     });
 
     it("deepens a step chosen by the mean wind", () => {
       const s = requiredSail(running(24, 28), [], plan, MODERATE);
       expect(s.step).toBe(1);
-      expect(s.reason).toContain("gusts of 28 kn true reach the 25 kn reef point, so one step deeper");
+      expect(s.reason).toContain("gusts of 28 kn true reach the 25 kn reef point, so the First reef");
     });
 
     it("keeps the step when the gust stays below the next reef point", () => {
