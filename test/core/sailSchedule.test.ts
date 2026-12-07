@@ -51,9 +51,10 @@ describe("sailSchedule", () => {
     expect(s.carried).toEqual([1, 0, 0, 0, 0]);
   });
 
-  it("holds the deeper step until the lighter one holds, then shakes out to it", () => {
-    const s = sailSchedule(segs([2, 0, 1, 1, 1]), plan);
-    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 2, fromStep: 2, toStep: 1 });
+  it("partial shake-out to the window's deepest step", () => {
+    const s = sailSchedule(segs([2, 0, 1, 0, 0, 0]), { ...plan, minHoldHours: 3 });
+    expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1, fromStep: 2, toStep: 1 });
+    expect(s.carried.slice(0, 3)).toEqual([2, 1, 1]);
   });
 
   it("keeps the reef when the hold window runs past the end of the passage", () => {

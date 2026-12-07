@@ -107,7 +107,7 @@ const EMPTY: Fold = {
 const isKnown = (s: ScheduleSegment): boolean =>
   s.sailing && s.windKnown && s.required !== null;
 
-/** Whether the lighter step `lighter` holds across the next `minHoldHours`; else why not. */
+/** Whether a lighter step than `carried` holds across the next `minHoldHours`; else why not. */
 type HoldCheck =
   | { readonly holds: true; readonly target: number }
   | { readonly holds: false; readonly why: string };
@@ -115,7 +115,7 @@ type HoldCheck =
 const checkHold = (
   segments: readonly ScheduleSegment[],
   i: number,
-  lighter: number,
+  carried: number,
   p: SailPlanConfig,
 ): HoldCheck => {
   const here = segments[i];
@@ -123,20 +123,18 @@ const checkHold = (
   const limitMs = here.startMs + p.minHoldHours * HOUR_MS;
   const window = segments.slice(i).filter((s, k) => k === 0 || s.startMs < limitMs);
   const last = window[window.length - 1];
-  const breaker = window.find((s) => !isKnown(s) || (s.required ?? 0) > lighter);
-  if (breaker !== undefined && !isKnown(breaker))
+  if (window.some((s) => !isKnown(s)))
     return { holds: false, why: `kept: forecast unknown within ${hoursPhrase(p.minHoldHours)}` };
-  if (breaker !== undefined)
-    return {
-      holds: false,
-      why: `kept: wind back above the ${stepName(p, lighter)} limit in ${hoursPhrase((breaker.startMs - here.startMs) / HOUR_MS)}`,
-    };
   if (last === undefined || last.endMs < limitMs)
     return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
-  return {
-    holds: true,
-    target: window.reduce((deepest, s) => Math.max(deepest, s.required ?? 0), 0),
-  };
+  const target = window.reduce((deepest, s) => Math.max(deepest, s.required ?? 0), 0);
+  const back = window.find((s) => (s.required ?? 0) >= carried);
+  return target < carried
+    ? { holds: true, target }
+    : {
+        holds: false,
+        why: `kept: wind back above the ${stepName(p, carried - 1)} limit in ${hoursPhrase(((back?.startMs ?? here.startMs) - here.startMs) / HOUR_MS)}`,
+      };
 };
 
 /** The start of the last daylight segment of this run within `duskLeadHours` before the reef. */
@@ -235,10 +233,10 @@ const lighterFold = (
     holds: addHold(f, why),
     waitingForLight: waiting,
   });
-  const check = checkHold(segments, pos, required, p);
+  const check = checkHold(segments, pos, carried, p);
   if (!check.holds) return keep(check.why, false);
   if (s.night && p.holdReefsUntilDaylight) return keep("kept: held until first light", true);
-  const target = Math.min(check.target, carried);
+  const target = check.target;
   const lightHeld = f.waitingForLight ? "; held until first light" : "";
   return {
     ...f,
