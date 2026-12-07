@@ -1,21 +1,145 @@
 # signalk-route-comfort
 
-A [Signal K](https://signalk.org) server plugin that says what conditions on board will be like on each segment of a sailing route, using wind and wave forecasts, and explains why: which wave system, from which angle, at what period and steepness. It keeps true safety hazards apart from discomfort, each by kind, so the skipper can decide. It shows departure times side by side in time order, and on upwind or downwind legs it shows both tacks.
+A [Signal K](https://signalk.org) server plugin for planning a passage. It takes a route you drew in Freeboard-SK and the wind and wave forecasts, and says what conditions on board will be like on each stretch of it, for several departure times side by side. It explains why: which wave system, from which angle, how often it meets the boat, how steep it is. It keeps true safety hazards apart from discomfort, and it suggests when to reef.
 
 > **Advisory only.** Results come from forecasts and from provisional rules of thumb. They don't guarantee conditions, and they don't replace a skipper's judgment. The plugin never steers, never sets a course and never talks to an autopilot.
 
+![Four departures of the same passage side by side, each with its hazard badge, discomfort chips and sail plan summary](docs/images/departure-cards.jpg)
+
+It's written for cruisers planning passages of a day or more, and for coastal sailing when the forecast is less than ideal.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Getting started](#getting-started)
+- [Reading the results](#reading-the-results)
+- [Settings](#settings)
+- [Signal K data and privacy](#signal-k-data-and-privacy)
+- [Forecast data and its terms](#forecast-data-and-its-terms)
+- [FAQ](#faq)
+- [REST API](#rest-api)
+- [Development](#development)
+- [License](#license)
+
 ## What it does
 
-- Splits a Signal K route into short segments and estimates when the boat reaches each one, from a polar file or a fixed fallback speed. Upwind and downwind legs are sailed at the best VMG angle, and both tacks or gybes are rated.
-- Fetches wind and wave forecasts from [Open-Meteo](https://open-meteo.com/) for the whole passage window and caches them.
-- Describes every segment in plain language (point of sail, wind, the wave systems that matter and where they hit the boat), and shows the reasoning behind it.
-- Reports safety hazards (severity caution or warning) separately from discomfort (moderate or high, by kind). Every hazard and discomfort level carries a reason with the actual numbers, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)".
-- Shows each departure in time order, with no score, no ranking and no "best departure". A card has a safety badge (`Hazard: warning`, `Hazard: caution` or `No hazards found`, never "safe") and one discomfort chip per kind that reaches moderate or worse. These are readouts, not a score, and they are never added together. A departure that runs past the end of the forecast, or through a place or time with no wind forecast or no breakdown of the sea, shows its forecast gaps beside the badge.
-- Builds a boat profile for each assessment. Each figure comes from the first source that has it: your settings, the boat's own Signal K data, the boat model you chose from a built-in list, or an estimate. The assessment records which source won, and the web app shows where two sources disagree.
-- Stores each assessment as a `routeAssessments` resource. If you allow it in the settings, the web app's **Show on chart** button draws one departure's flagged segments in Freeboard-SK as notes and regions, and **Clear from chart** removes them.
-- Includes a small web app: pick a route and departures, then compare the departures, read each segment's description and reasons, switch tacks, and see conditions over time.
+- **Times the passage.** It splits the route into short segments and estimates when the boat reaches each one, from your polar file or a fixed fallback speed. Upwind and downwind legs are sailed at the best VMG angle, and both tacks or gybes are rated.
+- **Fetches forecasts** from [Open-Meteo](https://open-meteo.com/): wind, gusts, and the sea broken into wind sea and up to three swells, for the whole passage window.
+- **Describes every segment** in plain language: point of sail, wind, the wave systems that matter and where they hit the boat, the sail you'd carry and how far it heels.
+- **Separates safety from discomfort.** Safety hazards (caution or warning: breaking seas, broaching, heavy rolling, strong wind, outside the boat's design category) are reported apart from discomfort (seasickness, slamming, rolling, heel, confused sea), each by kind. There's no score and no "best departure"; they are never added together.
+- **Suggests a sail plan.** For each departure, when to reef and shake out, from your boat's reef point and your heel tolerance. Reefs come before they're needed, before dusk where it helps, and shake-outs wait out short lulls, the night and strong-wind hazards.
+- **Gives a reason with numbers for every flag**, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)". No reason, no flag.
+- **Builds a boat profile** from your settings, the boat's own Signal K data, a built-in list of boat models, or an estimate, and shows which source each figure came from.
+- **Draws on the chart** when you ask: one departure's flagged segments, forecast gaps and sail changes as Freeboard-SK notes and regions.
+- **Stays light.** Nothing runs in the background. It works only when you ask for an assessment, and caches forecasts, so it suits a Raspberry Pi.
 
-Nothing runs in the background. The plugin only works when you ask for an assessment, so it stays light enough for a Raspberry Pi.
+## Requirements
+
+- A Signal K server, version 2 or later, on Node 22 or later.
+- **Internet access when you run an assessment**, to fetch forecasts. Saved assessments can be read later without it.
+- A route in the server's resources. [Freeboard-SK](https://github.com/SignalK/freeboard-sk), which ships with the server, is the easiest way to draw one.
+- Recommended: a polar file for your boat, and your boat's first reef point (see [Sail plan](#sail-plan)). Both make the results much better.
+- The forecasts are free for **non-commercial use only**; see [Forecast data and its terms](#forecast-data-and-its-terms).
+
+## Install
+
+The plugin isn't published to the Signal K App Store yet. Until it is, install it from source on the machine running the server:
+
+```sh
+git clone https://github.com/asnider6/signalk-route-comfort.git
+cd signalk-route-comfort
+npm install
+npm run build
+cd ~/.signalk && npm install /path/to/signalk-route-comfort
+```
+
+Then restart the Signal K server.
+
+Once it's published, it will be **Route Comfort** under **Appstore → Available** in the server's admin UI.
+
+## Getting started
+
+1. **Enable it.** In the admin UI, under **Server → Plugin Config → Route Comfort**, enable the plugin.
+2. **Describe the boat.** At the least, set the length overall (or pick your boat model from the list, or have `design.length` in Signal K) and the fallback speed. Add the path to a polar file if you have one. Under **Sail plan (reefing)**, enter the apparent wind at which you put in your first reef.
+3. **Draw a route** in Freeboard-SK and save it.
+4. **Open the web app** under **Webapps → Route Comfort**. It's listed only while the plugin is enabled.
+5. **Pick the route and the departure times** to compare (by default now, +6 h, +12 h and +24 h) and run the assessment. It takes a few seconds.
+6. **Compare the departures.** Each card shows the safety badge and the discomfort kinds that reach moderate or worse. Click a card to see its sail plan, the conditions over time, and each segment.
+7. **Ask why.** Open **Why** on any segment to see the forecast figures, what was computed from them, and the reason behind every flag.
+8. **Show it on the chart** (optional). Allow chart drawing in the plugin settings, then press **Show on chart** on a departure. **Clear from chart** removes it.
+
+Running an assessment needs a Signal K user with read/write access. Reading saved assessments needs read access.
+
+## Reading the results
+
+**Departure cards.** The safety badge reads `Hazard: warning`, `Hazard: caution` or `No hazards found`, never "safe". A chip appears for each kind of discomfort that reaches moderate or worse, with how much of the trip it covers. A departure that runs past the end of the forecast, or through a place or time with no wind forecast or no breakdown of the sea, shows its forecast gaps beside the badge.
+
+**Conditions over time.** One lane per kind of discomfort, a lane for the sail plan, and ticks for safety hazards. Patterns, not just colours, tell the levels and sail steps apart.
+
+![Discomfort by kind over the passage, with the sail plan lane and hazard ticks](docs/images/discomfort-strip.jpg)
+
+**Sail plan.** Each change says where and when, what to do, and why, with flags such as night or a big sea. It also says when a reef is suggested before dusk, and when a reef is kept and why.
+
+![The sail plan for one departure: leave with the second reef, reef further, shake out as the gusts ease, reef before dusk](docs/images/sail-plan.jpg)
+
+**Why.** Every figure is labelled with its source: forecast, computed, your settings, Signal K, the boat model, or estimated.
+
+![A segment with its Why panel open: wind, waves, boat, sail and the reason behind each flag](docs/images/segment-why.jpg)
+
+## Settings
+
+Settings use the units sailors use: knots, nautical miles, degrees, metres and hours. Internally everything is SI.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Boat: length overall, waterline length, beam, draft (m), displacement, ballast (kg), design year, keel type, CE design category | none | Each is optional. A figure left blank comes from Signal K, then the boat model, then an estimate, and the assessment records which. |
+| Boat: model | none | A model from the built-in list. It fills any figure not entered here or in Signal K. The list, `data/sailboats.json`, is from Wikipedia under CC BY-SA 4.0; see [data/README.md](data/README.md). |
+| Boat: assumed GM (m) | 1 | Used to estimate a roll period nobody entered. |
+| Boat: polar file path | none | ORC/OpenCPN CSV: a header row of wind speeds (kn), then one row per wind angle (degrees). Separators can be commas, semicolons or tabs. **Decimal commas are not supported** (`5,4` for 5.4 kn): convert them to points first. Otherwise the file is rejected with a clear error, and the fallback speed is used. |
+| Boat: fallback speed (kn) | 5 | Used without a polar, and when motoring. |
+| Boat: minimum sailing speed (kn) | 3 | Below this speed along the leg, the segment is motored at the fallback speed. |
+| Boat: natural roll period (s) | none | Your own figure, used in place of the estimate. The roll checks run either way. |
+| Tolerance: preset | moderate | `conservative`, `moderate` or `bold`. Sets every threshold, including the heel tolerance (15°, 20° or 25°). |
+| Tolerance: threshold overrides | none | Each field shows the moderate value in its description. Overrides for limits that no longer exist are ignored, with a warning. |
+| Longest segment (nm) | 5 | |
+| Longest segment at the fallback speed (minutes) | 60 | The segment length is the smaller of the two. |
+| Departures to compare (hours from now) | 0, 6, 12, 24 | Used when a request gives no departures. At most 12. |
+| Longest passage (hours) | 72 | |
+| Keep forecasts for (minutes) | 60 | |
+| Wind forecast model (Open-Meteo) | `gfs_seamless` | Any Open-Meteo forecast model name. |
+| Allow drawing an assessed departure on the chart | off | Lets **Show on chart** write notes and regions to Freeboard-SK. It draws one departure at a time, and drawing again replaces the route's earlier notes. **Clear from chart** works even with this off. Nothing is drawn unless you press the button. |
+
+### Sail plan
+
+The settings are under **Boat → Sail plan (reefing)**.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Reef point: apparent wind (kn) | none (18 kn) | **The most useful input.** The apparent wind at which you put in the first reef. Reef points are sustained wind, not gusts. Without it, a default for a typical cruising monohull is used, and the advice says so. |
+| Reef point: heel you carry there (°) | 20 | Used only with the reef point. |
+| Sail steps | full sail, first reef (0.85), second reef (0.72), second reef with a reduced headsail (0.55) | Your inventory from full sail down, each as a fraction of full sail area, strictly decreasing. |
+| Downwind reef points: true wind (kn) | 25, 32, 38 | One per step after full sail. Gusts are checked against them too. With your own steps and no list, the defaults cover as many steps as they reach, then 6 kn more for each extra step. |
+| Keep a reef in for at least (h) | 2 | Short lulls don't shake a reef out. Reefing is never delayed. |
+| Reef before dusk: look ahead (h) | 4 | |
+| Hold reefs until daylight | on | |
+
+The reef point calibrates the heel model; it doesn't decide when you reef. That comes from your heel tolerance, so a bolder preset reefs later. Upwind and on a reach, the plan reefs when the heel with the current sail would pass your tolerance, in the mean wind or in gusts. Downwind, where a boat barely heels, it reefs by true wind and gusts, and for a broaching risk. The downwind numbers are judgement, and the advice says so.
+
+## Signal K data and privacy
+
+**Reads:**
+- Routes, from the Resources API.
+- The boat's design data, where present: `design.length`, `design.beam`, `design.draft`, `design.displacement`, `design.keel`, `design.hullType`.
+
+**Writes:**
+- Each assessment, as a `routeAssessments` resource.
+- Freeboard-SK `notes` and `regions`, only when chart drawing is allowed and you press **Show on chart**.
+
+**Never writes** the Course API, `navigation.course*` paths, or anything that controls an autopilot.
+
+**Sends:** the route's positions and the passage times to Open-Meteo, to fetch the forecast. Nothing else leaves the server: no account, no key, no telemetry.
 
 ## Forecast data and its terms
 
@@ -30,63 +154,37 @@ Forecasts come from [Open-Meteo.com](https://open-meteo.com/):
 
 The advisory line on every assessment names each model and its run time, or says the run time is unknown. It never guesses one.
 
-## Thresholds are untested starting points
+## FAQ
 
-The safety and discomfort thresholds (wave heights, steepness, the seasickness incidence levels, gust limits and so on) are rules of thumb from the design, not values tested against real passages. Three presets are provided: `conservative`, `moderate` (the default) and `bold`. You can override any single threshold in the settings. Treat the results as a prompt to look closer, not as a verdict.
+**Which departure is best?**
+The plugin doesn't say, on purpose. A short, rough passage and a long, gentle one aren't comparable on one scale, and only the skipper knows the crew and the boat. It lays the departures out in time order with the same readouts, so you can weigh them.
 
-Two things worth knowing:
+**Why does heel read high for hours?**
+Usually because the boat is close-hauled in 24 kn or more with the default reef point. Set your own reef point under **Sail plan (reefing)**; it's the input that matters most. If even your deepest step heels past your tolerance, the plan says so: the default steps have no storm sails yet.
 
-- Roll resonance is always checked. Without a roll period you entered, the plugin estimates one from the boat's dimensions and says so; an entered period replaces the estimate, and lets the heavy rolling hazard reach warning instead of stopping at caution.
-- A swell on the quarter is not ignored just because it is long and gentle. Rolling discomfort reads high when a beam or quarter sea is met within 20% of the roll period, and moderate within 40%. On a broad reach or run, a quartering or following sea of 2 m or more (moderate preset; 1.5 m conservative, 2.5 m bold) reads moderate as "rolly downwind". Only when the resonant sea is also steep enough to break is it a safety hazard (heavy rolling). These limits may not match how your boat feels.
+**Does reefing change the arrival times?**
+No. Timing uses your polar's speeds; the effect of reefing on speed isn't modelled, and the sail plan says so.
 
-## Install
+**What are "forecast gaps"?**
+Stretches where the forecast ran out, or where there was no wind forecast or no breakdown of the sea. Those segments read "unknown" rather than calm, and the card shows the gap beside the badge. Where the wind is unknown, there's no sail plan for that stretch.
 
-On a Signal K server (version 2 or later, Node 22 or later), install **Route Comfort** from the App Store. Then, under **Server → Plugin Config**:
+**Is a quartering swell ignored because it's long and gentle?**
+No. Roll resonance is always checked. Rolling reads high when a beam or quarter sea is met within 20% of the boat's roll period, and moderate within 40%. On a broad reach or run, a quartering or following sea of 2 m or more (moderate preset) reads moderate as "rolly downwind". Without a roll period you entered, the plugin estimates one from the boat's dimensions and says so; timing your boat's roll at the dock gives a better figure.
 
-1. Enable **Route Comfort**.
-2. Enter your boat's details. At the least, set the fallback speed, and either the length overall or a boat model (or have the length in Signal K). A polar file makes the timing much better.
-3. Open **Webapps → Route Comfort**. The web app is only listed while the plugin is enabled.
+**How much should I trust the thresholds?**
+Treat them as a prompt to look closer, not a verdict. They're rules of thumb from the design and the sources it cites, not values tested against real passages. Three presets are provided, and you can override any single threshold.
 
-Running an assessment needs a Signal K user with read/write access. Reading saved assessments needs read access.
+**The web app isn't listed under Webapps.**
+It's listed only while the plugin is enabled. Enable it under **Server → Plugin Config**.
 
-## Settings
+**My polar file is rejected.**
+Check for decimal commas (`5,4`); convert them to points. The error message says which line failed.
 
-Settings use the units sailors use: knots, nautical miles, degrees, metres and hours. Internally everything is SI.
+**An assessment returns `429`.**
+One assessment runs at a time. Wait for the first to finish.
 
-| Setting | Default | Notes |
-| --- | --- | --- |
-| Boat: length overall, waterline length, beam, draft (m), displacement, ballast (kg), design year, keel type, CE design category | none | Each is optional. A figure left blank comes from Signal K, then the boat model, then an estimate, and the assessment records which. |
-| Boat: model | none | A model from the built-in list. It fills any figure not entered here or in Signal K. The list, `data/sailboats.json`, is from Wikipedia under CC BY-SA 4.0; see [data/README.md](data/README.md). |
-| Boat: assumed GM (m) | 1 | Used to estimate a roll period nobody entered. |
-| Boat: polar file path | none | ORC/OpenCPN CSV: a header row of wind speeds (kn), then one row per wind angle (degrees). Separators can be commas, semicolons or tabs. **Decimal commas are not supported** (`5,4` for 5.4 kn): convert them to points first. The file is rejected with a clear error otherwise, and the fallback speed is used. |
-| Boat: fallback speed (kn) | 5 | Used without a polar, and when motoring. |
-| Boat: minimum sailing speed (kn) | 3 | Below this speed along the leg, the segment is motored at the fallback speed. |
-| Boat: natural roll period (s) | none | Your own figure, used in place of the estimate. The roll checks run either way. |
-| Tolerance: preset | moderate | `conservative`, `moderate` or `bold`. |
-| Tolerance: threshold overrides | none | Each field shows the moderate value in its description. Overrides for limits that no longer exist are ignored, with a warning. |
-| Longest segment (nm) | 5 | |
-| Longest segment at the fallback speed (minutes) | 60 | The segment length is the smaller of the two. |
-| Departures to compare (hours from now) | 0, 6, 12, 24 | Used when a request gives no departures. At most 12. |
-| Longest passage (hours) | 72 | |
-| Keep forecasts for (minutes) | 60 | |
-| Wind forecast model (Open-Meteo) | `gfs_seamless` | Any Open-Meteo forecast model name. |
-| Allow drawing an assessed departure on the chart | off | Lets the web app's **Show on chart** button write notes and regions to Freeboard-SK for the segments with a hazard or discomfort. It draws one departure at a time, and drawing again replaces the route's earlier notes. **Clear from chart** works even with this off. Nothing is drawn unless you press the button. |
-
-### Sail plan
-
-The plan says which step of your sail inventory each segment needs and when to reef. The settings are under **Boat → Sail plan (reefing)**.
-
-| Setting | Default | Notes |
-| --- | --- | --- |
-| Reef point: apparent wind (kn) | none (18 kn) | **The most reliable input.** The apparent wind at which you put in the first reef. Reef points are sustained wind, not gusts. Without it a default for a typical cruising monohull is used, and the advice says so. |
-| Reef point: heel you carry there (°) | 20 | Used only with the reef point. |
-| Sail steps | full sail, first reef (0.85), second reef (0.72), second reef with a reduced headsail (0.55) | Your inventory from full sail down, each as a fraction of full sail area, strictly decreasing. |
-| Downwind reef points: true wind (kn) | 25, 32, 38 | One per step after full sail. With your own steps and no list, the defaults cover as many steps as they reach, then 6 kn more for each extra step. |
-| Keep a reef in for at least (h) | 2 | Short lulls do not shake a reef out. Going up a step is never delayed. |
-| Reef before dusk: look ahead (h) | 4 | |
-| Hold reefs until daylight | on | |
-
-The reef point only calibrates the heel model; it does not set when you reef. That comes from your heel tolerance (**Tolerance**), so a bolder tolerance reefs later. The old heel wind limits (`heelModerateAwsKn`, `heelHighAwsKn`) are ignored, with a warning. Reefing's effect on speed is not modelled: timing assumes your polar's speeds.
+**Can I use it on a commercial vessel or in a paid service?**
+Not with the free Open-Meteo API. See [Forecast data and its terms](#forecast-data-and-its-terms).
 
 ## REST API
 
@@ -96,7 +194,7 @@ The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`
 - `GET /assessments?routeId=<id>`: a list of saved assessments, newest first.
 - `GET /assessments/<id>`: one saved assessment.
 - `GET /capabilities`: what the plugin may do, as `{ "chartDrawing": true }`, so the web app can hide the chart buttons when drawing is off. Needs read access.
-- `POST /assessments/<id>/chart`, with body `{ "departure": "2026-12-04T15:00:00Z" }`: draws that departure on the chart in Freeboard-SK, replacing the route's earlier notes. Returns `204`. Needs read/write access and the drawing setting on.
+- `POST /assessments/<id>/chart`, with body `{ "departure": "2026-12-04T15:00:00Z" }`: draws that departure in Freeboard-SK, replacing the route's earlier notes. Returns `204`. Needs read/write access and the drawing setting on.
 - `DELETE /chart/<routeId>`: removes the route's notes and regions from the chart. Returns `204`. Needs read/write access.
 - `GET /signalk/v2/api/resources/routeAssessments`: the same documents, through the Resources API.
 
@@ -170,6 +268,14 @@ cd ~/.signalk && npm link signalk-route-comfort
 
 Restart the server, then enable the plugin as above.
 
+### Screenshots
+
+The images in `docs/images/` are from the Newport fixture route against a live forecast, so the figures in them are one day's weather, not test values.
+
+## Issues
+
+Bugs and ideas: [GitHub issues](https://github.com/asnider6/signalk-route-comfort/issues).
+
 ## License
 
-Apache-2.0. Forecast data © Open-Meteo.com and the model providers above, CC BY 4.0.
+Apache-2.0. Forecast data © Open-Meteo.com and the model providers above, CC BY 4.0. Boat data from Wikipedia, CC BY-SA 4.0.
