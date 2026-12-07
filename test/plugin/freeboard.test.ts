@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { distanceM, initialBearingRad } from '../../src/core/geo';
 import type { SegmentReport } from '../../src/core/report';
+import type { SailChange } from '../../src/core/sailSchedule';
 import type { LatLon } from '../../src/core/types';
 import { radToDeg } from '../../src/core/units';
 import { createFreeboardWriter, CORRIDOR_HALF_WIDTH_M } from '../../src/plugin/freeboard';
@@ -206,6 +207,66 @@ describe('createFreeboardWriter', () => {
     expect(f.calls.filter((c) => c.op === 'set')).toEqual([]);
     expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(4);
     expect(f.saved().r1).toEqual([]);
+  });
+
+  describe('sail plan changes', () => {
+    const change = (over: Partial<SailChange>): SailChange => ({
+      atIso: new Date(D2_MS).toISOString(),
+      segmentIndex: 1,
+      fromStep: 0,
+      toStep: 1,
+      kind: 'reef',
+      reason: 'Apparent wind reaches 19 kn',
+      suggestedAtIso: null,
+      suggestedSegmentIndex: null,
+      flags: [],
+      ...over,
+    });
+    const withChanges = (changes: readonly SailChange[]): Assessment => {
+      const base = withDepartures('r1', [], [seg(0, [rated({})]), seg(1, [rated({})])]);
+      return {
+        ...base,
+        departures: base.departures.map((d, i) => (i === 1 ? { ...d, sailPlan: { ...d.sailPlan, changes } } : d)),
+      };
+    };
+    const changes = [
+      change({
+        flags: [
+          { kind: 'night', text: 'at night' },
+          { kind: 'bigSea', text: 'in a 3.4 m sea (rolling moderate)' },
+        ],
+        suggestedAtIso: '2026-06-02T15:00:00.000Z', suggestedSegmentIndex: 0 }),
+      change({ segmentIndex: 0, fromStep: 1, toStep: 0, kind: 'shakeOut', reason: 'Wind eased to 12 kn' }),
+    ];
+
+    it('writes one note per change at its segment, titled by kind and step', async () => {
+      const f = fakes();
+      await createFreeboardWriter(f.resources, f.state).write(withChanges(changes), D2);
+      const notes = f.calls.filter((c) => c.type === 'notes');
+      expect(notes.map((n) => n.value?.title)).toEqual(['Reef: First reef', 'Shake out: Full sail']);
+      expect(notes[0]?.value).toMatchObject({ position: { latitude: seg(1, []).mid.lat, longitude: -123.4 } });
+      expect(notes[1]?.value).toMatchObject({ position: { latitude: seg(0, []).mid.lat, longitude: -123.4 } });
+      expect(String(notes[0]?.value?.description)).toBe(
+        'Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 2. 2026-06-02 01:00 UTC. Apparent wind reaches 19 kn. At night, in a 3.4 m sea (rolling moderate). Suggested earlier, at 2026-06-02 15:00 UTC, before dusk.',
+      );
+      expect(String(notes[1]?.value?.description)).toBe('Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 1. 2026-06-02 01:00 UTC. Wind eased to 12 kn.');
+      expect(f.calls.filter((c) => c.type === 'regions')).toEqual([]);
+    });
+
+    it('removes them with the other notes on a redraw and on clear', async () => {
+      const f = fakes();
+      const w = createFreeboardWriter(f.resources, f.state);
+      await w.write(withChanges(changes), D2);
+      const ids = f.calls.filter((c) => c.type === 'notes').map((c) => c.id);
+      expect(f.saved().r1).toEqual(ids.map((id) => `notes/${id}`));
+      f.calls.length = 0;
+      await w.write(withChanges(changes), D2);
+      expect(f.calls.filter((c) => c.op === 'delete').map((c) => c.id)).toEqual(ids);
+      f.calls.length = 0;
+      await w.clear('r1');
+      expect(f.calls.filter((c) => c.op === 'delete')).toHaveLength(2);
+      expect(f.saved().r1).toBeUndefined();
+    });
   });
 
   describe('forecast gaps', () => {

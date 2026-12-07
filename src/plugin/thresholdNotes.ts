@@ -13,8 +13,6 @@ interface Note {
 const SLAM_BASIS = "Judgement, after Ochi's bow-emergence condition; the bow depth is estimated";
 const SLAM_DEPTH = 'At 1, the wave troughs reach the estimated bow depth (half the draft).';
 const SEASICK_BASIS = 'The prediction is ISO 2631-1 Annex D; the band is judgement';
-const HEEL_BASIS =
-  "Judgement: tune it to your boat's stiffness; heeling force grows with the square of the apparent wind";
 const ENVELOPE_BASIS = 'Judgement for the margin; the category limits are from ISO 12217-2';
 const KEPT = 'Judgement, kept from v1';
 const SIZE_UNKNOWN = 'When the forecast gives a sea height but no direction,';
@@ -146,13 +144,17 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
     meaning: 'Running or broad reaching, quartering or following seas at least this high make rolling moderate.',
     basis: 'Judgement',
   },
-  heelModerateAwsMps: {
-    meaning: 'Close-hauled or close reaching in apparent wind above this, heel is moderate.',
-    basis: HEEL_BASIS,
+  heelToleranceRad: {
+    meaning: 'The heel angle you will carry before reefing; the sail plan reefs to stay within it.',
+    basis: 'Judgement (practitioner, sail plan spec §9): tune it to your boat and crew',
   },
-  heelHighAwsMps: {
-    meaning: 'Close-hauled or close reaching in apparent wind above this, heel is high and a reef is likely.',
-    basis: HEEL_BASIS,
+  heelModerateRad: {
+    meaning: 'Heel above this angle is moderate discomfort.',
+    basis: 'Judgement (practitioner, sail plan spec §9)',
+  },
+  gustMarginRad: {
+    meaning: 'A reef is chosen so the heel in gusts stays within the tolerance plus this margin.',
+    basis: 'Judgement (practitioner, sail plan spec §9)',
   },
   wetAwsMps: {
     meaning: 'In head or bow seas, apparent wind above this means spray on deck (said in the on-board description).',

@@ -12,8 +12,11 @@ import {
   localInputToIso,
   requestDepartures,
   resultHeading,
+  sailPlanView,
   segmentRows,
+  type Departure,
 } from '../../web/view';
+import type { SailSchedule } from '../../src/core/sailSchedule';
 import { assessment } from '../helpers/assessment';
 import { hazard } from '../helpers/reports';
 import { PS37_PROFILE } from '../helpers/records';
@@ -251,7 +254,7 @@ describe('segmentRows', () => {
 
   it('groups the working with a provenance on every line, estimating the roll period for the PS37', () => {
     const working = segmentRows(d, {}, TZ, PS37_PROFILE)[0]?.working ?? [];
-    expect([...new Set(working.map((w) => w.group))]).toEqual(['Wind', 'Waves', 'Boat', 'Envelope']);
+    expect([...new Set(working.map((w) => w.group))]).toEqual(['Wind', 'Waves', 'Boat', 'Sail', 'Envelope']);
     expect(working.every((w) => w.provenance !== '' && w.value !== '')).toBe(true);
     const roll = working.find((w) => w.group === 'Boat' && w.label === 'Roll period');
     expect(roll?.provenance.startsWith('estimated')).toBe(true);
@@ -344,5 +347,174 @@ describe('departure inputs', () => {
       '2026-12-03T20:00:00.000Z',
     ]);
     expect(requestDepartures(['', ' '], TZ)).toBeUndefined();
+  });
+});
+
+const STEPS = [
+  { name: 'Full sail', areaFraction: 1 },
+  { name: 'First reef', areaFraction: 0.85 },
+  { name: 'Second reef', areaFraction: 0.72 },
+] as const;
+
+const schedule = (over: Partial<SailSchedule> = {}): SailSchedule => ({
+  steps: STEPS,
+  carried: [0],
+  starts: [{ atIso: new Date(T0).toISOString(), segmentIndex: 0, step: 0, text: 'Leave with the Full sail' }],
+  changes: [],
+  holds: [],
+  unknown: [],
+  calibrationLabel: 'default reef point (no owner reef point set)',
+  caveat: "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.",
+  ...over,
+});
+
+const reefAt = (segmentIndex: number, over: Partial<SailSchedule['changes'][number]> = {}): SailSchedule['changes'][number] => ({
+  atIso: new Date(T0 + segmentIndex * H).toISOString(),
+  segmentIndex,
+  fromStep: 0,
+  toStep: 1,
+  kind: 'reef',
+  reason: 'Heeling about 24° with the First reef in 20 kn apparent',
+  suggestedAtIso: null,
+  suggestedSegmentIndex: null,
+  flags: [],
+  ...over,
+});
+
+const withPlan = (sailPlan: SailSchedule, n = sailPlan.carried.length): Departure => {
+  const d = assessmentOf([{ startMs: T0, specs: Array.from({ length: n }, calm) }]).departures[0];
+  if (d === undefined) throw new Error('no departure');
+  return { ...d, sailPlan };
+};
+
+const NIGHT = { kind: 'night', text: 'at night' } as const;
+const SEA = { kind: 'bigSea', text: 'in a 3.4 m sea (rolling moderate)' } as const;
+const HAZARD = { kind: 'hazard', text: 'hazard: broaching (following sea 2.1 m at 6.0 s)' } as const;
+const unknownStretch = (firstSegment: number, lastSegment: number) => ({
+  fromIso: new Date(T0 + firstSegment * H).toISOString(),
+  toIso: new Date(T0 + (lastSegment + 1) * H).toISOString(),
+  firstSegment,
+  lastSegment,
+});
+
+const cardLine = (d: Departure): string | undefined => departureCards({ ...assessmentOf([]), departures: [d] }, TZ)[0]?.sailPlanLine;
+
+describe('sailPlanLine', () => {
+  it('counts changes, with those at night in brackets', () => {
+    const plan = schedule({
+      carried: [0, 1, 2],
+      changes: [reefAt(1, { flags: [NIGHT] }), reefAt(2, { fromStep: 1, toStep: 2, flags: [SEA] }), reefAt(2, { flags: [] })],
+    });
+    expect(cardLine(withPlan(plan))).toBe('Sail plan: 3 changes (1 at night)');
+  });
+
+  it('says 1 change in the singular and leaves out the brackets when none is at night', () => {
+    expect(cardLine(withPlan(schedule({ carried: [0, 1], changes: [reefAt(1)] })))).toBe('Sail plan: 1 change');
+  });
+
+  it('counts only changes, not starts or holds', () => {
+    const plan = schedule({ carried: [0, 1], changes: [reefAt(1)], holds: [{ segmentIndex: 1, reason: 'kept: x' }] });
+    expect(cardLine(withPlan(plan))).toBe('Sail plan: 1 change');
+  });
+
+  it('says no changes when it sails with a start and nothing to change', () => {
+    expect(cardLine(withPlan(schedule()))).toBe('Sail plan: no changes');
+  });
+
+  it('adds the segments with the wind unknown when the plan is partly unknown', () => {
+    const changes = schedule({ carried: [0, 1, null, null], changes: [reefAt(1)], unknown: [unknownStretch(2, 3)] });
+    expect(cardLine(withPlan(changes))).toBe('Sail plan: 1 change, wind unknown on 2 segments');
+    const none = schedule({ carried: [0, null, 0], unknown: [unknownStretch(1, 1)] });
+    expect(cardLine(withPlan(none))).toBe('Sail plan: no changes, wind unknown on 1 segment');
+  });
+
+  it('says no wind forecast when nothing is carried and the boat is not motoring everywhere', () => {
+    const plan = schedule({ carried: [null, null], starts: [], unknown: [{ fromIso: new Date(T0).toISOString(), toIso: new Date(T0 + 2 * H).toISOString(), firstSegment: 0, lastSegment: 1 }] });
+    expect(cardLine(withPlan(plan))).toBe('Sail plan: no wind forecast');
+  });
+
+  it('says not sailing when nothing is carried and every segment motors', () => {
+    const d = withPlan(schedule({ carried: [null, null], starts: [] }));
+    const motoring = {
+      ...d,
+      segments: d.segments.map((s) => ({
+        ...s,
+        options: s.options.map((o) => ({ ...o, sail: { ...o.sail, step: null, stepName: null, heelRad: null, basis: 'motoring' as const } })),
+      })),
+    };
+    expect(cardLine(motoring)).toBe('Sail plan: not sailing');
+  });
+});
+
+describe('sailPlanView', () => {
+  it('puts the calibration label and the timing caveat, verbatim, in the header', () => {
+    expect(sailPlanView(withPlan(schedule()), TZ).header).toEqual([
+      'default reef point (no owner reef point set)',
+      "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.",
+    ]);
+  });
+
+  it('interleaves starts, changes, holds and unknown stretches in time order, in the zone given', () => {
+    const plan = schedule({
+      carried: [0, 1, 1, null, null],
+      changes: [reefAt(1, { flags: [NIGHT, SEA, HAZARD] })],
+      holds: [{ segmentIndex: 2, reason: 'kept: wind back above the Full sail limit in 1 h' }],
+      unknown: [{ fromIso: new Date(T0 + 3 * H).toISOString(), toIso: new Date(T0 + 5 * H).toISOString(), firstSegment: 3, lastSegment: 4 }],
+    });
+    const { items } = sailPlanView(withPlan(plan), TZ);
+    expect(items.map((i) => [i.time, i.segment])).toEqual([
+      ['Mon, Jun 1, 12:00', 1],
+      ['Mon, Jun 1, 13:00', 2],
+      ['Mon, Jun 1, 14:00', 3],
+      ['Mon, Jun 1, 15:00', 4],
+    ]);
+    expect(items[0]?.text).toBe('Leave with the Full sail');
+    expect(items[1]).toMatchObject({
+      text: 'Reef to the First reef',
+      reason: 'Heeling about 24° with the First reef in 20 kn apparent',
+      flags: ['at night', 'in a 3.4 m sea (rolling moderate)', 'hazard: broaching (following sea 2.1 m at 6.0 s)'],
+      suggestion: null,
+    });
+    expect(items[2]).toMatchObject({ text: 'kept: wind back above the Full sail limit in 1 h', flags: [] });
+    expect(items[3]?.text).toBe('No wind forecast: sail step unknown (segments 4–5)');
+    expect(sailPlanView(withPlan(plan), 'UTC').items[0]?.time).toBe('Mon, Jun 1, 19:00');
+  });
+
+  it('writes a shake-out as such and the dusk suggestion as its own line in the zone', () => {
+    const plan = schedule({
+      carried: [0, 1, 1],
+      changes: [
+        reefAt(2, { suggestedAtIso: new Date(T0 + H).toISOString(), suggestedSegmentIndex: 1 }),
+        reefAt(2, { kind: 'shakeOut', fromStep: 1, toStep: 0, reason: 'x 2 kn, holding for 2 h' }),
+      ],
+    });
+    const { items } = sailPlanView(withPlan(plan), TZ);
+    expect(items[1]?.suggestion).toBe('Suggested at dusk, 13:00 (segment 2): needed from 14:00');
+    expect(items[2]?.text).toBe('Shake out to the Full sail');
+    expect(items[2]?.reason).toBe('x 2 kn, holding for 2 h');
+    for (const i of items) if (i.reason !== '') expect(i.reason.startsWith(i.text)).toBe(false);
+    expect(items[2]?.suggestion).toBeNull();
+  });
+});
+
+describe('Why panel sail line', () => {
+  it('names the step and the heel', () => {
+    const working = segmentRows(assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure, {}, TZ, PS37_PROFILE)[0]?.working ?? [];
+    const sail = working.find((w) => w.group === 'Sail');
+    expect(sail?.value).toMatch(/^Full sail, heeling about \d+°/);
+  });
+
+  it('says "heeling over 45°", never "about over 45°"', () => {
+    const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
+    const hard = { ...d, segments: d.segments.map((s) => ({ ...s, options: s.options.map((o) => ({ ...o, sail: { ...o.sail, stepName: 'Full sail', heelRad: 0.9 } })) })) };
+    const sail = segmentRows(hard, {}, TZ, PS37_PROFILE)[0]?.working.find((w) => w.group === 'Sail');
+    expect(sail?.value).toBe('Full sail, heeling over 45°');
+  });
+
+  it('gives the basis reason when there is no heel', () => {
+    const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
+    const motoring = { ...d, segments: d.segments.map((s) => ({ ...s, options: s.options.map((o) => ({ ...o, sail: { ...o.sail, step: null, stepName: null, heelRad: null, basis: 'motoring' as const, reason: 'Motoring: under the minimum sailing speed' } })) })) };
+    const sail = segmentRows(motoring, {}, TZ, PS37_PROFILE)[0]?.working.find((w) => w.group === 'Sail');
+    expect(sail?.value).toBe('Motoring: under the minimum sailing speed');
   });
 });

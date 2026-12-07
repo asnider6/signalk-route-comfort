@@ -4,7 +4,8 @@ import {
   buildConditions,
   type ConditionsRecord,
 } from "../../src/core/conditions";
-import { MODERATE } from "../../src/core/thresholds";
+import { defaultSailPlanConfig, requiredSail, type SailAtSegment } from "../../src/core/sailPlan";
+import { MODERATE, type Thresholds } from "../../src/core/thresholds";
 import type { SailedOption } from "../../src/core/timeline";
 import type { PointConditions, WaveSystem } from "../../src/core/types";
 
@@ -79,3 +80,7 @@ export const record = (over: RecordOverrides = {}): ConditionsRecord =>
     },
     MODERATE,
   );
+
+/** The sail the default plan requires for a record (no hazards), as assessOption works it out. */
+export const sailFor = (r: ConditionsRecord, t: Thresholds = MODERATE): SailAtSegment =>
+  requiredSail(r, [], defaultSailPlanConfig(), t);

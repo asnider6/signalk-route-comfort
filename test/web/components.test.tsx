@@ -6,7 +6,9 @@ import type { Assessment } from '../../src/plugin/store';
 import type { Api, AssessBody, RouteChoice } from '../../web/api';
 import { App } from '../../web/components/App';
 import { DepartureCards } from '../../web/components/DepartureCards';
+import { sailLane } from '../../web/chart';
 import { DiscomfortStrip } from '../../web/components/DiscomfortStrip';
+import type { Departure } from '../../web/view';
 import { hazard } from '../helpers/reports';
 import { assessmentOf, calm, H, rated, run, T0, TZ } from '../helpers/web';
 
@@ -197,7 +199,7 @@ describe('App', () => {
   it('draws the discomfort strip, five lanes, for the selected departure', async () => {
     await runAssessment(fakeApi().api);
     const strip = screen.getByRole('figure', { name: 'Discomfort over time' });
-    expect(strip.querySelectorAll('svg.lane')).toHaveLength(5);
+    expect(strip.querySelectorAll('svg.lane:not(.sail-lane)')).toHaveLength(5);
     expect(strip.querySelectorAll('.hazard-mark')).toHaveLength(1);
   });
 
@@ -296,23 +298,30 @@ describe('boat figures', () => {
   });
 });
 
+/** The strip over these segments with the default sail plan's lane. */
+const strip = (segments: Departure['segments']) => {
+  const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
+  const sail = sailLane({ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => 0) } }, 600);
+  return <DiscomfortStrip segments={segments} sail={sail} />;
+};
+
 describe('DiscomfortStrip', () => {
   it('renders five lanes, each cell titled with its level, and an unknown cell in words', () => {
-    const { container } = render(<DiscomfortStrip segments={run(T0, [rated({ heel: 'moderate' }), 'noForecast'])} />);
-    expect(container.querySelectorAll('svg.lane')).toHaveLength(5);
+    const { container } = render(strip(run(T0, [rated({ heel: 'moderate' }), 'noForecast'])));
+    expect(container.querySelectorAll('svg.lane:not(.sail-lane)')).toHaveLength(5);
     const heel = container.querySelector('svg.lane[data-kind="heel"]');
     expect(heel?.querySelector('.level-moderate title')?.textContent).toBe('Heel: moderate');
     expect(heel?.querySelector('.level-unknown title')?.textContent).toBe('Heel: unknown');
   });
 
   it('gives each lane a spoken summary of its levels by segment', () => {
-    const { container } = render(<DiscomfortStrip segments={run(T0, [rated({ heel: 'low' }), rated({ heel: 'low' }), rated({ heel: 'high' })])} />);
+    const { container } = render(strip(run(T0, [rated({ heel: 'low' }), rated({ heel: 'low' }), rated({ heel: 'high' })])));
     expect(container.querySelector('svg.lane[data-kind="heel"]')?.getAttribute('aria-label')).toBe('Heel by segment: segments 1–2 low, 3 high');
   });
 
   it('gives low, moderate, high and unknown each a pattern of its own, beyond fill colour', () => {
     const { container } = render(
-      <DiscomfortStrip segments={run(T0, [rated({ levels: { heel: 'low', roll: 'moderate', slamming: 'high' } }), 'noForecast'])} />,
+      strip(run(T0, [rated({ levels: { heel: 'low', roll: 'moderate', slamming: 'high' } }), 'noForecast'])),
     );
     expect(container.querySelectorAll('svg.lane[data-kind="heel"] .cell-low')).toHaveLength(1);
     expect(container.querySelectorAll('svg.lane[data-kind="roll"] .cell-moderate')).toHaveLength(1);
@@ -323,7 +332,7 @@ describe('DiscomfortStrip', () => {
 
   it('hatches the hazard lane over a forecast gap, so it never looks checked and clear', () => {
     const { container } = render(
-      <DiscomfortStrip segments={run(T0, [calm(), 'noForecast', rated({ hazards: [hazard('warning')] })])} />,
+      strip(run(T0, [calm(), 'noForecast', rated({ hazards: [hazard('warning')] })])),
     );
     const gap = container.querySelector('svg.hazard-lane .hazard-gap');
     expect(gap?.querySelector('title')?.textContent).toBe('Hazards: unknown');
@@ -333,10 +342,24 @@ describe('DiscomfortStrip', () => {
   });
 
   it('names every pattern in a legend, with plain "unknown"', () => {
-    const { container } = render(<DiscomfortStrip segments={run(T0, [calm()])} />);
-    const items = [...container.querySelectorAll('.legend li')].map((li) => li.textContent.trim());
+    const { container } = render(strip(run(T0, [calm()])));
+    const items = [...container.querySelectorAll('.legend[aria-label="Levels"] li')].map((li) => li.textContent.trim());
     expect(items).toEqual(['none', 'low (top line)', 'moderate (diagonal lines)', 'high (dots)', 'unknown (crosshatch)']);
     expect(container.textContent).not.toContain('no forecast');
+  });
+});
+
+describe('DiscomfortStrip sail lane', () => {
+  it('draws a cell per segment titled with its step, with a legend of patterns in words', () => {
+    const { container } = render(strip(run(T0, [calm(), 'noForecast'])));
+    const lane = container.querySelector('svg.sail-lane');
+    expect(lane?.getAttribute('aria-label')).toBe('Sail by segment: segments 1–2 Full sail');
+    expect(lane?.querySelector('.sail-0 title')?.textContent).toBe('Sail plan: Full sail');
+    const items = [...container.querySelectorAll('.legend[aria-label="Sail steps"] li')].map((li) => li.textContent.trim());
+    expect(items).toEqual(['Full sail (plain)', 'First reef (bottom line)', 'Second reef (stripes)', 'Second reef, headsail reduced (grid)', 'motoring (empty)']);
+    const patterns = items.map((t) => /\(([^)]*)\)$/.exec(t)?.[1]);
+    expect(new Set(patterns).size).toBe(items.length);
+    expect(container.querySelector('.sail-lane .cell-sail-grid')).toBeNull();
   });
 });
 

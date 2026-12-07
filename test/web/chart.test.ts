@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
-import { discomfortLanes } from '../../web/chart';
+import { discomfortLanes, sailLane } from '../../web/chart';
+import type { Departure } from '../../web/view';
 import { hazard } from '../helpers/reports';
-import { calm, rated, run, T0 } from '../helpers/web';
+import { assessmentOf, calm, rated, run, T0 } from '../helpers/web';
 
 const lane = (lanes: ReturnType<typeof discomfortLanes>['lanes'], kind: string) => lanes.find((l) => l.kind === kind);
 
@@ -71,5 +72,46 @@ describe('discomfortLanes', () => {
   it('has no cells and no marks for no segments, and does not divide by zero', () => {
     expect(discomfortLanes([], 100).lanes.every((l) => l.cells.length === 0)).toBe(true);
     expect(discomfortLanes([], 100).hazards).toEqual([]);
+  });
+});
+
+describe('sailLane', () => {
+  const base = assessmentOf([{ startMs: T0, specs: [calm(), calm(), calm(), 'noForecast'] }]).departures[0] as Departure;
+  const planned = (carried: readonly (number | null)[]): Departure => ({
+    ...base,
+    sailPlan: { ...base.sailPlan, steps: [{ name: 'Full sail', areaFraction: 1 }, { name: 'First reef', areaFraction: 0.85 }, { name: 'Second reef', areaFraction: 0.72 }], carried },
+  });
+
+  it('makes one cell per segment with the step name and a class per depth', () => {
+    const lane = sailLane(planned([0, 1, 2, null]), 400);
+    expect(lane.cells).toEqual([
+      { x: 0, width: 100, label: 'Full sail', className: 'sail-0' },
+      { x: 100, width: 100, label: 'First reef', className: 'sail-1' },
+      { x: 200, width: 100, label: 'Second reef', className: 'sail-2' },
+      { x: 300, width: 100, label: 'Wind unknown', className: 'level-unknown' },
+    ]);
+  });
+
+  it('hatches an unknown-wind segment with the existing gap class, and marks motoring apart from it', () => {
+    const d = planned([null, null, 0, null]);
+    const motoring = { ...d, segments: d.segments.map((s, i) => (i === 0 ? { ...s, options: s.options.map((o) => ({ ...o, sail: { ...o.sail, step: null, stepName: null, basis: 'motoring' as const } })) } : s)) };
+    const lane = sailLane(motoring, 400);
+    expect(lane.cells.map((c) => c.className)).toEqual(['sail-motoring', 'level-unknown', 'sail-0', 'level-unknown']);
+    expect(lane.cells[0]?.label).toBe('Motoring');
+  });
+
+  it('summarises by segment number in words, merging runs, and never uses a green class', () => {
+    const lane = sailLane(planned([0, 0, 1, null]), 400);
+    expect(lane.summary).toBe('Sail by segment: segments 1–2 Full sail, 3 First reef, 4 wind unknown');
+    expect(lane.cells.every((c) => !/green/.test(c.className))).toBe(true);
+  });
+
+  it('caps the class at the deepest drawn pattern', () => {
+    const d = planned([0, 5, 0, 0]);
+    expect(sailLane(d, 100).cells[1]?.className).toBe('sail-3');
+  });
+
+  it('has no cells for no segments', () => {
+    expect(sailLane({ ...base, segments: [], sailPlan: { ...base.sailPlan, carried: [] } }, 100).cells).toEqual([]);
   });
 });

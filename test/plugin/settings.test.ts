@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODERATE, resolveThresholds } from '../../src/core/thresholds';
 import { degToRad, knToMps, nmToM } from '../../src/core/units';
+import { DEFAULT_SAIL_STEPS } from '../../src/core/sailPlan';
 import { DEFAULT_SETTINGS, overridesToSi, settingsSchema, toAssessConfig, withDefaults } from '../../src/plugin/settings';
 
 const POLAR = 'twa/tws;6;10\n45;4.5;5.8\n90;5.6;6.9\n150;4.9;6.5\n';
@@ -43,14 +44,25 @@ describe('toAssessConfig', () => {
   it('skips retired overrides with a warning naming each, and still uses the rest (Review Focus 1)', () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
-      tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22 } },
+      tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22, wetAwsKn: 22 } },
     });
     const { config, warnings } = toAssessConfig(s, null, NO_SOURCES);
     expect(warnings).toEqual([
       'Threshold override windCautionKn is no longer used and was ignored',
       'Threshold override steepCaution is no longer used and was ignored',
+      'Threshold override heelHighAwsKn is no longer used and was ignored',
     ]);
-    expect(config.thresholds.heelHighAwsMps).toBe(knToMps(22));
+    expect(config.thresholds.wetAwsMps).toBe(knToMps(22));
+  });
+
+  it('warns about a saved override of either retired heel wind limit (sail plan spec §5)', () => {
+    const s = withDefaults({
+      boat: { loaM: 11.25 },
+      tolerance: { overrides: { heelModerateAwsKn: 18 } },
+    });
+    expect(toAssessConfig(s, null, NO_SOURCES).warnings).toEqual([
+      'Threshold override heelModerateAwsKn is no longer used and was ignored',
+    ]);
   });
 
   it('converts overrides without throwing on a retired key', () => {
@@ -261,5 +273,70 @@ describe('null in an optional boat setting (review I5)', () => {
 
   it('still rejects a bad value that is not null', () => {
     expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, draftM: 0 } }), null, NO_SOURCES)).toThrow(/boat.draftM/);
+  });
+});
+
+describe('sail plan settings', () => {
+  const plan = (sailPlan: Record<string, unknown>) => withDefaults({ boat: { loaM: 11.25, sailPlan } });
+  const run = (sailPlan: Record<string, unknown>) => toAssessConfig(plan(sailPlan), null, NO_SOURCES).config.sailPlan;
+
+  it('fills the defaults', () => {
+    expect(withDefaults({}).boat.sailPlan).toEqual({ minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true });
+    const p = toAssessConfig(WITH_LOA, null, NO_SOURCES).config.sailPlan;
+    expect(p.calibration.label).toBe('default reef point (no owner reef point set)');
+    expect(p.steps).toEqual(DEFAULT_SAIL_STEPS);
+    expect(p.downwindReefTwsMps).toEqual([25, 32, 38].map(knToMps));
+  });
+
+  it('calibrates from the owner reef point, heel defaulting to 20°', () => {
+    const c = run({ reefPointAwsKn: 20 }).calibration;
+    expect(c.label).toContain("owner's reef point");
+    expect(c.awsMps).toBeCloseTo(knToMps(20), 9);
+    expect(c.heelRad).toBeCloseTo(degToRad(20), 9);
+    expect(run({ reefPointAwsKn: 20, reefPointHeelDeg: 25 }).calibration.heelRad).toBeCloseTo(degToRad(25), 9);
+  });
+
+  it('treats null optionals as absent', () => {
+    const p = run({ reefPointAwsKn: null, reefPointHeelDeg: null, steps: null, downwindReefTwsKn: null });
+    expect(p.calibration.source).toBe('default');
+    expect(p.steps).toEqual(DEFAULT_SAIL_STEPS);
+  });
+
+  it('takes the owner steps and derives downwind limits for them', () => {
+    const two = [{ name: 'Full', areaFraction: 1 }, { name: 'Reefed', areaFraction: 0.6 }];
+    expect(run({ steps: two }).downwindReefTwsMps).toEqual([knToMps(25)]);
+    const five = [...DEFAULT_SAIL_STEPS, { name: 'Storm jib', areaFraction: 0.2 }];
+    expect(run({ steps: five }).downwindReefTwsMps).toEqual([25, 32, 38, 44].map(knToMps));
+    expect(run({ steps: two, downwindReefTwsKn: [22] }).downwindReefTwsMps).toEqual([knToMps(22)]);
+  });
+
+  it.each([
+    ['reefPointAwsKn', { reefPointAwsKn: 0 }],
+    ['reefPointHeelDeg', { reefPointHeelDeg: 0 }],
+    ['reefPointHeelDeg', { reefPointHeelDeg: 45 }],
+    ['steps', { steps: [] }],
+    ['steps', { steps: [{ name: '', areaFraction: 1 }] }],
+    ['steps', { steps: [{ name: 'A', areaFraction: 1.2 }] }],
+    ['steps', { steps: [{ name: 'A', areaFraction: 1 }, { name: 'B', areaFraction: 1 }] }],
+    ['downwindReefTwsKn', { downwindReefTwsKn: [25, 32] }],
+    ['downwindReefTwsKn', { downwindReefTwsKn: [25, 20, 38] }],
+    ['downwindReefTwsKn', { downwindReefTwsKn: [0, 32, 38] }],
+    ['minHoldHours', { minHoldHours: -1 }],
+    ['duskLeadHours', { duskLeadHours: -1 }],
+  ])('rejects a bad %s', (name, sailPlan) => {
+    expect(() => run(sailPlan)).toThrow(new RegExp(`boat\\.sailPlan\\.${name}`));
+  });
+
+  it('is in the Admin UI schema, in user units', () => {
+    const props = JSON.stringify(settingsSchema([]).properties.boat.properties.sailPlan.properties);
+    expect(props).toContain('Reef point: apparent wind (kn)');
+    expect(props).toContain('(°)');
+    expect(props).toContain('at least (h)');
+  });
+
+  it('rejects a 45° reef point heel in the Admin UI too, as validation does', () => {
+    const heel: Record<string, unknown> = settingsSchema([]).properties.boat.properties.sailPlan.properties.reefPointHeelDeg;
+    expect(heel.exclusiveMaximum).toBe(45);
+    expect(heel.maximum).toBeUndefined();
   });
 });

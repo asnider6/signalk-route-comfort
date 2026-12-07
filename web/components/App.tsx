@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Assessment } from '../../src/plugin/store';
+import { sailLane } from '../chart';
 import type { Api, RouteChoice } from '../api';
 import {
   DEFAULT_OFFSETS_HOURS,
@@ -13,6 +14,7 @@ import {
   estimatesBanner,
   requestDepartures,
   resultHeading,
+  sailPlanView,
   segmentRows,
   type TackSelection,
 } from '../view';
@@ -21,6 +23,7 @@ import { Credit } from './Credit';
 import { DepartureCards } from './DepartureCards';
 import { DiscomfortStrip } from './DiscomfortStrip';
 import { RoutePicker } from './RoutePicker';
+import { SailPlanList } from './SailPlanList';
 import { SegmentTable } from './SegmentTable';
 
 export interface AppProps {
@@ -29,6 +32,9 @@ export interface AppProps {
   readonly nowMs: number;
   readonly timeZone: string;
 }
+
+/** The strip's drawing width; the lanes scale to fit. */
+const SAIL_LANE_WIDTH = 600;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -190,7 +196,8 @@ export function App({ api, nowMs, timeZone }: AppProps) {
           )}
           {departure !== undefined && (
             <>
-              <DiscomfortStrip segments={departure.segments} />
+              <DiscomfortStrip segments={departure.segments} sail={sailLane(departure, SAIL_LANE_WIDTH)} />
+              <SailPlanList {...sailPlanView(departure, timeZone)} />
               <SegmentTable rows={rows} onChooseTack={(index, option) => setTacks((t) => ({ ...t, [index]: option }))} />
             </>
           )}

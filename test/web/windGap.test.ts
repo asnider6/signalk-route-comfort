@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { assessRoute, type AssessConfig } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
+import { defaultSailPlanConfig } from '../../src/core/sailPlan';
 import { isForecastGap } from '../../src/core/report';
 import { segmentMaxLengthM } from '../../src/core/segment';
 import { resolveThresholds } from '../../src/core/thresholds';
@@ -25,6 +26,7 @@ const config: AssessConfig = {
   },
   thresholds: resolveThresholds('moderate'),
   boat: PS37_PROFILE,
+  sailPlan: defaultSailPlanConfig(),
 };
 const westerly: PointConditions = {
   twsMps: knToMps(15),

@@ -6,6 +6,8 @@
 import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { LEVEL_RANK, type DiscomfortSet } from "./discomfort";
 import { fmtKn, fmtM, fmtS, sideLabel, waveLabel } from "./format";
+import { heelPhrase } from "./heel";
+import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
@@ -19,6 +21,7 @@ type Sentence = (
   r: ConditionsRecord,
   d: DiscomfortSet,
   t: Thresholds,
+  sail: SailAtSegment,
 ) => string | null;
 
 const isHeadOrBow = (w: WaveConditions): boolean =>
@@ -34,7 +37,13 @@ const largestFirst = (
 const capitalise = (s: string): string =>
   s.charAt(0).toUpperCase() + s.slice(1);
 
-const pointAndWind: Sentence = (r, d) => {
+/** ", First reef: heeling about 19°" when heel decides the sail; nothing off the wind or motoring. */
+const heelPart = (sail: SailAtSegment): string =>
+  sail.basis !== "heel" || sail.stepName === null || sail.heelRad === null
+    ? ""
+    : `, ${sail.stepName}: heeling ${heelPhrase(sail.heelRad)}`;
+
+const pointAndWind: Sentence = (r, _d, _t, sail) => {
   const motoring = r.mode === "motoring";
   const wind = r.wind;
   if (wind === null) {
@@ -51,13 +60,7 @@ const pointAndWind: Sentence = (r, d) => {
     wind.gustMps !== null && wind.gustMps > wind.twsMps
       ? ` gusting ${fmtKn(wind.gustMps)}`
       : "";
-  const heel = motoring
-    ? ""
-    : d.heel.level === "high"
-      ? ": heeled hard, reef likely"
-      : d.heel.level === "moderate"
-        ? ": heeled"
-        : "";
+  const heel = motoring ? "" : heelPart(sail);
   return `${opening} in ${fmtKn(wind.twsMps)}${gust} (Beaufort ${wind.beaufort}), apparent ${fmtKn(wind.awsMps)}${heel}`;
 };
 
@@ -114,8 +117,9 @@ export function describeOnBoard(
   r: ConditionsRecord,
   d: DiscomfortSet,
   t: Thresholds,
+  sail: SailAtSegment,
 ): string {
-  return SENTENCES.map((s) => s(r, d, t))
+  return SENTENCES.map((s) => s(r, d, t, sail))
     .filter((s): s is string => s !== null)
     .map((s) => `${s}. `)
     .join("")

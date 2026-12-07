@@ -5,6 +5,8 @@
 import type { AssessConfig } from '../core/assess';
 import { resolveBoat, type BoatProfile, type BoatSources, type DesignCategory, type KeelType, type SourceConflict } from '../core/boat';
 import { parsePolar, type Polar } from '../core/polar';
+import { calibrate } from '../core/heel';
+import { DEFAULT_DOWNWIND_REEF_TWS_KN, DEFAULT_SAIL_STEPS, defaultSailPlanConfig, type SailPlanConfig } from '../core/sailPlan';
 import { segmentMaxLengthM } from '../core/segment';
 import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from '../core/thresholds';
 import { degToRad, knToMps } from '../core/units';
@@ -69,8 +71,9 @@ const TITLES: Record<keyof Thresholds, string> = {
   slamModerateRatio: 'Slamming moderate: ratio',
   slamHighRatio: 'Slamming high: ratio',
   rollyDownwindHsM: 'Rolly downwind: smallest wave height (m)',
-  heelModerateAwsMps: 'Heel moderate: apparent wind',
-  heelHighAwsMps: 'Heel high: apparent wind',
+  heelToleranceRad: 'Heel tolerance: the angle you will carry before reefing',
+  heelModerateRad: 'Heel moderate: angle',
+  gustMarginRad: 'Heel in gusts: margin over the tolerance',
   wetAwsMps: 'Wet deck: apparent wind',
   wetMinHsM: 'Wet deck: smallest wave height (m)',
   confusedHighFactor: 'Confused sea high: factor over the limit',
@@ -109,6 +112,19 @@ export interface PluginSettings {
     fallbackSpeedKn: number;
     minSailSpeedKn: number;
     rollPeriodS?: number;
+    sailPlan: {
+      /** Apparent wind at which you put in the first reef, sustained: the most reliable input. */
+      reefPointAwsKn?: number;
+      /** Heel you carry at that reef point; 20° if left out. */
+      reefPointHeelDeg?: number;
+      /** Your sail inventory, full sail first; the default has four steps: full sail, first reef, second reef, second reef with the headsail reduced. */
+      steps?: { name: string; areaFraction: number }[];
+      /** True wind at which each step after full sail is needed downwind. */
+      downwindReefTwsKn?: number[];
+      minHoldHours: number;
+      duskLeadHours: number;
+      holdReefsUntilDaylight: boolean;
+    };
   };
   tolerance: { preset: Preset; overrides?: Partial<UserThresholds> };
   segmentMaxNm: number;
@@ -122,7 +138,12 @@ export interface PluginSettings {
 }
 
 export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
-  boat: Object.freeze({ fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1 }),
+  boat: Object.freeze({
+    fallbackSpeedKn: 5,
+    minSailSpeedKn: 3,
+    assumedGmM: 1,
+    sailPlan: Object.freeze({ minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true }),
+  }),
   tolerance: Object.freeze({ preset: 'moderate' }),
   segmentMaxNm: 5,
   segmentMaxMinutes: 60,
@@ -155,6 +176,17 @@ const OPTIONAL_BOAT_KEYS: ReadonlySet<string> = new Set([
 const withoutNullOptionals = (boat: Readonly<Record<string, unknown>>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(boat).filter(([k, v]) => !(v === null && OPTIONAL_BOAT_KEYS.has(k))));
 
+const OPTIONAL_SAIL_PLAN_KEYS: ReadonlySet<string> = new Set([
+  'reefPointAwsKn',
+  'reefPointHeelDeg',
+  'steps',
+  'downwindReefTwsKn',
+] satisfies readonly (keyof PluginSettings['boat']['sailPlan'])[]);
+
+/** The same for the sail plan's optional settings. */
+const withoutNullSailPlanOptionals = (plan: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(plan).filter(([k, v]) => !(v === null && OPTIONAL_SAIL_PLAN_KEYS.has(k))));
+
 /**
  * Fill in defaults for whatever the Admin UI didn't save, and drop optional boat settings saved as null. Values are
  * not checked here: toAssessConfig rejects bad ones by name.
@@ -166,7 +198,14 @@ export function withDefaults(raw: unknown): PluginSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...r,
-    boat: { ...DEFAULT_SETTINGS.boat, ...withoutNullOptionals(boat) },
+    boat: {
+      ...DEFAULT_SETTINGS.boat,
+      ...withoutNullOptionals(boat),
+      sailPlan: {
+        ...DEFAULT_SETTINGS.boat.sailPlan,
+        ...(isRecord(boat.sailPlan) ? withoutNullSailPlanOptionals(boat.sailPlan) : {}),
+      },
+    },
     tolerance: { ...DEFAULT_SETTINGS.tolerance, ...tolerance },
     departureOffsetsHours: Array.isArray(r.departureOffsetsHours)
       ? [...(r.departureOffsetsHours as number[])]
@@ -214,6 +253,7 @@ export function validateSettings(s: PluginSettings): void {
   }
   checkOneOf('boat.keelType', s.boat.keelType, KEEL_TYPES);
   checkOneOf('boat.designCategory', s.boat.designCategory, DESIGN_CATEGORIES);
+  validateSailPlan(s.boat.sailPlan);
   check('segmentMaxNm', s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
   check('segmentMaxMinutes', s.segmentMaxMinutes, positive, 'greater than 0');
   check('maxPassageHours', s.maxPassageHours, positive, 'greater than 0');
@@ -229,6 +269,73 @@ export function validateSettings(s: PluginSettings): void {
     throw new RangeError(`Setting tolerance.preset must be one of ${PRESETS.join(', ')}, got ${s.tolerance.preset}`);
   }
 }
+
+const validateSailPlan = (p: PluginSettings['boat']['sailPlan']): void => {
+  const positive = (v: number): boolean => v > 0;
+  const nonNegative = (v: number): boolean => v >= 0;
+  if (p.reefPointAwsKn !== undefined) check('boat.sailPlan.reefPointAwsKn', p.reefPointAwsKn, positive, 'greater than 0');
+  if (p.reefPointHeelDeg !== undefined) {
+    check('boat.sailPlan.reefPointHeelDeg', p.reefPointHeelDeg, (v) => v > 0 && v < 45, 'between 0 and 45');
+  }
+  check('boat.sailPlan.minHoldHours', p.minHoldHours, nonNegative, '0 or more');
+  check('boat.sailPlan.duskLeadHours', p.duskLeadHours, nonNegative, '0 or more');
+  const fail = (name: string, rule: string, got: unknown): never => {
+    throw new RangeError(`Setting boat.sailPlan.${name} must be ${rule}, got ${JSON.stringify(got)}`);
+  };
+  const steps: unknown = p.steps;
+  if (steps !== undefined) {
+    if (!Array.isArray(steps) || steps.length === 0) fail('steps', 'a non-empty list of sail steps', steps);
+    (steps as readonly unknown[]).forEach((st, i, all) => {
+      const step = isRecord(st) ? st : {};
+      const fraction = step.areaFraction;
+      if (typeof step.name !== 'string' || step.name.trim() === '') fail('steps', 'steps that each have a name', st);
+      if (typeof fraction !== 'number' || !(fraction > 0 && fraction <= 1)) {
+        fail('steps', 'steps whose area fraction is above 0 and at most 1', st);
+      }
+      const prev = i === 0 ? undefined : all[i - 1];
+      if (isRecord(prev) && typeof fraction === 'number' && !(fraction < (prev.areaFraction as number))) {
+        fail('steps', 'steps listed from full sail down, each with a smaller area fraction than the one before', steps);
+      }
+    });
+  }
+  const downwind: unknown = p.downwindReefTwsKn;
+  if (downwind !== undefined) {
+    const expected = (p.steps?.length ?? DEFAULT_SAIL_STEPS.length) - 1;
+    if (!Array.isArray(downwind) || downwind.length !== expected) {
+      fail('downwindReefTwsKn', `${expected} wind speeds, one for each step after full sail`, downwind);
+    }
+    (downwind as readonly unknown[]).forEach((v, i, all) => {
+      const prev = i === 0 ? 0 : all[i - 1];
+      if (typeof v !== 'number' || !(v > 0) || typeof prev !== 'number' || v < prev) {
+        fail('downwindReefTwsKn', 'positive wind speeds, each at least the one before', downwind);
+      }
+    });
+  }
+};
+
+/** The true wind for each step after full sail: the defaults, extended by 6 kn a step past them (judgement). */
+const defaultDownwindKn = (stepCount: number): readonly number[] =>
+  Array.from({ length: Math.max(stepCount - 1, 0) }, (_, i) => {
+    const last = DEFAULT_DOWNWIND_REEF_TWS_KN.length - 1;
+    return DEFAULT_DOWNWIND_REEF_TWS_KN[i] ?? (DEFAULT_DOWNWIND_REEF_TWS_KN[last] ?? 0) + 6 * (i - last);
+  });
+
+/** Settings (already validated) to the core's sail plan: the owner's reef point when set, else the default one. */
+export const toSailPlanConfig = (s: PluginSettings['boat']['sailPlan']): SailPlanConfig => {
+  const base = defaultSailPlanConfig();
+  const steps = s.steps ?? base.steps;
+  return {
+    calibration:
+      s.reefPointAwsKn === undefined
+        ? base.calibration
+        : calibrate(knToMps(s.reefPointAwsKn), degToRad(s.reefPointHeelDeg ?? 20), 'owner'),
+    steps,
+    downwindReefTwsMps: (s.downwindReefTwsKn ?? defaultDownwindKn(steps.length)).map(knToMps),
+    minHoldHours: s.minHoldHours,
+    duskLeadHours: s.duskLeadHours,
+    holdReefsUntilDaylight: s.holdReefsUntilDaylight,
+  };
+};
 
 const toUserKey = (key: string): string => key.replace(/Mps$/, 'Kn').replace(/Rad$/, 'Deg');
 
@@ -319,6 +426,7 @@ export function toAssessConfig(
       model: sources.model,
       assumedGmM: s.boat.assumedGmM,
     }),
+    sailPlan: toSailPlanConfig(s.boat.sailPlan),
   };
   return { config, warnings: [...warnings, ...sources.warnings, ...conflictWarnings(config.boat)] };
 }
@@ -398,6 +506,62 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
           description:
             'Optional. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.',
         }),
+        sailPlan: {
+          type: 'object',
+          title: 'Sail plan (reefing)',
+          description:
+            "Advice on when to reef. Your own reef point is the most reliable input: without it a default for a typical cruising monohull is used and the advice says so. The reef point only calibrates the heel model: a bolder heel tolerance (under Tolerance) reefs later.",
+          properties: {
+            reefPointAwsKn: num('Reef point: apparent wind (kn)', {
+              exclusiveMinimum: 0,
+              description:
+                'The apparent wind speed at which you put in the first reef, in sustained wind, not gusts. Leave blank to use the default (18 kn).',
+            }),
+            reefPointHeelDeg: num('Reef point: heel you carry there (°)', {
+              exclusiveMinimum: 0,
+              exclusiveMaximum: 45,
+              description: 'The heel angle at that reef point when sailing to windward. Used only with the reef point above; 20° if left blank.',
+            }),
+            steps: {
+              type: 'array',
+              title: 'Sail steps, full sail first',
+              description:
+                'Your sail inventory as steps from full sail down, each with its sail area as a fraction of full sail (1 is full sail), strictly decreasing. Leave blank for the default: full sail, first reef, second reef, second reef with a reduced headsail.',
+              minItems: 1,
+              items: {
+                type: 'object',
+                required: ['name', 'areaFraction'],
+                properties: {
+                  name: { type: 'string', title: 'Step name', minLength: 1 },
+                  areaFraction: num('Sail area (fraction of full sail)', { exclusiveMinimum: 0, maximum: 1 }),
+                },
+              },
+            },
+            downwindReefTwsKn: {
+              type: 'array',
+              title: 'Downwind reef points: true wind (kn), one per step after full sail',
+              description:
+                'Sustained true wind at which each step after full sail is needed on a run or broad reach. Must have one fewer value than the steps, rising. Leave blank for the defaults (25, 32, 38 kn); with your own steps, the defaults are used for as many steps as they cover, then 6 kn more for each extra step.',
+              items: { type: 'number', exclusiveMinimum: 0 },
+            },
+            minHoldHours: num('Keep a reef in for at least (h)', {
+              default: DEFAULT_SETTINGS.boat.sailPlan.minHoldHours,
+              minimum: 0,
+              description: 'Short lulls do not shake a reef out; going up a step is never delayed.',
+            }),
+            duskLeadHours: num('Reef before dusk: look ahead (h)', {
+              default: DEFAULT_SETTINGS.boat.sailPlan.duskLeadHours,
+              minimum: 0,
+              description: 'Hours before dark within which the plan keeps a reef if the wind will need it by night.',
+            }),
+            holdReefsUntilDaylight: {
+              type: 'boolean',
+              title: 'Hold reefs until daylight',
+              default: DEFAULT_SETTINGS.boat.sailPlan.holdReefsUntilDaylight,
+              description: 'Do not shake a reef out at night.',
+            },
+          },
+        },
       },
     },
     tolerance: {

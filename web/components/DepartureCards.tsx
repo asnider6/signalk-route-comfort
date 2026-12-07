@@ -57,6 +57,7 @@ export function DepartureCards({ cards, selected, onSelect, chartDrawing, onShow
                 {chip.reason}
               </span>
             ))}
+            <span class="sail-plan-line">{c.sailPlanLine}</span>
             <Fact label="Total" value={c.totalLabel} />
             <Fact label="Slower by" value={c.slowerLabel} />
             <Fact label="At night" value={c.nightLabel} />

@@ -10,8 +10,8 @@ import type { Preset, Thresholds } from '../core/thresholds';
 import type { ForecastMeta } from '../sources/SeaStateSource';
 import type { PluginSettings } from './settings';
 
-/** 2: conditions, hazards and discomfort by kind, with the boat profile; no score or ranking. */
-export const SCHEMA_VERSION = 2;
+/** 3: conditions, hazards and discomfort by kind, with the boat profile, and the sail plan per departure; no score or ranking. */
+export const SCHEMA_VERSION = 3;
 
 export interface Assessment {
   schemaVersion: typeof SCHEMA_VERSION;

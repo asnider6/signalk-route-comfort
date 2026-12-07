@@ -1,6 +1,8 @@
 /** Builders for web view-model and component tests: stored v2 assessments made from the report helpers. */
 import { departureStatus, summarizeDeparture, withTimeDifferences } from '../../src/core/departure';
-import type { AssessedOption, SegmentReport } from '../../src/core/report';
+import { scheduleSegments, type AssessedOption, type SegmentReport } from '../../src/core/report';
+import { defaultSailPlanConfig } from '../../src/core/sailPlan';
+import { sailSchedule } from '../../src/core/sailSchedule';
 import { MODERATE } from '../../src/core/thresholds';
 import type { Assessment } from '../../src/plugin/store';
 import { assessment } from './assessment';
@@ -41,7 +43,8 @@ export const assessmentOf = (departures: readonly DepartureSpec[], over: Partial
   return assessment({
     departures: built.map((b, i) => {
       const summary = summaries[i] ?? summarizeDeparture(b.startMs, b.segments);
-      return { summary, status: departureStatus(summary, MODERATE), segments: b.segments };
+      const sailPlan = sailSchedule(scheduleSegments(b.segments), defaultSailPlanConfig());
+      return { summary, status: departureStatus(summary, MODERATE), segments: b.segments, sailPlan };
     }),
     ...over,
   });

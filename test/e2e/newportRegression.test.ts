@@ -9,9 +9,14 @@ import { assessRoute, type AssessConfig } from "../../src/core/assess";
 import type { BoatProfile } from "../../src/core/boat";
 import { DISCOMFORT_KINDS, LEVEL_RANK } from "../../src/core/discomfort";
 import { parsePolar } from "../../src/core/polar";
+import { heelRad } from "../../src/core/heel";
+import { defaultSailPlanConfig, isHeelSailing } from "../../src/core/sailPlan";
 import { segmentMaxLengthM } from "../../src/core/segment";
 import { resolveThresholds } from "../../src/core/thresholds";
 import { knToMps } from "../../src/core/units";
+import { apparentWind } from "../../src/core/wind";
+import { createFreeboardWriter } from "../../src/plugin/freeboard";
+import { assessment } from "../helpers/assessment";
 import { PS37_CAT_B, PS37_PROFILE } from "../helpers/records";
 import { loadRunFixture } from "../helpers/runFixture";
 
@@ -27,6 +32,7 @@ const configFor = (boat: BoatProfile): AssessConfig => ({
   },
   thresholds: resolveThresholds("moderate"),
   boat,
+  sailPlan: defaultSailPlanConfig(),
 });
 
 /** Each departure carries its own recorded forecast, so assess them one at a time. */
@@ -57,10 +63,90 @@ describe("Neah Bay to Newport, the findings run (departure 3)", () => {
     }
   });
 
-  it("segment 22: heel is high and the description says reef likely", () => {
+  it("segment 22 carries at least the first reef and its heel reason names the step", () => {
     const o = segments[21] === undefined ? undefined : chosen(segments[21]);
-    expect(o?.discomfort.heel.level).toBe("high");
-    expect(o?.onBoard).toContain("reef likely");
+    expect(run?.sailPlan.carried[21]).toBeGreaterThanOrEqual(1);
+    expect(o?.discomfort.heel.reason).toContain("reef");
+    expect(o?.onBoard).not.toContain("reef likely");
+  });
+
+  it("segments 1-21 are not at full sail wherever the gust would heel full sail past tolerance and margin", () => {
+    const t = resolveThresholds("moderate");
+    const { calibration } = defaultSailPlanConfig();
+    const limit = t.heelToleranceRad + t.gustMarginRad;
+    const overLimit = segments.slice(0, 21).filter((s) =>
+      s.options.some((o) => {
+        const wind = o.conditions.wind;
+        if (s.mode === "motoring" || wind === null || !isHeelSailing(wind.pointOfSail)) return false;
+        if (wind.gustMps === null || wind.gustMps <= wind.twsMps) return false;
+        const gustAwsMps = apparentWind(wind.gustMps, wind.twaRad, o.conditions.boatSpeedMps).awsMps;
+        return heelRad(calibration, 1, gustAwsMps) > limit;
+      }),
+    );
+    expect(overLimit.length).toBeGreaterThan(0);
+    for (const s of overLimit) {
+      expect(run?.sailPlan.carried[s.index], `segment ${s.index + 1}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("every sail plan reason and flag carries numbers, and no text is broken", () => {
+    const broken = /NaN|undefined/;
+    for (const d of assessDepartures(PS37_PROFILE)) {
+      const plan = d?.sailPlan;
+      for (const st of plan?.starts ?? []) expect(st.text).not.toMatch(broken);
+      for (const c of plan?.changes ?? []) {
+        expect(c.reason, `change at segment ${c.segmentIndex + 1}`).toMatch(/\d/);
+        expect(c.reason).not.toMatch(broken);
+        for (const f of c.flags) {
+          if (f.kind !== "night") expect(f.text, `${f.kind} flag at segment ${c.segmentIndex + 1}`).toMatch(/\d/);
+          expect(f.text).not.toMatch(broken);
+        }
+      }
+      for (const h of plan?.holds ?? []) {
+        expect(h.reason, `hold at segment ${h.segmentIndex + 1}`).toMatch(/\d/);
+        expect(h.reason).not.toMatch(broken);
+      }
+      for (const s of d?.segments ?? []) {
+        for (const o of s.options) {
+          expect(o.sail.reason).not.toMatch(broken);
+          if (o.sail.basis === "heel" || o.sail.basis === "downwind") {
+            expect(o.sail.reason, `sail on segment ${s.index + 1}`).toMatch(/\d/);
+          }
+        }
+      }
+    }
+  });
+
+  it("the findings run's Freeboard notes carry numbers, and none is broken", async () => {
+    expect(run).toBeDefined();
+    if (run === undefined) return;
+    const notes: Record<string, unknown>[] = [];
+    const writer = createFreeboardWriter(
+      {
+        set: (_type, _id, value) => Promise.resolve(void notes.push(value)),
+        delete: () => Promise.resolve(),
+      },
+      { load: () => Promise.resolve({}), save: () => Promise.resolve() },
+    );
+    await writer.write(assessment({ routeName: "Neah Bay to Newport", departures: [run] }), run.summary.departure);
+    const descriptions = notes.map((n) => String(n.description));
+    expect(descriptions.length).toBeGreaterThan(0);
+    expect(run.sailPlan.changes.length).toBeGreaterThan(0);
+    for (const text of descriptions) {
+      expect(text).toMatch(/\d/);
+      expect(text).not.toMatch(/NaN|undefined/);
+    }
+  });
+
+  it("no sail change falls inside an unknown stretch", () => {
+    const plan = run?.sailPlan;
+    expect(plan).toBeDefined();
+    const inside = (i: number): boolean =>
+      (plan?.unknown ?? []).some((u) => i >= u.firstSegment && i <= u.lastSegment);
+    for (const c of plan?.changes ?? []) {
+      expect(inside(c.segmentIndex), `change at segment ${c.segmentIndex + 1}`).toBe(false);
+      if (c.suggestedSegmentIndex !== null) expect(inside(c.suggestedSegmentIndex)).toBe(false);
+    }
   });
 
   it("the downwind run (segments 42-74) shows roll, not silence", () => {

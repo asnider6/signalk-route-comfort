@@ -9,6 +9,7 @@ import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfo
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
 import { hoursPhrase } from '../core/format';
 import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from '../core/report';
+import type { SailChange, SailSchedule } from '../core/sailSchedule';
 import type { LatLon } from '../core/types';
 import { M_PER_NM } from '../core/units';
 import type { Assessment } from './store';
@@ -118,6 +119,27 @@ function describe(a: Assessment, departureIso: string, s: SegmentReport): string
   return parts.filter((p) => p !== '').join(' ');
 }
 
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** One note per sail change: which departure and segment, time (UTC), reason, flags with their numbers, and the earlier time suggested before dusk if any. */
+function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): Record<string, unknown> {
+  const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
+  const title = `${change.kind === 'reef' ? 'Reef' : 'Shake out'}: ${stepName}`;
+  const parts = [
+    `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
+    `${utc(change.atIso)}.`,
+    `${change.reason}.`,
+    change.flags.length > 0 ? `${capitalized(change.flags.map((f) => f.text).join(', '))}.` : '',
+    change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : '',
+  ];
+  return {
+    title,
+    name: title,
+    description: parts.filter((p) => p !== '').join(' '),
+    position: { latitude: s.mid.lat, longitude: s.mid.lon },
+  };
+}
+
 const lonLat = (p: LatLon): [number, number] => [p.lon, p.lat];
 
 /** A closed ring CORRIDOR_HALF_WIDTH_M either side of the segment, square to its course at each end. */
@@ -210,6 +232,13 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
               position: { latitude: s.mid.lat, longitude: s.mid.lon },
               href: `/resources/regions/${regionId}`,
             });
+            written.push(`notes/${noteId}`);
+          }
+          for (const change of departure.sailPlan.changes) {
+            const s = departure.segments.find((seg) => seg.index === change.segmentIndex);
+            if (s === undefined) continue;
+            const noteId = randomUUID();
+            await resources.set('notes', noteId, sailChangeNote(a, when, departure.sailPlan, change, s));
             written.push(`notes/${noteId}`);
           }
         } finally {

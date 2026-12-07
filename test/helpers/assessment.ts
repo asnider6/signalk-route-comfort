@@ -1,7 +1,9 @@
-/** A stored (schema 2) assessment for plugin tests, and builders for the departures in it. */
+/** A stored (schema 3) assessment for plugin tests, and builders for the departures in it. */
 import { randomUUID } from 'node:crypto';
 import { departureStatus, summarizeDeparture } from '../../src/core/departure';
-import type { SegmentReport } from '../../src/core/report';
+import { scheduleSegments, type SegmentReport } from '../../src/core/report';
+import { defaultSailPlanConfig } from '../../src/core/sailPlan';
+import { sailSchedule } from '../../src/core/sailSchedule';
 import { MODERATE } from '../../src/core/thresholds';
 import { SCHEMA_VERSION, type Assessment } from '../../src/plugin/store';
 import { PS37_PROFILE } from './records';
@@ -15,7 +17,8 @@ export const departureOf = (
   segments: readonly SegmentReport[],
 ): Assessment['departures'][number] => {
   const summary = summarizeDeparture(departureMs, segments);
-  return { summary, status: departureStatus(summary, MODERATE), segments };
+  const sailPlan = sailSchedule(scheduleSegments(segments), defaultSailPlanConfig());
+  return { summary, status: departureStatus(summary, MODERATE), segments, sailPlan };
 };
 
 /** The departure time the report helpers' segments are timed from. */
@@ -32,7 +35,7 @@ export function assessment(over: Partial<Assessment> = {}, minute = 0): Assessme
       departures: [new Date(T0).toISOString()],
       preset: 'moderate',
       overrides: {},
-      boat: { fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1, loaM: 11.25 },
+      boat: { fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1, loaM: 11.25, sailPlan: { minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true } },
     },
     forecast: {
       provider: 'Open-Meteo',

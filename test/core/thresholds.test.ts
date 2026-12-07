@@ -97,11 +97,20 @@ describe('resolveThresholds', () => {
       'seasickMinHz',
       'seasickMaxHz',
       'seasickMinHsM',
+      'heelModerateAwsMps',
+      'heelHighAwsMps',
     ]);
     for (const name of RETIRED_THRESHOLDS) {
       expect(name in MODERATE).toBe(false);
       expect(() => resolveThresholds('moderate', { [name]: 1 })).toThrow(name);
     }
+  });
+
+  it('rejects an override of the retired apparent-wind heel limits (sail plan spec §5)', () => {
+    expect(RETIRED_THRESHOLDS).toContain('heelHighAwsMps');
+    expect(() => resolveThresholds('moderate', { heelHighAwsMps: 10 } as unknown as Partial<Thresholds>)).toThrow(
+      /unknown threshold "heelHighAwsMps"/,
+    );
   });
 
   it('rejects an unknown threshold name', () => {
@@ -134,8 +143,6 @@ describe('resolveThresholds', () => {
         confusedHighFactor: 1.5,
       });
       expect(MODERATE.breakingSteepness).toBeCloseTo(1 / (7 * 1.86), 12);
-      expect(MODERATE.heelModerateAwsMps).toBeCloseTo(knToMps(18), 12);
-      expect(MODERATE.heelHighAwsMps).toBeCloseTo(knToMps(25), 12);
       expect(MODERATE.wetAwsMps).toBeCloseTo(knToMps(15), 12);
     });
 
@@ -143,7 +150,8 @@ describe('resolveThresholds', () => {
       const c = resolveThresholds('conservative');
       expect(c.breakingSteepness).toBe(MODERATE.breakingSteepness);
       expect(c.knockdownLoaRatio).toBe(MODERATE.knockdownLoaRatio);
-      expect(c.heelHighAwsMps).toBeCloseTo(knToMps(25) * 0.75, 9);
+      expect(c.heelToleranceRad).toBeCloseTo(degToRad(15), 9);
+      expect(c.heelModerateRad).toBe(MODERATE.heelModerateRad);
       expect(c.seasickHighPct).toBeCloseTo(22.5, 12);
     });
 
@@ -171,8 +179,26 @@ describe('resolveThresholds', () => {
           'confusedHighFactor',
           'discomfortBrieflyShare',
           'discomfortMostShare',
+          'heelModerateRad',
+          'gustMarginRad',
         ].sort(),
       );
     });
+  });
+});
+
+describe('sail plan heel thresholds', () => {
+  it('scales heelToleranceRad by preset: 15°, 20°, 25°', () => {
+    expect(resolveThresholds('conservative').heelToleranceRad).toBeCloseTo(degToRad(15), 12);
+    expect(resolveThresholds('moderate').heelToleranceRad).toBeCloseTo(degToRad(20), 12);
+    expect(resolveThresholds('bold').heelToleranceRad).toBeCloseTo(degToRad(25), 12);
+  });
+
+  it('keeps heelModerateRad (15°) and gustMarginRad (5°) the same in every preset', () => {
+    for (const preset of ['conservative', 'moderate', 'bold'] as const) {
+      const t = resolveThresholds(preset);
+      expect(t.heelModerateRad).toBeCloseTo(degToRad(15), 12);
+      expect(t.gustMarginRad).toBeCloseTo(degToRad(5), 12);
+    }
   });
 });

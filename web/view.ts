@@ -10,6 +10,7 @@ import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
 import type { Provenance, Valued } from '../src/core/provenance';
 import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport, type StoredConditions } from '../src/core/report';
 import type { SegmentMode } from '../src/core/timeline';
+import { heelPhrase } from '../src/core/heel';
 import { mpsToKn, radToDeg } from '../src/core/units';
 import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
 import type { Assessment } from '../src/plugin/store';
@@ -38,6 +39,11 @@ export interface DepartureCard {
   readonly complete: boolean;
   /** "Whole passage", or how many segments have each kind of forecast gap (the shared gap rule). */
   readonly forecastLabel: string;
+  /**
+   * 'Sail plan: 3 changes (1 at night)' | 'Sail plan: no changes' | 'Sail plan: not sailing' | 'Sail plan: no wind forecast',
+   * with ', wind unknown on 2 segments' when part of a plan is unknown.
+   */
+  readonly sailPlanLine: string;
 }
 
 export interface DiscomfortBadge {
@@ -48,7 +54,7 @@ export interface DiscomfortBadge {
 }
 
 export interface WorkingLine {
-  readonly group: 'Wind' | 'Waves' | 'Boat' | 'Envelope';
+  readonly group: 'Wind' | 'Waves' | 'Boat' | 'Sail' | 'Envelope';
   readonly label: string;
   readonly value: string;
   /** 'forecast' | 'computed' | 'settings' | 'Signal K <path>' | '<model> listing' | 'estimated: …' */
@@ -101,6 +107,10 @@ const formatTime = (iso: string, timeZone: string): string =>
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(iso));
+
+/** "18:10": the dusk line sits beside the change's own date and time, a few hours earlier. */
+const formatClock = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -166,6 +176,28 @@ const discomfortLine = (kind: DiscomfortKind, d: Departure): readonly string[] =
   return parts.length === 0 ? [] : [`${sentenceCase(DISCOMFORT_LABEL[kind])}: ${parts.join(', ')}`];
 };
 
+/** Not sailing when every segment motors; otherwise nothing carried means the wind is unknown. No colour judgement. */
+function sailPlanLine(d: Departure): string {
+  const { carried, changes, starts, unknown } = d.sailPlan;
+  const nothingCarried = carried.every((c) => c === null);
+  const motoringEverywhere =
+    d.segments.length > 0 && d.segments.every((s) => s.options[s.recommended]?.sail.basis === 'motoring');
+  const atNight = changes.filter((c) => c.flags.some((f) => f.kind === 'night')).length;
+  const unknownSegments = unknown.reduce((n, u) => n + u.lastSegment - u.firstSegment + 1, 0);
+  const partlyUnknown = unknownSegments > 0 ? `, wind unknown on ${plural(unknownSegments, 'segment')}` : '';
+  return `Sail plan: ${
+    nothingCarried
+      ? motoringEverywhere
+        ? 'not sailing'
+        : 'no wind forecast'
+      : changes.length > 0
+        ? `${plural(changes.length, 'change')}${atNight > 0 ? ` (${atNight} at night)` : ''}${partlyUnknown}`
+        : starts.length > 0
+          ? `no changes${partlyUnknown}`
+          : 'no wind forecast'
+  }`;
+}
+
 function card(d: Departure, timeZone: string): DepartureCard {
   const { summary: s, status } = d;
   return {
@@ -183,12 +215,78 @@ function card(d: Departure, timeZone: string): DepartureCard {
     nightLabel: partial(durationOrNull(s.nightHours), s.complete),
     complete: s.complete,
     forecastLabel: forecastLabel(d),
+    sailPlanLine: sailPlanLine(d),
   };
 }
 
 /** One card per departure, in time order. */
 export const departureCards = (a: Readonly<Assessment>, timeZone: string): readonly DepartureCard[] =>
   [...a.departures].sort((x, y) => Date.parse(x.summary.departure) - Date.parse(y.summary.departure)).map((d) => card(d, timeZone));
+
+// --- Sail plan --------------------------------------------------------------------------------------------
+
+export interface SailPlanItem {
+  readonly time: string;
+  /** 1-based, as in the segment table. */
+  readonly segment: number;
+  readonly text: string;
+  /** Why, with numbers, without repeating the text; empty when the text already says it. */
+  readonly reason: string;
+  /** The dusk suggestion line, or null. */
+  readonly suggestion: string | null;
+  readonly flags: readonly string[];
+}
+
+interface Timed {
+  readonly ms: number;
+  /** Ties at one time: the start or change first, then what was kept, then unknown. */
+  readonly rank: number;
+  readonly item: SailPlanItem;
+}
+
+/** The reefing schedule as the page lists it: the calibration and caveat once, then every event in time order. */
+export function sailPlanView(
+  d: Departure,
+  timeZone: string,
+): { readonly header: readonly string[]; readonly items: readonly SailPlanItem[] } {
+  const plan = d.sailPlan;
+  const nameOf = (i: number): string => plan.steps[i]?.name ?? `step ${i + 1}`;
+  const item = (iso: string, segmentIndex: number, rank: number, rest: Omit<SailPlanItem, 'time' | 'segment'>): Timed => ({
+    ms: Date.parse(iso),
+    rank,
+    item: { time: formatTime(iso, timeZone), segment: segmentIndex + 1, ...rest },
+  });
+  const timed: readonly Timed[] = [
+    ...plan.starts.map((s) => item(s.atIso, s.segmentIndex, 0, { text: s.text, reason: '', suggestion: null, flags: [] })),
+    ...plan.changes.map((c) =>
+      item(c.atIso, c.segmentIndex, 1, {
+        text: `${c.kind === 'reef' ? 'Reef' : 'Shake out'} to the ${nameOf(c.toStep)}`,
+        reason: c.reason,
+        suggestion:
+          c.suggestedAtIso === null || c.suggestedSegmentIndex === null
+            ? null
+            : `Suggested at dusk, ${formatClock(c.suggestedAtIso, timeZone)} (segment ${c.suggestedSegmentIndex + 1}): needed from ${formatClock(c.atIso, timeZone)}`,
+        flags: c.flags.map((f) => f.text),
+      }),
+    ),
+    ...plan.holds.flatMap((h) => {
+      const at = d.segments[h.segmentIndex]?.startTime;
+      return at === undefined ? [] : [item(at, h.segmentIndex, 2, { text: h.reason, reason: '', suggestion: null, flags: [] })];
+    }),
+    ...plan.unknown.map((u) =>
+      item(u.fromIso, u.firstSegment, 3, {
+        text: `No wind forecast: sail step unknown (${u.firstSegment === u.lastSegment ? 'segment' : 'segments'} ${u.firstSegment === u.lastSegment ? u.firstSegment + 1 : `${u.firstSegment + 1}–${u.lastSegment + 1}`})`,
+        reason: '',
+        suggestion: null,
+        flags: [],
+      }),
+    ),
+  ];
+  return {
+    header: [plan.calibrationLabel, plan.caveat],
+    items: [...timed].sort((a, b) => a.ms - b.ms || a.rank - b.rank).map((t) => t.item),
+  };
+}
 
 // --- Segments ---------------------------------------------------------------------------------------------
 
@@ -375,10 +473,18 @@ const envelopeLines = (c: StoredConditions): readonly WorkingLine[] => [
   ),
 ];
 
+/** The step the option carries and its heel, or the reason there is none (motoring, unknown wind). */
+const sailLines = (picked: AssessedOption): readonly WorkingLine[] => {
+  const { stepName, heelRad, reason } = picked.sail;
+  return [
+    line('Sail', 'Sail', stepName !== null && heelRad !== null ? `${stepName}, heeling ${heelPhrase(heelRad)}` : reason, 'computed'),
+  ];
+};
+
 const workingLines = (picked: AssessedOption | undefined, boat: BoatProfile): readonly WorkingLine[] =>
   picked === undefined
     ? []
-    : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions, boat), ...envelopeLines(picked.conditions)];
+    : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions, boat), ...sailLines(picked), ...envelopeLines(picked.conditions)];
 
 /** The reasons, with their numbers, behind every flag: hazards first, then discomfort at moderate or worse or unknown. */
 const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>

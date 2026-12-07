@@ -5,10 +5,13 @@ import { assessRoute, type AssessConfig } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
 import { segmentMaxLengthM } from '../../src/core/segment';
 import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
+import { scheduleSegments } from '../../src/core/report';
+import { defaultSailPlanConfig, requiredSail, type SailAtSegment } from '../../src/core/sailPlan';
 import { resolveThresholds } from '../../src/core/thresholds';
 import type { ConditionsLookup, LatLon, PointConditions } from '../../src/core/types';
 import { degToRad, knToMps, nmToM } from '../../src/core/units';
 import { PS37_PROFILE } from '../helpers/records';
+import { quiet, segment } from '../helpers/reports';
 import { loadFixtureRoute } from '../helpers/routes';
 
 const HOUR = 3600_000;
@@ -24,6 +27,7 @@ const config: AssessConfig = {
   },
   thresholds: resolveThresholds('moderate'),
   boat: PS37_PROFILE,
+  sailPlan: defaultSailPlanConfig(),
 };
 
 const westerly: PointConditions = {
@@ -139,5 +143,77 @@ describe('assessRoute', () => {
     const ms = performance.now() - t;
     expect(r.departures[0]?.segments.length).toBeGreaterThanOrEqual(40);
     expect(ms).toBeLessThan(1000);
+  });
+
+  it('gives each departure a sail plan with a step per segment', () => {
+    for (const d of result.departures) {
+      expect(d.sailPlan.carried).toHaveLength(d.segments.length);
+      expect(d.sailPlan.caveat).toBe("Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.");
+    }
+  });
+});
+
+describe('assessRoute: the sail plan', () => {
+  // Due south, wind on the beam from the east: heel decides the sail on every segment.
+  const start: LatLon = { lat: 45, lon: -125 };
+  const route: LatLon[] = [0, 60].map((nm) => ({ lat: start.lat - nmToM(nm) / 111195.08, lon: start.lon }));
+  const beam = (kn: number): PointConditions => ({
+    twsMps: knToMps(kn),
+    twdRad: degToRad(90),
+    gustMps: null,
+    combinedHsM: 1,
+    waves: [{ kind: 'windSea', heightM: 1, periodS: 5, fromRad: degToRad(90) }],
+  });
+  // Fresh, then a lull of under an hour, then fresh again: the reef stays in through the lull.
+  const lull: ConditionsLookup = (_p, t) => (t >= T0 + 3 * HOUR && t < T0 + 3.75 * HOUR ? beam(8) : beam(22));
+  const run = assessRoute(route, [T0], config, lull).departures[0];
+  const segments = run?.segments ?? [];
+  const carried = run?.sailPlan.carried ?? [];
+  const passOne = (i: number): SailAtSegment | undefined => {
+    const o = segments[i]?.options[0];
+    return o === undefined
+      ? undefined
+      : requiredSail({ ...o.conditions, boat: PS37_PROFILE }, o.hazards.map((h) => h.kind), config.sailPlan, config.thresholds);
+  };
+
+  it('reefs for the fresh wind', () => {
+    expect(carried[0]).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows less heel on a segment carried deeper than it needs (hysteresis) than the pass-1 heel', () => {
+    const held = segments.findIndex((_, i) => (passOne(i)?.step ?? 0) < (carried[i] ?? 0));
+    expect(held).toBeGreaterThan(0);
+    const o = segments[held]?.options[0];
+    const before = passOne(held);
+    expect(o?.sail.step).toBe(carried[held]);
+    expect(o?.sail.heelRad ?? 1).toBeLessThan(before?.heelRad ?? 0);
+    expect(o?.discomfort.heel.reason).toBe(o?.sail.reason);
+    expect(o?.onBoard).toContain(`${o?.sail.stepName}: heeling about`);
+  });
+
+  it('takes the deepest step across options', () => {
+    const withStep = (step: number, tack: 'port' | 'starboard') => {
+      const o = quiet({ tack });
+      return { ...o, sail: { ...o.sail, step, stepName: `step ${step}`, basis: 'heel' as const, heelRad: 0.2, reason: `needs step ${step}` } };
+    };
+    const [s] = scheduleSegments([segment(0, { mode: 'tacking', options: [withStep(1, 'starboard'), withStep(2, 'port')] })]);
+    expect(s?.required).toBe(2);
+    expect(s?.requiredReason).toBe('needs step 2');
+  });
+
+  it('marks a forecast gap as unknown wind, and motoring as not sailing', () => {
+    const [gap, motoring] = scheduleSegments([
+      segment(0, { mode: 'noForecast', options: [], recommended: -1 }),
+      segment(1, { mode: 'motoring' }),
+    ]);
+    expect(gap).toMatchObject({ sailing: true, windKnown: false, required: null });
+    expect(motoring?.sailing).toBe(false);
+  });
+
+  it('keeps a sail plan where the wind is known but the waves are not (spec §5, amended 2026-12-07)', () => {
+    const noWaves: ConditionsLookup = (p, t) => ({ ...lull(p, t), combinedHsM: null, waves: null } as PointConditions);
+    const d = assessRoute(route, [T0], config, noWaves).departures[0];
+    expect(d?.sailPlan.unknown).toEqual([]);
+    expect(d?.sailPlan.carried.every((c) => c !== null)).toBe(true);
   });
 });

@@ -3,11 +3,13 @@ import type { ConditionsRecord } from "../../src/core/conditions";
 import { describeOnBoard } from "../../src/core/describe";
 import { evaluateDiscomfort, type DiscomfortSet } from "../../src/core/discomfort";
 import { fmtKn, fmtS } from "../../src/core/format";
+import { fmtHeel } from "../../src/core/heel";
+import type { SailAtSegment } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
 import type { WaveKind, WaveSystem } from "../../src/core/types";
 import { degToRad, knToMps } from "../../src/core/units";
 import { analyzeWave } from "../../src/core/waves";
-import { record, type RecordOverrides } from "../helpers/records";
+import { record, sailFor, type RecordOverrides } from "../helpers/records";
 
 const wave = (
   heightM: number,
@@ -18,8 +20,8 @@ const wave = (
 
 /** Heading is 0, so 0° is ahead, 90° the beam, 135° the quarter, 180° astern. */
 const CALM: RecordOverrides["wind"] = { twsMps: knToMps(5), twdRad: 0 };
-const describeRecord = (r: ConditionsRecord, d?: DiscomfortSet): string =>
-  describeOnBoard(r, d ?? evaluateDiscomfort(r, MODERATE), MODERATE);
+const describeRecord = (r: ConditionsRecord, d?: DiscomfortSet, sail: SailAtSegment = sailFor(r)): string =>
+  describeOnBoard(r, d ?? evaluateDiscomfort(r, MODERATE, sail), MODERATE, sail);
 const describeOf = (over: RecordOverrides): string =>
   describeRecord(record(over));
 const motion = (text: string): string | null =>
@@ -40,8 +42,9 @@ describe("describeOnBoard: the pinned template", () => {
           .encounterPeriodS ?? Number.NaN,
       );
     const aws = fmtKn(r.wind?.awsMps ?? Number.NaN);
+    const sail = sailFor(r);
     expect(describeRecord(r)).toBe(
-      `Close-hauled on starboard in 26 kn gusting 34 kn (Beaufort 6), apparent ${aws}: heeled hard, reef likely. ` +
+      `Close-hauled on starboard in 26 kn gusting 34 kn (Beaufort 6), apparent ${aws}, ${sail.stepName}: heeling about ${fmtHeel(sail.heelRad ?? Number.NaN)}. ` +
         `3.4 m primary swell astern every ${te(wave(3.4, 10.5, 180))}; 1 m wind sea on the starboard beam every ${te(wave(1, 3.6, 90, "windSea"))}. ` +
         `Motion: rolling, surging. At night.`,
     );
@@ -49,6 +52,14 @@ describe("describeOnBoard: the pinned template", () => {
 });
 
 describe("describeOnBoard: sentence 1", () => {
+  it("says heeling over 45°, never about over 45°", () => {
+    const r = record({ wind: { twsMps: knToMps(20), twdRad: degToRad(40) } });
+    const sail: SailAtSegment = { ...sailFor(r), heelRad: degToRad(50) };
+    const text = describeRecord(r, undefined, sail);
+    expect(text).toContain(`${sail.stepName}: heeling over 45°.`);
+    expect(text).not.toContain("about over");
+  });
+
   it("says motoring with no wind forecast", () => {
     const r = {
       ...record({ wind: { twsMps: null, twdRad: null } }),
@@ -72,18 +83,30 @@ describe("describeOnBoard: sentence 1", () => {
     expect(text).not.toContain(" on ");
   });
 
-  it("says just 'heeled' for moderate heel", () => {
+  it("names the step carried and the heel in the mean apparent wind", () => {
     const r = record({
-      wind: { twsMps: knToMps(15), twdRad: degToRad(45) },
+      wind: { twsMps: knToMps(22), gustMps: knToMps(27), twdRad: degToRad(45) },
       option: { tack: "port" },
     });
-    const d = evaluateDiscomfort(r, MODERATE);
-    const text = describeRecord(r, {
-      ...d,
-      heel: { ...d.heel, level: "moderate" },
-    });
-    expect(text).toMatch(/on port in 15 kn .*\(Beaufort 4\), apparent \d+ kn: heeled\. /);
-    expect(text).not.toContain("reef");
+    const sail: SailAtSegment = {
+      step: 1,
+      stepName: "First reef",
+      heelRad: degToRad(19.2),
+      gustHeelRad: degToRad(23),
+      gustAwsMps: knToMps(31),
+      basis: "heel",
+      reason: "r",
+    };
+    const text = describeRecord(r, evaluateDiscomfort(r, MODERATE, sail), sail);
+    expect(text).toMatch(/^Close-hauled on port in 22 kn gusting 27 kn \(Beaufort 6\), apparent \d+ kn, First reef: heeling about 19°\. /);
+  });
+
+  it("says nothing of heel off the wind, and never 'reef likely'", () => {
+    const running = describeOf({ wind: { twsMps: knToMps(30), twdRad: Math.PI } });
+    expect(running).not.toContain("heeling");
+    const hard = describeOf({ wind: { twsMps: knToMps(40), gustMps: knToMps(50), twdRad: degToRad(45) } });
+    expect(hard).toContain("heeling");
+    for (const text of [running, hard]) expect(text).not.toContain("reef likely");
   });
 
   it("does not talk of heel when motoring", () => {
@@ -91,7 +114,7 @@ describe("describeOnBoard: sentence 1", () => {
       ...record({ wind: { twsMps: knToMps(30), twdRad: degToRad(30) } }),
       mode: "motoring" as const,
     };
-    expect(describeRecord(r)).not.toContain("heeled");
+    expect(describeRecord(r)).not.toContain("heel");
   });
 });
 
@@ -164,7 +187,7 @@ describe("describeOnBoard: motion", () => {
   it("rolling: only when the roll rating is moderate or worse, so the row never says rolling over roll none (review I3)", () => {
     // A 2 m beam sea: whatever its size, the word follows the roll rating.
     const r = record({ wind: CALM, waves: [wave(2, 6, 90)] });
-    const d = evaluateDiscomfort(r, MODERATE);
+    const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
     const at = (level: "none" | "low" | "moderate" | "high") =>
       describeRecord(r, { ...d, roll: { ...d.roll, level } });
     expect(motion(at("none"))).toBeNull();
@@ -175,7 +198,7 @@ describe("describeOnBoard: motion", () => {
 
   it("still describes a beam or quarter system, its size, side and period, when the roll rating is none", () => {
     const r = record({ wind: CALM, waves: [wave(2, 6, 135)] });
-    const d = evaluateDiscomfort(r, MODERATE);
+    const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
     const text = describeRecord(r, { ...d, roll: { ...d.roll, level: "none" } });
     expect(text).toMatch(/2 m primary swell on the starboard quarter every [\d.]+ s\./);
     expect(text).not.toContain("rolling");
@@ -183,7 +206,7 @@ describe("describeOnBoard: motion", () => {
 
   it("rolling: a roll rating of moderate counts even for a small sea", () => {
     const r = record({ wind: CALM, waves: [wave(0.4, 6, 90)] });
-    const d = evaluateDiscomfort(r, MODERATE);
+    const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
     expect(motion(describeRecord(r, d))).toBeNull();
     expect(
       motion(describeRecord(r, { ...d, roll: { ...d.roll, level: "moderate" } })),
@@ -209,7 +232,7 @@ describe("describeOnBoard: motion", () => {
 
   it("slamming: slamming at least moderate, whatever the seas", () => {
     const r = record({ wind: CALM, waves: [] });
-    const d = evaluateDiscomfort(r, MODERATE);
+    const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
     expect(
       motion(describeRecord(r, { ...d, slamming: { ...d.slamming, level: "moderate" } })),
     ).toBe("slamming");

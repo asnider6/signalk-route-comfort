@@ -1,13 +1,22 @@
-import { discomfortLanes } from '../chart';
+import { discomfortLanes, type SailLane } from '../chart';
 import type { Departure } from '../view';
 
 export interface DiscomfortStripProps {
   readonly segments: Departure['segments'];
+  readonly sail: SailLane;
 }
 
 const WIDTH = 600;
 const LANE_HEIGHT = 16;
 const LOW_MARK_HEIGHT = 3;
+const SAIL_MARK_HEIGHT = 3;
+/** The sail lane's patterns in words: depth is shown by pattern as well as colour. */
+const SAIL_PATTERN: Readonly<Record<string, string>> = {
+  'sail-0': 'plain',
+  'sail-1': 'bottom line',
+  'sail-2': 'stripes',
+  'sail-3': 'grid',
+};
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
   ['none', 'none'],
@@ -22,7 +31,7 @@ const LEGEND = [
  * colour: low a top line, moderate diagonal lines, high dots, unknown a crosshatch. Over a forecast gap the hazard lane
  * is crosshatched too, so it never reads as checked and clear.
  */
-export function DiscomfortStrip({ segments }: DiscomfortStripProps) {
+export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
   const { lanes, hazards, gaps } = discomfortLanes(segments, WIDTH);
   return (
     <figure class="strip" aria-label="Discomfort over time">
@@ -35,6 +44,13 @@ export function DiscomfortStrip({ segments }: DiscomfortStripProps) {
           </pattern>
           <pattern id="lines-moderate" width="8" height="8" patternUnits="userSpaceOnUse">
             <line x1="0" y1="8" x2="8" y2="0" class="moderate-line" />
+          </pattern>
+          <pattern id="stripes-sail" width="5" height="8" patternUnits="userSpaceOnUse">
+            <line x1="1.5" y1="0" x2="1.5" y2="8" class="sail-stripe" />
+          </pattern>
+          <pattern id="grid-sail" width="5" height="5" patternUnits="userSpaceOnUse">
+            <line x1="1.5" y1="0" x2="1.5" y2="5" class="sail-stripe" />
+            <line x1="0" y1="1.5" x2="5" y2="1.5" class="sail-stripe" />
           </pattern>
           <pattern id="dots-high" width="5" height="5" patternUnits="userSpaceOnUse">
             <circle cx="2.5" cy="2.5" r="1.2" class="dot" />
@@ -64,6 +80,31 @@ export function DiscomfortStrip({ segments }: DiscomfortStripProps) {
           </svg>
         </div>
       ))}
+      <div class="lane-row">
+        <span class="lane-label">{sail.label}</span>
+        <svg class="lane sail-lane" role="img" aria-label={sail.summary} viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`} preserveAspectRatio="none">
+          {sail.cells.map((c, i) => (
+            <g key={i} class={c.className}>
+              <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
+              {c.className === 'sail-1' && <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />}
+              {c.className === 'sail-2' && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === 'sail-3' && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              <title>{`${sail.label}: ${c.label}`}</title>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <ul class="legend" aria-label="Sail steps">
+        {/* Keyed by position: steps past the fourth share the deepest class. */}
+        {sail.steps.map((s, i) => (
+          <li key={i} class={s.className}>
+            <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? 'solid'})
+          </li>
+        ))}
+        <li class="sail-motoring">
+          <span class="swatch" aria-hidden="true" /> motoring (empty)
+        </li>
+      </ul>
       <div class="lane-row">
         <span class="lane-label">Hazards</span>
         <svg class="hazard-lane" role="img" aria-label="Hazards by segment" viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`} preserveAspectRatio="none">

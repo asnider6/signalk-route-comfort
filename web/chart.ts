@@ -4,6 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
 import { HAZARD_LABEL, type HazardSeverity } from '../src/core/hazards';
+import type { Departure } from './view';
 import { isForecastGap, segmentHazards, type SegmentReport } from '../src/core/report';
 import { sentenceCase } from './text';
 
@@ -36,15 +37,15 @@ export interface HazardMark {
 const oneDp = (n: number): number => Math.round(n * 10) / 10;
 
 /** Consecutive equal levels as one run of segment numbers. */
-const levelRuns = (levels: readonly { readonly number: number; readonly level: Level }[]): readonly { readonly from: number; readonly to: number; readonly level: Level }[] =>
-  levels.reduce<readonly { readonly from: number; readonly to: number; readonly level: Level }[]>((runs, l) => {
+const levelRuns = <L extends string>(levels: readonly { readonly number: number; readonly level: L }[]): readonly { readonly from: number; readonly to: number; readonly level: L }[] =>
+  levels.reduce<readonly { readonly from: number; readonly to: number; readonly level: L }[]>((runs, l) => {
     const last = runs[runs.length - 1];
     return last !== undefined && last.level === l.level
       ? [...runs.slice(0, -1), { ...last, to: l.number }]
       : [...runs, { from: l.number, to: l.number, level: l.level }];
   }, []);
 
-const laneSummary = (label: string, levels: readonly { readonly number: number; readonly level: Level }[]): string =>
+const laneSummary = (label: string, levels: readonly { readonly number: number; readonly level: string }[]): string =>
   `${label} by segment: ${
     levels.length === 0
       ? 'no segments'
@@ -99,5 +100,51 @@ export function discomfortLanes(
         title: `Segment ${s.index + 1}, ${h.severity}, ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? ' on the other tack' : ''}: ${h.reason}`,
       })),
     ),
+  };
+}
+
+export interface SailCell {
+  readonly x: number;
+  readonly width: number;
+  /** The step name, 'Motoring' or 'Wind unknown'. */
+  readonly label: string;
+  /** sail-0 .. sail-3 by depth (a pattern each), sail-motoring, or the existing level-unknown hatch. Never green. */
+  readonly className: string;
+}
+
+export interface SailLane {
+  readonly label: string;
+  readonly cells: readonly SailCell[];
+  /** The lane in words for a screen reader: 'Sail by segment: segments 1–2 Full sail, 3 First reef'. */
+  readonly summary: string;
+  /** Each step with its class, for the legend. */
+  readonly steps: readonly { readonly name: string; readonly className: string }[];
+}
+
+const DEEPEST_SAIL_CLASS = 3;
+const sailClass = (step: number): string => `sail-${Math.min(step, DEEPEST_SAIL_CLASS)}`;
+
+/** The sail step carried on each segment. Motoring is told apart from unknown wind, which stays hatched. */
+export function sailLane(d: Departure, width: number): SailLane {
+  const { segments, sailPlan } = d;
+  const t0 = Math.min(...segments.map((s) => Date.parse(s.startTime)));
+  const span = Math.max(...segments.map((s) => Date.parse(s.endTime))) - t0;
+  const x = (iso: string): number => (span > 0 ? oneDp(((Date.parse(iso) - t0) / span) * width) : 0);
+  const cells = segments.map((s, i): SailCell => {
+    const step = sailPlan.carried[i] ?? null;
+    const place = { x: x(s.startTime), width: oneDp(x(s.endTime) - x(s.startTime)) };
+    if (step !== null) return { ...place, label: sailPlan.steps[step]?.name ?? `Step ${step + 1}`, className: sailClass(step) };
+    return s.options[s.recommended]?.sail.basis === 'motoring'
+      ? { ...place, label: 'Motoring', className: 'sail-motoring' }
+      : { ...place, label: 'Wind unknown', className: 'level-unknown' };
+  });
+  return {
+    label: 'Sail plan',
+    cells,
+    summary: laneSummary(
+      'Sail',
+      cells.map((c, i) => ({ number: i + 1, level: c.label === 'Wind unknown' ? 'wind unknown' : c.label })),
+    ),
+    steps: sailPlan.steps.map((s, i) => ({ name: s.name, className: sailClass(i) })),
   };
 }

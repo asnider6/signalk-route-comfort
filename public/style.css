@@ -509,3 +509,85 @@ tr.has-hazard td:first-child {
 .credit a {
   color: var(--accent);
 }
+
+/* The sail plan: depth by pattern (plain, bottom line, stripes, dark stripes), never green; unknown reuses the gap hatch. */
+.sail-plan-line {
+  font-size: 0.875rem;
+}
+
+.lane.sail-lane .sail-0 .cell,
+.lane.sail-lane .sail-1 .cell,
+.lane.sail-lane .sail-2 .cell {
+  fill: var(--level-low);
+}
+
+.lane.sail-lane .sail-3 .cell {
+  fill: var(--muted);
+}
+
+.lane.sail-lane .sail-motoring .cell {
+  fill: var(--bg);
+}
+
+.lane.sail-lane .cell-sail-1 {
+  fill: var(--fg);
+}
+
+.lane.sail-lane .cell-sail-grid {
+  fill: url(#grid-sail);
+}
+
+.lane.sail-lane .cell-sail-stripes {
+  fill: url(#stripes-sail);
+}
+
+.sail-stripe {
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+
+.legend .sail-0 .swatch {
+  background: var(--level-low);
+}
+
+.legend .sail-1 .swatch {
+  background: var(--level-low);
+  border-bottom: 3px solid var(--fg);
+}
+
+.legend .sail-2 .swatch {
+  background: repeating-linear-gradient(90deg, var(--level-low) 0 3px, var(--fg) 3px 5px);
+}
+
+.legend .sail-3 .swatch {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 3px, var(--fg) 3px 5px),
+    repeating-linear-gradient(0deg, var(--muted) 0 3px, var(--fg) 3px 5px);
+}
+
+.legend .sail-motoring .swatch {
+  background: var(--bg);
+}
+
+.sail-items {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.sail-items li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sail-items .reason {
+  flex: 1 1 100%;
+}
+
+.sail-when,
+.sail-segment {
+  color: var(--muted);
+}
