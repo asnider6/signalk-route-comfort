@@ -117,7 +117,7 @@ export interface PluginSettings {
       reefPointAwsKn?: number;
       /** Heel you carry at that reef point; 20° if left out. */
       reefPointHeelDeg?: number;
-      /** Your sail inventory, full sail first; the default is a three-reef-style plan. */
+      /** Your sail inventory, full sail first; the default has four steps: full sail, first reef, second reef, second reef with the headsail reduced. */
       steps?: { name: string; areaFraction: number }[];
       /** True wind at which each step after full sail is needed downwind. */
       downwindReefTwsKn?: number[];
@@ -519,7 +519,7 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
             }),
             reefPointHeelDeg: num('Reef point: heel you carry there (°)', {
               exclusiveMinimum: 0,
-              maximum: 45,
+              exclusiveMaximum: 45,
               description: 'The heel angle at that reef point when sailing to windward. Used only with the reef point above; 20° if left blank.',
             }),
             steps: {

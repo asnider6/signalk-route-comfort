@@ -333,4 +333,10 @@ describe('sail plan settings', () => {
     expect(props).toContain('(°)');
     expect(props).toContain('at least (h)');
   });
+
+  it('rejects a 45° reef point heel in the Admin UI too, as validation does', () => {
+    const heel: Record<string, unknown> = settingsSchema([]).properties.boat.properties.sailPlan.properties.reefPointHeelDeg;
+    expect(heel.exclusiveMaximum).toBe(45);
+    expect(heel.maximum).toBeUndefined();
+  });
 });

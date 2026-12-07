@@ -95,8 +95,9 @@ export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
         </svg>
       </div>
       <ul class="legend" aria-label="Sail steps">
-        {sail.steps.map((s) => (
-          <li key={s.className} class={s.className}>
+        {/* Keyed by position: steps past the fourth share the deepest class. */}
+        {sail.steps.map((s, i) => (
+          <li key={i} class={s.className}>
             <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? 'solid'})
           </li>
         ))}
