@@ -75,6 +75,14 @@ describe('createService.assess', () => {
     expect(a.warnings).toEqual([]);
   });
 
+  it('stores a sail plan with every departure', async () => {
+    const { service, store } = setup();
+    const a = await service.assess({ routeId: 'puget' });
+    const stored = await store.get(a.id);
+    expect(stored?.departures.length).toBeGreaterThan(0);
+    for (const d of stored?.departures ?? []) expect(d.sailPlan).toBeDefined();
+  });
+
   it('says it is advisory and names the forecast runs', async () => {
     const a = await setup().service.assess({ routeId: 'puget' });
     expect(a.advisory).toMatch(/^Advisory only\. Based on the Open-Meteo forecast: meteofrance_wave run /);

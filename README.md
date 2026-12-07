@@ -72,6 +72,22 @@ Settings use the units sailors use: knots, nautical miles, degrees, metres and h
 | Wind forecast model (Open-Meteo) | `gfs_seamless` | Any Open-Meteo forecast model name. |
 | Allow drawing an assessed departure on the chart | off | Lets the web app's **Show on chart** button write notes and regions to Freeboard-SK for the segments with a hazard or discomfort. It draws one departure at a time, and drawing again replaces the route's earlier notes. **Clear from chart** works even with this off. Nothing is drawn unless you press the button. |
 
+### Sail plan
+
+The plan says which step of your sail inventory each segment needs and when to reef. The settings are under **Boat → Sail plan (reefing)**.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Reef point: apparent wind (kn) | none (18 kn) | **The most reliable input.** The apparent wind at which you put in the first reef. Reef points are sustained wind, not gusts. Without it a default for a typical cruising monohull is used, and the advice says so. |
+| Reef point: heel you carry there (°) | 20 | Used only with the reef point. |
+| Sail steps | full sail, first reef (0.85), second reef (0.72), second reef with a reduced headsail (0.55) | Your inventory from full sail down, each as a fraction of full sail area, strictly decreasing. |
+| Downwind reef points: true wind (kn) | 25, 32, 38 | One per step after full sail. With your own steps and no list, the defaults cover as many steps as they reach, then 6 kn more for each extra step. |
+| Keep a reef in for at least (h) | 2 | Short lulls do not shake a reef out. Going up a step is never delayed. |
+| Reef before dusk: look ahead (h) | 4 | |
+| Hold reefs until daylight | on | |
+
+The reef point only calibrates the heel model; it does not set when you reef. That comes from your heel tolerance (**Tolerance**), so a bolder tolerance reefs later. The old heel wind limits (`heelModerateAwsKn`, `heelHighAwsKn`) are ignored, with a warning. Reefing's effect on speed is not modelled: timing assumes your polar's speeds.
+
 ## REST API
 
 The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`.

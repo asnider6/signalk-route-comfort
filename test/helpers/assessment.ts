@@ -35,7 +35,7 @@ export function assessment(over: Partial<Assessment> = {}, minute = 0): Assessme
       departures: [new Date(T0).toISOString()],
       preset: 'moderate',
       overrides: {},
-      boat: { fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1, loaM: 11.25 },
+      boat: { fallbackSpeedKn: 5, minSailSpeedKn: 3, assumedGmM: 1, loaM: 11.25, sailPlan: { minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true } },
     },
     forecast: {
       provider: 'Open-Meteo',
