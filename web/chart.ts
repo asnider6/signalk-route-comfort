@@ -42,8 +42,8 @@ const levelRuns = <L extends string>(
   levels: readonly { readonly number: number; readonly level: L }[],
 ): readonly { readonly from: number; readonly to: number; readonly level: L }[] =>
   runsBy(levels, (l) => l.level).map((r) => ({
-    from: (r.items[0] as { readonly number: number }).number,
-    to: (r.items[r.items.length - 1] as { readonly number: number }).number,
+    from: r.items[0]?.number ?? 0,
+    to: r.items.at(-1)?.number ?? 0,
     level: r.key,
   }));
 

@@ -347,13 +347,14 @@ const discomfortBadges = (picked: AssessedOption | undefined): readonly Discomfo
   });
 
 // Provenance, in words.
-const provenanceText = (p: Provenance): string => {
-  if (p.kind === "entered") return "settings";
-  if (p.kind === "signalK") return `Signal K ${p.path}`;
-  if (p.kind === "model") return `${p.model} listing`;
+const PROVENANCE_TEXT: { readonly [K in Provenance["kind"]]: (p: Extract<Provenance, { kind: K }>) => string } = {
+  entered: () => "settings",
+  signalK: (p) => `Signal K ${p.path}`,
+  model: (p) => `${p.model} listing`,
   // Each estimate's text already says how it was estimated ("estimated with IMO A.562 from ...").
-  return p.from;
+  estimated: (p) => p.from,
 };
+const provenanceText = (p: Provenance): string => (PROVENANCE_TEXT[p.kind] as (p: Provenance) => string)(p);
 
 /** "estimated (typically ±7.6%)" for a dimension, else just "estimated": the long reason is in the working. */
 const shortProvenance = (p: Provenance): string => {
