@@ -9,8 +9,6 @@ import { fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "./fo
 import type { Thresholds } from "./thresholds";
 import type { WaveKind } from "./types";
 
-export type HazardKind = "outsideDesignEnvelope" | "breakingSeas" | "broaching" | "heavyRolling" | "strongWind" | "bigSeaDirectionUnknown";
-
 export type HazardSeverity = "caution" | "warning";
 
 export interface Hazard {
@@ -34,14 +32,17 @@ export const SEVERITY_RANK: Readonly<Record<HazardSeverity, number>> = {
   warning: 2,
 } as const;
 
-export const HAZARD_ORDER: readonly HazardKind[] = [
+/** The kinds in the order they are listed within a severity. */
+export const HAZARD_ORDER = [
   "outsideDesignEnvelope",
   "breakingSeas",
   "broaching",
   "heavyRolling",
   "strongWind",
   "bigSeaDirectionUnknown",
-];
+] as const;
+
+export type HazardKind = (typeof HAZARD_ORDER)[number];
 
 const SOURCE_ENVELOPE = "ISO 12217-2 design categories";
 const SOURCE_BREAKING =
@@ -130,7 +131,7 @@ const outsideEnvelope = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
           ? [
               {
                 severity: "caution",
-                text: `Wind force ${r.wind.beaufort} is within ${t.envelopeCautionBeaufortMargin} of the force ${limits.beaufort} limit for ${label}`,
+                text: `Wind force ${r.wind.beaufort} is within ${t.envelopeCautionBeaufortMargin} ${t.envelopeCautionBeaufortMargin === 1 ? "force" : "forces"} of the force ${limits.beaufort} limit for ${label}`,
               },
             ]
           : [];
@@ -158,6 +159,11 @@ const breakingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haz
       };
 };
 
+/**
+ * Broaching needs a surf-riding speed, which exists only for following and quartering seas (μ above 135°), and a boat
+ * fast enough to be carried by the wave. The height that makes it a warning is the following-sea limit, which is also
+ * what a sea of unknown direction is judged against.
+ */
 const broachingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const surf = w.surfRidingSpeedMps;
   const v = r.boatSpeedMps;
@@ -219,20 +225,18 @@ const strongWind = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
 
 const bigSeaUnknown = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const hs = r.combinedOnly?.hsM;
-  const severity: HazardSeverity | null =
-    hs === undefined
-      ? null
-      : hs > Math.min(t.headWarningHsM, t.beamWarningHsM, t.followingWarningHsM)
-        ? "warning"
-        : hs > Math.min(t.headCautionHsM, t.beamCautionHsM)
-          ? "caution"
-          : null;
+  const warningHsM = Math.min(t.headWarningHsM, t.beamWarningHsM, t.followingWarningHsM);
+  const cautionHsM = Math.min(t.headCautionHsM, t.beamCautionHsM);
+  const severity: HazardSeverity | null = hs === undefined ? null : hs > warningHsM ? "warning" : hs > cautionHsM ? "caution" : null;
+  const from = r.combinedOnly?.source;
   return hs === undefined || severity === null
     ? null
     : {
         kind: "bigSeaDirectionUnknown",
         severity,
-        reason: `Combined sea ${fmtM(hs)} with no direction or period; it could meet the boat on the bow or beam, so it is rated on height alone`,
+        reason: `Combined sea ${fmtM(hs)}${from === null || from === undefined ? "" : ` (${from})`} with no direction or period is above the ${fmtM(
+          severity === "warning" ? warningHsM : cautionHsM,
+        )} ${severity} height; it could meet the boat on the bow or beam, so it is rated on height alone`,
       };
 };
 

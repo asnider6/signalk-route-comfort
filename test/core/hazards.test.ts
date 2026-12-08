@@ -174,6 +174,43 @@ describe("evaluateHazards: broaching", () => {
   });
 });
 
+describe("evaluateHazards: limits are exceeded, not merely reached", () => {
+  it("broaching is a caution at exactly the following-sea height limit and a warning just above it", () => {
+    const stern = (h: number): RecordOverrides => ({ waves: [wave(h, 6, 180)], option: { boatSpeedMps: 6 } });
+    expect(ofKind("broaching", stern(MODERATE.followingWarningHsM))?.severity).toBe("caution");
+    expect(ofKind("broaching", stern(MODERATE.followingWarningHsM + 0.01))?.severity).toBe("warning");
+  });
+
+  it("wind and gusts exactly at their limits are not hazards", () => {
+    expect(ofKind("strongWind", { wind: { twsMps: MODERATE.windWarningMps, gustMps: null } })).toBeUndefined();
+    expect(ofKind("strongWind", { wind: { twsMps: knToMps(28), gustMps: MODERATE.gustWarningMps } })).toBeUndefined();
+    expect(ofKind("strongWind", { wind: { twsMps: knToMps(28), gustMps: MODERATE.gustWarningMps + 0.01 } })?.severity).toBe("warning");
+  });
+
+  it("the design envelope is silent at exactly 75% of the wave limit", () => {
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, waves: [wave(3, 10, 0)] })).toBeUndefined();
+  });
+
+  it("the design envelope warns above the wave limit and cautions at exactly the limit", () => {
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, waves: [wave(4, 10, 0)] })?.severity).toBe("caution");
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, waves: [wave(4.01, 10, 0)] })?.severity).toBe("warning");
+  });
+
+  it("the design envelope cautions one force below the wind limit and is silent two below", () => {
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, wind: { twsMps: knToMps(30) } })?.reason).toContain(
+      "within 1 force of the force 8 limit",
+    );
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, wind: { twsMps: knToMps(25) } })).toBeUndefined();
+  });
+
+  it("an unknown-direction sea is a caution at exactly the lowest warning height and none at the lowest caution height", () => {
+    const sea = (hsM: number): RecordOverrides => ({ waves: null, combinedHsM: hsM });
+    expect(ofKind("bigSeaDirectionUnknown", sea(2.5))?.severity).toBe("caution");
+    expect(ofKind("bigSeaDirectionUnknown", sea(2.51))?.severity).toBe("warning");
+    expect(ofKind("bigSeaDirectionUnknown", sea(1.5))).toBeUndefined();
+  });
+});
+
 describe("evaluateHazards: heavy rolling", () => {
   const beam = { waves: [wave(1.2, 2.8, 90)] };
 
@@ -251,6 +288,15 @@ describe("evaluateHazards: big sea, direction unknown", () => {
     expect(ofKind("bigSeaDirectionUnknown", combined(2.6))?.severity).toBe("warning");
     expect(ofKind("bigSeaDirectionUnknown", combined(1.6))?.severity).toBe("caution");
     expect(ofKind("bigSeaDirectionUnknown", combined(1))).toBeUndefined();
+  });
+
+  it("says which height it crossed and where the combined height came from", () => {
+    const warning = ofKind("bigSeaDirectionUnknown", { ...combined(2.6), combinedHsSource: "meteofrance_wave" });
+    expect(warning?.reason).toBe(
+      "Combined sea 2.6 m (meteofrance_wave) with no direction or period is above the 2.5 m warning height; it could meet the boat on the bow or beam, so it is rated on height alone",
+    );
+    expect(ofKind("bigSeaDirectionUnknown", combined(1.6))?.reason).toContain("is above the 1.5 m caution height");
+    expect(ofKind("bigSeaDirectionUnknown", combined(1.6))?.reason).not.toContain("(");
   });
 
   it("has a reason with the height and its source", () => {
