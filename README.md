@@ -278,7 +278,7 @@ The images in `docs/images/` are from the Newport fixture route against a live f
 
 ## How this was built
 
-I wrote this with Claude Code as a pair programmer. I set the goals and made the design decisions; the code was written with it, under strict typing and test-driven development (900+ tests), with a review at each stage. The sailing rules come from published sources, each cited in the app and labelled as judgement where it is. I'd especially value feedback from sailors on where the advice is wrong.
+I wrote this with Claude Code as a pair programmer. I set the goals and made the design decisions; the code was written with it, under strict typing and test-driven development (1,000+ tests), with a review at each stage. The sailing rules come from published sources, each cited in the app and labelled as judgement where it is. I'd especially value feedback from sailors on where the advice is wrong.
 
 ## Issues
 
