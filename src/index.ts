@@ -185,11 +185,14 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       };
       app.registerResourceProvider(createAssessmentProvider(store));
 
-      if (problems.length > 0) app.setPluginError(problems.join(" "));
-      else
+      if (problems.length > 0) {
+        // The notes go with the problems: a missing length is still worth saying while something else is wrong.
+        app.setPluginError([...problems, ...notes].join(" "));
+      } else {
         app.setPluginStatus(
           `Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).${notes.map((n) => ` ${n}`).join("")}`,
         );
+      }
     },
 
     stop() {

@@ -146,10 +146,11 @@ describe("start", () => {
     expect((await request(http).post("/assess").send({ routeId: ROUTE_ID })).status).toBe(200);
   });
 
-  it("still reports another bad setting when the length is missing", () => {
+  it("still reports another bad setting when the length is missing, and keeps the length note", () => {
     const { plugin, errors } = setup();
     plugin.start({ boat: { draftM: -1 } }, () => undefined);
     expect(errors[0]).toMatch(/^Setting boat\.draftM /);
+    expect(errors[0]).toContain("Boat length is not in the settings or the model; Signal K design.length is read when you assess.");
   });
 
   it("answers 500 to an assessment when no source has a length", async () => {
