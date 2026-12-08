@@ -250,6 +250,41 @@ describe("roll", () => {
     expect(d.judgement).toBe(false);
   });
 
+  describe("a beam sea away from the roll period", () => {
+    const farBeam = (hsM: number, periodS = 12) => wave(hsM, periodS, 90);
+
+    it("is moderate from beamSwellRollHsM, with height, period and a note that it is away from the roll period", () => {
+      const d = of("roll", { waves: [farBeam(2)] });
+      expect(d.level).toBe("moderate");
+      expect(d.judgement).toBe(true);
+      expect(d.reason).toContain("primary swell on the starboard beam");
+      expect(d.reason).toContain("2 m at 12 s");
+      expect(d.reason).toContain("away from the");
+      expect(d.reason).toContain("roll period");
+      expect(d.reason).toContain("from 2 m");
+    });
+
+    it("is none below it, and for a bow, quarter or following sea of the same height", () => {
+      expect(of("roll", { waves: [farBeam(1.9)] }).level).toBe("none");
+      expect(of("roll", { waves: [wave(2.5, 12, 0)] }).level).toBe("none");
+      expect(of("roll", { waves: [wave(2.5, 12, 135)] }).level).toBe("none");
+    });
+
+    it("leaves a resonant sea to the resonance rule, which can still be high", () => {
+      const d = of("roll", { waves: [wave(2.5, ROLL_S, 90)] });
+      expect(d.level).toBe("high");
+      expect(d.reason).toContain("encounter period");
+    });
+
+    it("follows the preset and an override", () => {
+      const r = record({ waves: [farBeam(1.6)] });
+      expect(rate(r, resolveThresholds("conservative")).roll.level).toBe("moderate");
+      expect(rate(r, MODERATE).roll.level).toBe("none");
+      expect(rate(r, resolveThresholds("bold")).roll.level).toBe("none");
+      expect(rate(r, resolveThresholds("moderate", { beamSwellRollHsM: 1.5 })).roll.level).toBe("moderate");
+    });
+  });
+
   it("is moderate at 1.3 x the roll period, none at 2 x", () => {
     expect(of("roll", { waves: [beam(1.3 * ROLL_S)] }).level).toBe("moderate");
     expect(of("roll", { waves: [beam(1.5 * ROLL_S)] }).level).toBe("none");
@@ -339,8 +374,10 @@ describe("roll", () => {
     expect(of("roll", { wind: RUNNING, waves: [wave(1.5, 10, 180)] }).level).toBe("none");
   });
 
-  it("does not call a big beam sea rolly downwind", () => {
-    expect(of("roll", { wind: RUNNING, waves: [wave(3, 10, 90)] }).level).toBe("none");
+  it("does not call a big beam sea rolly downwind: its reason is the beam sea's, not the run's", () => {
+    const d = of("roll", { wind: RUNNING, waves: [wave(3, 10, 90)] });
+    expect(d.reason).toContain("away from the");
+    expect(d.reason).not.toContain("downwind run");
   });
 
   it("is unknown without a breakdown", () => {

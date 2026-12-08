@@ -22,12 +22,12 @@ describe("thresholdDescription", () => {
   it("shows each preset in user units, rounded to two decimals", () => {
     expect(thresholdDescription("seasickHighPct")).toContain("conservative 22.5 · moderate 30 · bold 37.5");
     expect(thresholdDescription("crossSeaMinAngleRad")).toContain("60 in every preset");
-    expect(thresholdDescription("breakingSteepness")).toContain("0.08 in every preset");
+    expect(thresholdDescription("breakingSteepness")).toContain("0.04 in every preset");
   });
 
-  it("calls the breaking steepness derived, not a published limit", () => {
+  it("calls the breaking steepness a judgement from observed seas, not a published limit", () => {
     expect(THRESHOLD_NOTES.breakingSteepness.basis).toBe(
-      "Derived from the 1:7 breaking limit, applied to the largest likely wave (1.86 × the significant height) over the mean-period wavelength",
+      "Judgement: real seas reach a significant steepness of about 0.02-0.06 (Banner et al. 2000; fully developed sea spectra); the theoretical 1/7 limit applied to the largest wave almost never fires.",
     );
   });
 

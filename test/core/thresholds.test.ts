@@ -167,10 +167,11 @@ describe("resolveThresholds", () => {
         slamModerateRatio: 0.75,
         slamHighRatio: 1,
         rollyDownwindHsM: 2,
+        beamSwellRollHsM: 2,
         wetMinHsM: 1,
         confusedHighFactor: 1.5,
       });
-      expect(MODERATE.breakingSteepness).toBeCloseTo(1 / (7 * 1.86), 12);
+      expect(MODERATE.breakingSteepness).toBe(0.04);
       expect(MODERATE.wetAwsMps).toBeCloseTo(knToMps(15), 12);
     });
 

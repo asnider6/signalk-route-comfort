@@ -99,7 +99,7 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
   breakingSteepness: {
     meaning: "Wave systems steeper than this (height ÷ wavelength) have breaking crests.",
     basis:
-      "Derived from the 1:7 breaking limit, applied to the largest likely wave (1.86 × the significant height) over the mean-period wavelength",
+      "Judgement: real seas reach a significant steepness of about 0.02-0.06 (Banner et al. 2000; fully developed sea spectra); the theoretical 1/7 limit applied to the largest wave almost never fires.",
   },
   envelopeCautionHsFraction: {
     meaning: "A total sea above this fraction of your design category's wave height is a caution.",
@@ -149,6 +149,10 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
   rollyDownwindHsM: {
     meaning: "Running or broad reaching, quartering or following seas at least this high make rolling moderate.",
     basis: "Judgement",
+  },
+  beamSwellRollHsM: {
+    meaning: "A sea at least this high on the beam makes rolling moderate, even when its period is far from the boat's roll period.",
+    basis: "Judgement; MCA stability guidance: beam waves roll a boat even away from resonance",
   },
   heelToleranceRad: {
     meaning: "The heel angle you will carry before reefing; the sail plan reefs to stay within it.",

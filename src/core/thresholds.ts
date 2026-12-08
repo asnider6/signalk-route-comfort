@@ -47,6 +47,8 @@ export interface Thresholds {
   slamHighRatio: number;
   /** Downwind rolly when Hs is at least this. */
   rollyDownwindHsM: number;
+  /** A beam sea this high rolls the boat even away from its roll period (moderate rolling). */
+  beamSwellRollHsM: number;
   /** Heel the skipper will carry: the sail plan reefs to stay within it. */
   heelToleranceRad: number;
   /** Heel above this is moderate discomfort. */
@@ -84,7 +86,7 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   motionMinHsM: 1,
   ridingWithWavesEpsilon: 0.1,
   knockdownLoaRatio: 0.3,
-  breakingSteepness: 1 / (7 * 1.86),
+  breakingSteepness: 0.04,
   envelopeCautionHsFraction: 0.75,
   envelopeCautionBeaufortMargin: 1,
   seasickMinWavelengthLwlRatio: 2,
@@ -97,6 +99,7 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   slamModerateRatio: 0.75,
   slamHighRatio: 1,
   rollyDownwindHsM: 2,
+  beamSwellRollHsM: 2,
   heelToleranceRad: degToRad(20),
   heelModerateRad: degToRad(15),
   gustMarginRad: degToRad(5),
@@ -151,6 +154,7 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   "slamModerateRatio",
   "slamHighRatio",
   "rollyDownwindHsM",
+  "beamSwellRollHsM",
   "heelToleranceRad",
   "wetAwsMps",
   "wetMinHsM",

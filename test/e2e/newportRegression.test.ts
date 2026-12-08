@@ -11,6 +11,7 @@ import { DISCOMFORT_KINDS, LEVEL_RANK } from "../../src/core/discomfort";
 import { parsePolar } from "../../src/core/polar";
 import { heelRad } from "../../src/core/heel";
 import { defaultSailPlanConfig, isHeelSailing } from "../../src/core/sailPlan";
+import { segmentHazards } from "../../src/core/report";
 import { segmentMaxLengthM } from "../../src/core/segment";
 import { resolveThresholds } from "../../src/core/thresholds";
 import { knToMps } from "../../src/core/units";
@@ -212,16 +213,27 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
     }
   });
 
-  it("every departure carries a status; category A shows heel and has no hazard", () => {
+  it("every departure carries a status; category A shows heel and only a heavy rolling caution", () => {
     const departures = assessDepartures(PS37_PROFILE);
     for (const d of departures) expect(d?.status.safetyLabel.length).toBeGreaterThan(0);
     const status = departures[RECORDED_RUN]?.status;
     expect(status?.chips.map((c) => c.kind)).toContain("heel");
-    // Category A (the test boat): the recorded run has no hazard on either tack of any segment, and says so.
-    // The hazard case is asserted unconditionally on the category B copy below.
-    expect(departures[RECORDED_RUN]?.summary.hazards).toEqual([]);
-    expect(status?.safety).toBe("none");
-    expect(status?.safetyLabel).toBe("No hazards found");
+    // Category A (the test boat): the only hazard is heavy rolling, a caution, from a steep beam wind sea met near the
+    // estimated roll period. No breaking seas, no broaching, no envelope hazard. The envelope case is on the category B copy below.
+    const hazards = departures[RECORDED_RUN]?.summary.hazards ?? [];
+    expect([...new Set(hazards.map((h) => `${h.kind} ${h.severity}`))]).toEqual(["heavyRolling caution"]);
+    expect(status?.safety).toBe("caution");
+  });
+
+  it("reads heavy rolling on nine segments, all a steep wind sea on the beam met near the roll period", () => {
+    const flagged = segments.flatMap((s) =>
+      segmentHazards(s)
+        .filter((h) => h.kind === "heavyRolling")
+        .map(() => s.index + 1),
+    );
+    expect(flagged).toEqual([3, 4, 17, 18, 19, 20, 21, 22, 37]);
+    const first = segmentHazards(segments[2] as (typeof segments)[number])[0];
+    expect(first?.reason).toMatch(/wind sea on the port beam.*synchronous rolling.*steep sea/);
   });
 
   it("has no ranking", () => {

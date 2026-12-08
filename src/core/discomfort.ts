@@ -198,6 +198,13 @@ const roll = withWaves("roll", (waves, r, t) => {
           },
         ];
   });
+  const beamSwell: readonly RollCandidate[] = waves
+    .filter((w) => w.angleClass === "beam" && w.heightM >= t.beamSwellRollHsM)
+    .map((w) => ({
+      level: "moderate",
+      judgement: true,
+      reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} (from ${fmtM(t.beamSwellRollHsM)}) rolls the boat even away from the ${fmtS(rollPeriod.value)} roll period${estimated} (judgement)`,
+    }));
   const bigDownwindSea = maxBy(
     waves.filter((w) => isQuarterOrFollowing(w) && w.heightM >= t.rollyDownwindHsM),
     (w) => w.heightM,
@@ -214,7 +221,7 @@ const roll = withWaves("roll", (waves, r, t) => {
             reason: `${where(downwindWave)}: ${fmtM(downwindWave.heightM)} at ${fmtS(downwindWave.periodS)} on a downwind run (from ${fmtM(t.rollyDownwindHsM)}); rolly downwind (judgement)`,
           },
         ];
-  const worst = maxBy([...resonance, ...downwind], (c) => LEVEL_RANK[c.level]);
+  const worst = maxBy([...resonance, ...beamSwell, ...downwind], (c) => LEVEL_RANK[c.level]);
   return worst === null && r.wind === null && bigDownwindSea !== null
     ? make(
         "roll",

@@ -97,7 +97,12 @@ describe("evaluateHazards: design envelope", () => {
 
 describe("evaluateHazards: breaking seas", () => {
   it("ignores a long, gentle beam sea even when it is big", () => {
-    expect(ofKind("breakingSeas", { waves: [wave(4, 6, 90)] })).toBeUndefined();
+    expect(ofKind("breakingSeas", { waves: [wave(4, 14, 90)] })).toBeUndefined();
+  });
+
+  it("reads a 2.6 m sea at 6.3 s on the beam as a caution on an 11.25 m boat, and a 3 m 14 s swell as none", () => {
+    expect(ofKind("breakingSeas", { waves: [wave(2.6, 6.3, 90)] })?.severity).toBe("caution");
+    expect(ofKind("breakingSeas", { waves: [wave(3, 14, 90)] })).toBeUndefined();
   });
 
   it("warns for a steep beam sea of 30% of LOA or more", () => {
