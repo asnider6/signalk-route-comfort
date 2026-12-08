@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createStore, type Assessment } from "../../src/plugin/store";
+import { createStore, SCHEMA_VERSION, type Assessment } from "../../src/plugin/store";
 import { assessment } from "../helpers/assessment";
 
 const tempDir = (): string => mkdtempSync(join(tmpdir(), "route-comfort-"));
@@ -108,15 +108,40 @@ describe("createStore", () => {
     expect(readdirSync(dir)).toEqual([`${a.id}.json`]);
   });
 
-  it("removes a document of another schema version, but leaves a file that does not parse alone", async () => {
+  it("removes a document of an older schema version, but leaves a file that does not parse alone", async () => {
     const dir = tempDir();
-    const future = { ...v1(), schemaVersion: 5 };
+    const older = { ...v1(), schemaVersion: 2 };
     const damaged = randomUUID();
-    writeFileSync(join(dir, `${future.id}.json`), JSON.stringify(future));
+    writeFileSync(join(dir, `${older.id}.json`), JSON.stringify(older));
     writeFileSync(join(dir, `${damaged}.json`), "{ not json");
     await createStore(dir).save(assessment());
-    expect(existsSync(join(dir, `${future.id}.json`))).toBe(false);
+    expect(existsSync(join(dir, `${older.id}.json`))).toBe(false);
     expect(existsSync(join(dir, `${damaged}.json`))).toBe(true);
+  });
+
+  it("never deletes a document saved by a newer version: it is skipped as unreadable", async () => {
+    const dir = tempDir();
+    const newer = { ...assessment({}, 9), schemaVersion: SCHEMA_VERSION + 1 };
+    writeFileSync(join(dir, `${newer.id}.json`), JSON.stringify(newer));
+    const store = createStore(dir);
+    expect(await store.get(newer.id)).toBeUndefined();
+    await store.save(assessment());
+    expect(existsSync(join(dir, `${newer.id}.json`))).toBe(true);
+    expect((await store.list()).map((a) => a.id)).not.toContain(newer.id);
+  });
+
+  it("logs how many older assessments it removed, and nothing when there were none", async () => {
+    const dir = tempDir();
+    const messages: string[] = [];
+    const store = createStore(dir, 50, (m) => messages.push(m));
+    await store.save(assessment({}, 1));
+    expect(messages).toEqual([]);
+    [3, 2, 1].forEach((v) => {
+      const old = { ...assessment(), id: randomUUID(), schemaVersion: v };
+      writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));
+    });
+    await store.save(assessment({}, 2));
+    expect(messages).toEqual(["removed 3 assessments saved by an older version"]);
   });
 
   it("skips a schema 3 document, which had a source on every rating, and cleans it up on save", async () => {

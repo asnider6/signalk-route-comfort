@@ -65,7 +65,17 @@ function looksLikeAssessment(doc: unknown): doc is Assessment {
   return d.schemaVersion === SCHEMA_VERSION && typeof d.id === "string" && typeof d.routeId === "string" && typeof d.createdAt === "string";
 }
 
-export function createStore(dir: string, maxKept = 50): AssessmentStore {
+/**
+ * Saved by an earlier version: no schema version at all (the first format) or a lower one. A higher one is a newer
+ * plugin's file, which this version cannot read but must not delete.
+ */
+const savedByOlderVersion = (doc: unknown): boolean => {
+  if (typeof doc !== "object" || doc === null) return false;
+  const v = (doc as Record<string, unknown>).schemaVersion;
+  return v === undefined || (typeof v === "number" && v < SCHEMA_VERSION);
+};
+
+export function createStore(dir: string, maxKept = 50, debug: (message: string) => void = () => undefined): AssessmentStore {
   const file = (id: string): string => join(dir, `${id}.json`);
 
   async function read(id: string): Promise<Assessment | undefined> {
@@ -97,7 +107,10 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   }
 
-  /** Files of earlier schemas, which parse but which nothing can read: removed on save so they don't pile up. */
+  /**
+   * Files saved by an older version, which parse but which nothing can read: removed on save so they don't pile up.
+   * Files from a newer version are left alone.
+   */
   async function removeOtherSchemas(): Promise<void> {
     const parsed = await Promise.all(
       (await ids()).map(async (id) => {
@@ -110,8 +123,9 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
         }
       }),
     );
-    const stale = parsed.flatMap((p) => (p !== undefined && !looksLikeAssessment(p.doc) ? [p.id] : []));
+    const stale = parsed.flatMap((p) => (p !== undefined && savedByOlderVersion(p.doc) ? [p.id] : []));
     await Promise.all(stale.map(remove));
+    if (stale.length > 0) debug(`removed ${stale.length} ${stale.length === 1 ? "assessment" : "assessments"} saved by an older version`);
   }
 
   async function remove(id: string): Promise<boolean> {
