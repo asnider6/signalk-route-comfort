@@ -237,6 +237,16 @@ describe("evaluateHazards: strong wind", () => {
     expect(h?.reason).toContain("(judgement)");
   });
 
+  it("shows a decimal when the rounded gust would equal the limit", () => {
+    const h = ofKind("strongWind", { wind: { twsMps: knToMps(28), gustMps: knToMps(35.4) } });
+    expect(h?.reason).toContain("Gusts 35.4 kn are above the 35 kn limit");
+  });
+
+  it("shows a decimal when the rounded wind would equal the limit", () => {
+    const h = ofKind("strongWind", { wind: { twsMps: knToMps(30.4), gustMps: null } });
+    expect(h?.reason).toContain("Wind 30.4 kn is above the 30 kn limit");
+  });
+
   it("cautions on sustained wind above the limit", () => {
     const h = ofKind("strongWind", {
       wind: { twsMps: knToMps(31), gustMps: knToMps(33) },

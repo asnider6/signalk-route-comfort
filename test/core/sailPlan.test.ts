@@ -58,7 +58,7 @@ describe("requiredSail", () => {
     expect(s.step).toBe(1);
     expect(s.reason).toContain("gusts");
     expect(s.reason).toMatch(
-      /gusts of \d+ kn apparent would heel the Full sail \d+°, so one step deeper/,
+      /gusts of \d+ kn apparent would heel the Full sail about \d+°, so one step deeper/,
     );
     expect(s.gustHeelRad).not.toBeNull();
     expect(s.gustAwsMps).not.toBeNull();
@@ -175,6 +175,16 @@ describe("requiredSail", () => {
       expect(same.reason).toContain("; no gust above the mean wind");
     });
 
+    it("shows a decimal when rounding would make the gust equal the reef point", () => {
+      const s = requiredSail(running(20, 24.6), [], plan, MODERATE);
+      expect(s.reason).toContain("gusts of 24.6 kn true stay below the 25 kn reef point");
+    });
+
+    it("shows a decimal when the mean wind rounds onto the reef point it is compared with", () => {
+      const s = requiredSail(running(25.3), [], plan, MODERATE);
+      expect(s.reason).toContain("Running in 25.3 kn true, above the 25 kn downwind reef point");
+    });
+
     it("never goes past the last step", () => {
       expect(requiredSail(running(40, 60), [], plan, MODERATE).step).toBe(3);
     });
@@ -189,6 +199,20 @@ describe("requiredSail", () => {
     const u = requiredSail(unknown, [], plan, MODERATE);
     expect(u).toMatchObject({ step: null, basis: "unknown", heelRad: null });
     expect(u.reason).toBe("No wind forecast here");
+  });
+});
+
+describe("heel wording", () => {
+  const tough = { ...plan, steps: [{ name: "Full sail", areaFraction: 1 }] };
+
+  it("says about N° for the heel a deeper step would give in gusts", () => {
+    const s = requiredSail(closeHauled(16, 24), [], plan, MODERATE);
+    expect(s.reason).toMatch(/would heel the Full sail (about \d+°|over 45°), so one step deeper/);
+  });
+
+  it("shows the heel with a decimal when it rounds onto the tolerance it is compared with", () => {
+    const s = requiredSail(closeHauled(18.2), [], tough, MODERATE);
+    expect(s.reason).toMatch(/^Even the Full sail heels about 20\.\d° in 18 kn apparent, above your 20° tolerance/);
   });
 });
 

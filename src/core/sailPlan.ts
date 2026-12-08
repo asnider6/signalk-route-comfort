@@ -4,7 +4,7 @@
  * Pure: reads the conditions record and the plan; thresholds come in as an argument.
  */
 import type { ConditionsRecord } from "./conditions";
-import { fmtKn } from "./format";
+import { fmtKn, fmtKnVs } from "./format";
 import { calibrate, fmtHeel, HEEL_DISPLAY_MAX_RAD, heelPhrase, heelRad, type HeelCalibration } from "./heel";
 import type { HazardKind } from "./hazards";
 import type { Thresholds } from "./thresholds";
@@ -137,7 +137,7 @@ const heelReason = (
   const deepened =
     meanFitStep === null || meanFitStep === step || f.gustAwsMps === null
       ? ""
-      : `; gusts of ${fmtKn(f.gustAwsMps)} apparent would heel the ${stepAt(p, meanFitStep).name} ${fmtHeel(heelRad(p.calibration, stepAt(p, meanFitStep).areaFraction, f.gustAwsMps))}, so one step deeper`;
+      : `; gusts of ${fmtKn(f.gustAwsMps)} apparent would heel the ${stepAt(p, meanFitStep).name} ${heelPhrase(heelRad(p.calibration, stepAt(p, meanFitStep).areaFraction, f.gustAwsMps))}, so one step deeper`;
   const reason = `${head}${gust}${deepened}; ${p.calibration.label}`;
   return { heel, gustHeel, reason };
 };
@@ -235,8 +235,8 @@ const downwindSail = (
   const byWindReason = raisedByBroaching
     ? `Running in ${fmtKn(twsMps)} true with a broaching risk: at least the ${stepAt(p, 1).name} (judgement)`
     : limit === null
-      ? `Running in ${fmtKn(twsMps)} true${firstLimit === undefined ? "" : `, below the ${fmtKn(firstLimit)} downwind reef point`} (judgement)`
-      : `Running in ${fmtKn(twsMps)} true, above the ${fmtKn(limit)} downwind reef point (judgement)`;
+      ? `Running in ${firstLimit === undefined ? fmtKn(twsMps) : fmtKnVs(twsMps, firstLimit)} true${firstLimit === undefined ? "" : `, below the ${fmtKn(firstLimit)} downwind reef point`} (judgement)`
+      : `Running in ${fmtKnVs(twsMps, limit)} true, above the ${fmtKn(limit)} downwind reef point (judgement)`;
   const nextLimit = p.downwindReefTwsMps[meanStep];
   const reached = p.downwindReefTwsMps[step - 1];
   const gustReason = !gustAboveMean
@@ -244,10 +244,10 @@ const downwindSail = (
       ? "; no gust forecast"
       : "; no gust above the mean wind"
     : gustDeepens && reached !== undefined
-      ? `; gusts of ${fmtKn(gustMps)} true reach the ${fmtKn(reached)} reef point, so the ${stepAt(p, step).name}`
+      ? `; gusts of ${fmtKnVs(gustMps, reached)} true reach the ${fmtKn(reached)} reef point, so the ${stepAt(p, step).name}`
       : nextLimit === undefined
         ? `; gusts of ${fmtKn(gustMps)} true, already at the deepest step`
-        : `; gusts of ${fmtKn(gustMps)} true stay below the ${fmtKn(nextLimit)} reef point`;
+        : `; gusts of ${fmtKnVs(gustMps, nextLimit)} true stay below the ${fmtKn(nextLimit)} reef point`;
   const reason = `${byWindReason}${gustReason}${unchecked}`;
   return {
     step,
@@ -281,6 +281,6 @@ export const requiredSail = (
         step,
         f,
         p,
-        `Even the ${stepAt(p, step).name} heels ${heelPhrase(atStep(step, f, p).heel)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
+        `Even the ${stepAt(p, step).name} heels ${heelPhrase(atStep(step, f, p).heel, t.heelToleranceRad)} in ${fmtKn(f.meanAwsMps)} apparent, above your ${deg(t.heelToleranceRad)} tolerance`,
       );
 };

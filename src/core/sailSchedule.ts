@@ -26,6 +26,8 @@ export interface ScheduleSegment {
   readonly flags: readonly SailFlag[];
   /** The segment's strong wind hazard on either tack, in a clause with numbers; null when there is none. */
   readonly windHazard: string | null;
+  /** The wind that sets the required step, as the step rule reads it (`14 kn apparent`, `25 kn true`); null with no wind. */
+  readonly windPhrase: string | null;
 }
 
 export interface SailStart {
@@ -117,7 +119,7 @@ const isKnown = (s: ScheduleSegment): boolean =>
 
 /** Whether a lighter step than `carried` holds across the next `minHoldHours`; else why not. */
 type HoldCheck =
-  | { readonly holds: true; readonly target: number; readonly targetReason: string }
+  | { readonly holds: true; readonly target: number; readonly targetReason: string; readonly targetWind: string | null }
   | { readonly holds: false; readonly why: string };
 
 const checkHold = (
@@ -136,12 +138,12 @@ const checkHold = (
   if (last === undefined || last.endMs < limitMs)
     return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
   const hazardous = window.find((s) => s.windHazard !== null);
-  if (hazardous?.windHazard != null) return { holds: false, why: `kept: strong wind hazard (${hazardous.windHazard})` };
+  if (hazardous?.windHazard !== undefined && hazardous.windHazard !== null) return { holds: false, why: `kept: strong wind hazard: ${hazardous.windHazard}` };
   const setter = window.reduce((deepest, s) => ((s.required ?? 0) > (deepest.required ?? 0) ? s : deepest));
   const target = setter.required ?? 0;
   const back = window.find((s) => (s.required ?? 0) >= carried);
   return target < carried
-    ? { holds: true, target, targetReason: setter.requiredReason }
+    ? { holds: true, target, targetReason: setter.requiredReason, targetWind: setter.windPhrase }
     : {
         holds: false,
         why: `kept: wind back above the ${stepName(p, carried - 1)} limit in ${hoursPhrase(((back?.startMs ?? here.startMs) - here.startMs) / HOUR_MS)}`,
@@ -243,7 +245,7 @@ const lighterFold = (
   if (!check.holds) return keep(check.why, false);
   const target = check.target;
   if (s.night && p.holdReefsUntilDaylight)
-    return keep(`kept: held until first light; the ${stepName(p, target)} would hold for ${hoursPhrase(p.minHoldHours)}`, true);
+    return keep(`kept through the night: the ${stepName(p, target)} would suit ${check.targetWind ?? "the forecast wind"}, shaking out at first light`, true);
   const lightHeld = f.waitingForLight ? "; held until first light" : "";
   return {
     ...f,

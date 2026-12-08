@@ -3,6 +3,7 @@
  * (AWS²) and with the sail area's heeling fraction; the righting moment is taken as proportional
  * to sin φ · cos² φ, so sin φ / cos² φ = k · m · AWS², solved in closed form.
  */
+import { fmtDegVs } from './format';
 import { degToRad, mpsToKn, radToDeg } from './units';
 
 export interface HeelCalibration {
@@ -49,6 +50,9 @@ export const heelRad = (c: HeelCalibration, areaFraction: number, awsMps: number
 export const fmtHeel = (rad: number): string =>
   rad > HEEL_DISPLAY_MAX_RAD ? 'over 45°' : `${Math.round(radToDeg(rad))}°`;
 
-/** Heel in a sentence: "about 19°", or "over 45°" past the display limit (never "about over 45°"). */
-export const heelPhrase = (rad: number): string =>
-  rad > HEEL_DISPLAY_MAX_RAD ? fmtHeel(rad) : `about ${fmtHeel(rad)}`;
+/**
+ * Heel in a sentence: "about 19°", or "over 45°" past the display limit (never "about over 45°"). Given a limit the
+ * heel is compared with, a heel that rounds onto it shows a decimal ("about 20.3°", against a 20° tolerance).
+ */
+export const heelPhrase = (rad: number, limitRad?: number): string =>
+  rad > HEEL_DISPLAY_MAX_RAD ? fmtHeel(rad) : `about ${limitRad === undefined ? fmtHeel(rad) : fmtDegVs(rad, limitRad)}`;

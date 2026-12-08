@@ -29,6 +29,7 @@ const segs = (spec: readonly Spec[], o: Opts = {}): readonly ScheduleSegment[] =
     requiredReason: `needs step ${typeof s === "number" ? s : "none"} at segment ${i}`,
     flags: o.flags?.(i) ?? [],
     windHazard: o.windHazard?.(i) ?? null,
+    windPhrase: s === "motor" || s === "gap" ? null : `${10 + s * 4} kn apparent`,
   }));
 
 const plan = defaultSailPlanConfig();
@@ -73,7 +74,7 @@ describe("sailSchedule", () => {
       const s = sailSchedule(segs([1, 0, 0, 0, 0], { windHazard: gale(1) }), plan);
       expect(s.changes.map((c) => c.segmentIndex)).toEqual([2]);
       expect(s.carried[1]).toBe(1);
-      expect(s.holds[0]?.reason).toBe("kept: strong wind hazard (wind 37 kn gusting 45 kn)");
+      expect(s.holds[0]?.reason).toBe("kept: strong wind hazard: wind 37 kn gusting 45 kn");
     });
 
     it("keeps the reef when the hazard is inside the hold window", () => {
@@ -160,7 +161,7 @@ describe("sailSchedule", () => {
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 4 });
     expect(s.changes[0]?.reason).toContain("held until first light");
     expect(s.carried.slice(0, 5)).toEqual([1, 1, 1, 1, 0]);
-    expect(s.holds[0]?.reason).toBe("kept: held until first light; the Full sail would hold for 2 h");
+    expect(s.holds[0]?.reason).toBe("kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light");
   });
 
   it("shakes out at night when holding until daylight is off", () => {

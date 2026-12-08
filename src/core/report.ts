@@ -6,7 +6,7 @@ import type { BoatProfile } from "./boat";
 import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
 import { describeOnBoard } from "./describe";
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, evaluateDiscomfort, heelDiscomfort, LEVEL_RANK, type DiscomfortKind, type DiscomfortSet } from "./discomfort";
-import { fmtM } from "./format";
+import { fmtKn, fmtM } from "./format";
 import { byHazardOrder, evaluateHazards, HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "./hazards";
 import { carriedSail, requiredSail, type SailAtSegment, type SailPlanConfig } from "./sailPlan";
 import type { SailFlag, ScheduleSegment } from "./sailSchedule";
@@ -196,12 +196,24 @@ export const GAP_TEXT: Readonly<Record<ForecastGap, string>> = {
   noWaveDirections: "Wave directions unknown (wind and height checks only)",
 } as const;
 
-/** The deepest step any option needs, with its reason; null when none has a step. */
-const deepestSail = (options: readonly AssessedOption[]): SailAtSegment | null =>
-  options.reduce<SailAtSegment | null>(
-    (deepest, o) => (o.sail.step !== null && (deepest?.step ?? -1) < o.sail.step ? o.sail : deepest),
+/** The option needing the deepest step; null when none has a step. */
+const deepestOption = (options: readonly AssessedOption[]): AssessedOption | null =>
+  options.reduce<AssessedOption | null>(
+    (deepest, o) => (o.sail.step !== null && (deepest?.sail.step ?? -1) < o.sail.step ? o : deepest),
     null,
   );
+
+/** The wind the sail rule reads for an option: apparent up to a beam reach, true downwind; null with no wind. */
+const windPhraseOf = (o: AssessedOption | null): string | null => {
+  const wind = o?.conditions.wind ?? null;
+  return o === null || wind === null
+    ? null
+    : o.sail.basis === "heel"
+      ? `${fmtKn(wind.awsMps)} apparent`
+      : o.sail.basis === "downwind"
+        ? `${fmtKn(wind.twsMps)} true`
+        : null;
+};
 
 const SEA_KINDS: readonly DiscomfortKind[] = ["roll", "confusedSea"] as const;
 
@@ -231,13 +243,22 @@ const bigSeaFlag = (options: readonly AssessedOption[]): readonly SailFlag[] => 
   return [{ kind: "bigSea", text }];
 };
 
-/** `hazard: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason. */
+/** A hazard's first reason clause, lower-cased: `following sea 2.1 m at 6.0 s`. */
 const hazardClause = (h: Hazard): string => lowerFirst(h.reason.split("; ")[0] ?? h.reason);
+
+/**
+ * `hazard: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason.
+ * A reason with brackets of its own follows a comma instead, so the text never nests brackets.
+ */
+const hazardText = (h: Hazard): string => {
+  const clause = hazardClause(h);
+  return clause.includes("(") ? `hazard: ${HAZARD_LABEL[h.kind]}, ${clause}` : `hazard: ${HAZARD_LABEL[h.kind]} (${clause})`;
+};
 
 const hazardFlags = (s: SegmentReport): readonly SailFlag[] =>
   segmentHazards(s).map((h) => ({
     kind: "hazard",
-    text: `hazard: ${HAZARD_LABEL[h.kind]} (${hazardClause(h)})`,
+    text: hazardText(h),
   }));
 
 /** The first clause of the segment's strong wind hazard on either tack, or null: a shake-out waits for it to pass. */
@@ -260,7 +281,8 @@ const flagsOf = (s: SegmentReport): readonly SailFlag[] => [
  */
 export const scheduleSegments = (segments: readonly SegmentReport[]): readonly ScheduleSegment[] =>
   segments.map((s): ScheduleSegment => {
-    const deepest = deepestSail(s.options);
+    const deepestOpt = deepestOption(s.options);
+    const deepest = deepestOpt?.sail ?? null;
     const shown = s.options[s.recommended];
     return {
       index: s.index,
@@ -273,5 +295,6 @@ export const scheduleSegments = (segments: readonly SegmentReport[]): readonly S
       requiredReason: deepest?.reason ?? shown?.sail.reason ?? "No forecast",
       flags: flagsOf(s),
       windHazard: windHazardOf(s),
+      windPhrase: windPhraseOf(deepestOpt),
     };
   });

@@ -10,6 +10,29 @@ const oneDp = (x: number): string => {
 };
 
 export const fmtKn = (mps: number): string => `${Math.round(mpsToKn(mps))} kn`;
+
+/**
+ * A value that a reason compares with a limit, in display units. When the rounded value equals the rounded limit it
+ * gets decimals, so "above the 25 kn limit" never follows "25 kn": one decimal, or two when one still rounds onto the limit.
+ */
+const against = (value: number, limit: number, unit: string): string => {
+  const whole = Math.round(value);
+  const limitWhole = Math.round(limit);
+  const oneDecimal = value.toFixed(1);
+  const shown =
+    whole !== limitWhole || Math.abs(value - limit) < 1e-6
+      ? String(whole)
+      : Number(oneDecimal) !== limitWhole
+        ? oneDp(value)
+        : value.toFixed(2);
+  return `${shown}${unit}`;
+};
+
+/** Wind speed for a reason that compares it with a limit (a reef point, a gust limit). */
+export const fmtKnVs = (mps: number, limitMps: number): string => against(mpsToKn(mps), mpsToKn(limitMps), " kn");
+
+/** Heel angle for a reason that compares it with a tolerance. */
+export const fmtDegVs = (rad: number, limitRad: number): string => against(radToDeg(rad), radToDeg(limitRad), "°");
 export const fmtM = (m: number): string => `${oneDp(m)} m`;
 export const fmtS = (s: number): string => `${oneDp(s)} s`;
 export const fmtHz = (hz: number): string => `${hz.toFixed(2)} Hz`;

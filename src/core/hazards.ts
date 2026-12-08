@@ -5,7 +5,7 @@
  */
 import { CATEGORY_LIMITS } from "./boat";
 import type { ConditionsRecord, WaveConditions } from "./conditions";
-import { fmtKn, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "./format";
+import { fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "./format";
 import type { Thresholds } from "./thresholds";
 import type { WaveKind } from "./types";
 
@@ -253,14 +253,14 @@ const strongWind = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
       ? {
           kind: "strongWind",
           severity: "warning",
-          reason: `Gusts ${fmtKn(wind.gustMps)} are above the ${fmtKn(t.gustWarningMps)} limit (wind ${fmtKn(wind.twsMps)}) (judgement)`,
+          reason: `Gusts ${fmtKnVs(wind.gustMps, t.gustWarningMps)} are above the ${fmtKn(t.gustWarningMps)} limit (wind ${fmtKn(wind.twsMps)}) (judgement)`,
           source: SOURCE_WIND,
         }
       : wind.twsMps > t.windWarningMps
         ? {
             kind: "strongWind",
             severity: "caution",
-            reason: `Wind ${fmtKn(wind.twsMps)} is above the ${fmtKn(t.windWarningMps)} limit (judgement)`,
+            reason: `Wind ${fmtKnVs(wind.twsMps, t.windWarningMps)} is above the ${fmtKn(t.windWarningMps)} limit (judgement)`,
             source: SOURCE_WIND,
           }
         : null;

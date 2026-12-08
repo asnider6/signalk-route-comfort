@@ -134,6 +134,25 @@ describe("scheduleSegments", () => {
   });
 });
 
+describe("scheduleSegments windPhrase", () => {
+  const at = (twsKn: number, twdRad: number) => {
+    const input = quietInput({ twaRad: twdRad });
+    return assessOption({ ...input, conditions: { ...input.conditions, twsMps: knToMps(twsKn), twdRad } }, MODERATE, defaultSailPlanConfig());
+  };
+
+  it("gives the apparent wind to windward and the true wind downwind, as the sail rule reads them", () => {
+    const [up] = scheduleSegments([segment(0, { options: [at(12, 0)] })]);
+    expect(up?.windPhrase).toMatch(/^\d+ kn apparent$/);
+    const [down] = scheduleSegments([segment(0, { options: [at(22, Math.PI)] })]);
+    expect(down?.windPhrase).toBe("22 kn true");
+  });
+
+  it("is null with no wind forecast", () => {
+    const [s] = scheduleSegments([noForecast(0)]);
+    expect(s?.windPhrase).toBeNull();
+  });
+});
+
 describe("scheduleSegments windHazard", () => {
   const strong = { kind: "strongWind", severity: "warning", reason: "Wind 37 kn gusting 45 kn; hard on the rig", source: "s" } as const;
 
@@ -142,6 +161,13 @@ describe("scheduleSegments windHazard", () => {
     const other = rated({ tack: "starboard", hazards: [strong] });
     const [s] = scheduleSegments([segment(0, { mode: "tacking", options: [shown, other], recommended: 0 })]);
     expect(s?.windHazard).toBe("wind 37 kn gusting 45 kn");
+    const gusty = { ...strong, reason: "Gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)" } as const;
+    const [g] = scheduleSegments([segment(0, { options: [rated({ hazards: [gusty] })] })]);
+    expect(g?.windHazard).toBe("gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)");
+    expect(g?.flags).toContainEqual({
+      kind: "hazard",
+      text: "hazard: strong wind, gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)",
+    });
     const [q] = scheduleSegments([segment(0, { options: [rated({})] })]);
     expect(q?.windHazard).toBeNull();
   });

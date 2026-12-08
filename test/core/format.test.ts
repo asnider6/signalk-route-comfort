@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDeg, fmtKn, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from '../../src/core/format';
+import { fmtDeg, fmtDegVs, fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from '../../src/core/format';
 import { degToRad, knToMps } from '../../src/core/units';
 
 describe('format', () => {
@@ -31,5 +31,26 @@ describe('format', () => {
     expect(sideLabel('port', 'head')).toBe('ahead');
     expect(sideLabel('astern', 'following')).toBe('astern');
     expect(sideLabel('starboard', 'following')).toBe('astern');
+  });
+});
+
+describe('values compared with a limit', () => {
+  it('reads as whole numbers when rounding keeps them apart', () => {
+    expect(fmtKnVs(knToMps(37), knToMps(35))).toBe('37 kn');
+    expect(fmtDegVs(degToRad(23), degToRad(20))).toBe('23°');
+  });
+
+  it('adds a decimal when the rounded value would equal the rounded limit', () => {
+    expect(fmtKnVs(knToMps(24.6), knToMps(25))).toBe('24.6 kn');
+    expect(fmtKnVs(knToMps(25.3), knToMps(25))).toBe('25.3 kn');
+    expect(fmtDegVs(degToRad(20.3), degToRad(20))).toBe('20.3°');
+  });
+
+  it('shows a value equal to the limit as the limit', () => {
+    expect(fmtKnVs(knToMps(25), knToMps(25))).toBe('25 kn');
+  });
+
+  it('adds a second decimal when one decimal still rounds onto the limit', () => {
+    expect(fmtKnVs(knToMps(24.96), knToMps(25))).toBe('24.96 kn');
   });
 });
