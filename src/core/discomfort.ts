@@ -8,7 +8,7 @@ import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { fmtDeg, fmtHz, fmtM, fmtS, sideLabel, waveLabel } from "./format";
 import { SEASICK_SOURCE, seasickPct, verticalAccelRmsMps2, wfWeight } from "./seasickness";
 import type { SailAtSegment } from "./sailPlan";
-import { rollWindows, type Thresholds } from "./thresholds";
+import { rollWindows, type RollWindows, type Thresholds } from "./thresholds";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
 export type DiscomfortKind = "seasickness" | "slamming" | "roll" | "heel" | "confusedSea";
@@ -181,7 +181,7 @@ interface RollCandidate {
 }
 
 /** How far an encounter period is off the roll period, against the two windows (each a fraction of the roll period). */
-const resonanceLevel = (off: number, rollPeriodS: number, windows: ReturnType<typeof rollWindows>): Level => {
+const resonanceLevel = (off: number, rollPeriodS: number, windows: RollWindows): Level => {
   if (off <= windows.high * rollPeriodS) return "high";
   return off <= windows.moderate * rollPeriodS ? "moderate" : "none";
 };
