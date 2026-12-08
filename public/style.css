@@ -356,6 +356,7 @@ figcaption {
 }
 
 .badge.level-unknown,
+.badge-unknown,
 .badge-gaps {
   background: repeating-linear-gradient(45deg, var(--level-unknown) 0 4px, var(--line) 4px 6px);
   border-style: dashed;
@@ -426,6 +427,19 @@ tr.has-hazard td:first-child {
 
 .safety-warning {
   box-shadow: inset 4px 0 0 var(--hazard-warning);
+}
+
+/* "None on this tack" over a hazard on the other tack: the edge mark follows the other tack's severity. */
+.safety-other-caution {
+  box-shadow: inset 4px 0 0 var(--hazard-caution);
+}
+
+.safety-other-warning {
+  box-shadow: inset 4px 0 0 var(--hazard-warning);
+}
+
+.other-tack-warning {
+  font-weight: 700;
 }
 
 .on-board {

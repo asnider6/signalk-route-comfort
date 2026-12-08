@@ -78,7 +78,9 @@ describe("a hazard on the other tack of a tacking segment", () => {
     const d = tackingRun().departures[0];
     const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[1];
     expect(row?.hazards).toEqual([]);
-    expect(row?.safetyLabel).toBe("None");
+    expect(row?.safetyLabel).toBe("None on this tack");
+    expect(row?.safetyClass).toBe("safety-none safety-other-warning");
+    expect(row?.otherTackSeverity).toBe("warning");
     expect(row?.otherTack).toEqual([`On the other tack: warning: heavy rolling: ${rolling.reason}`]);
   });
 

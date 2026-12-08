@@ -18,7 +18,7 @@ import {
 } from "../../web/view";
 import type { SailSchedule } from "../../src/core/sailSchedule";
 import { assessment } from "../helpers/assessment";
-import { hazard } from "../helpers/reports";
+import { hazard, windOnly } from "../helpers/reports";
 import { PS37_PROFILE } from "../helpers/records";
 import { assessmentOf, calm, H, rated, T0, TZ } from "../helpers/web";
 
@@ -75,7 +75,26 @@ describe("departureCards", () => {
   it("says there is no forecast to assess, not none, when every hour is unknown", () => {
     const card = departureCards(assessmentOf([{ startMs: T0, specs: ["noForecast", "noForecast"] }]), TZ)[0];
     expect(card?.safetyBadge.label).toBe("No forecast to assess");
-    expect(card?.safetyBadge.className).toBe("badge-none");
+    expect(card?.safetyBadge.className).toBe("badge-unknown");
+  });
+
+  it("hatches the safety badge for no segments and for no complete part, but not for a clear passage", () => {
+    const noComplete = departureCards(assessmentOf([{ startMs: T0, specs: [windOnly(), windOnly()] }]), TZ)[0];
+    expect(noComplete?.safetyBadge.className).toBe("badge-unknown");
+    expect(departureCards(assessmentOf([{ startMs: T0, specs: [calm()] }]), TZ)[0]?.safetyBadge.className).toBe("badge-none");
+  });
+
+  it("keeps the timing and night hours of a departure whose waves are unknown but whose wind is known", () => {
+    const card = departureCards(
+      assessmentOf([
+        { startMs: T0, specs: [calm(), windOnly()] },
+        { startMs: T0 + 6 * H, specs: [calm(), calm()] },
+      ]),
+      TZ,
+    )[0];
+    expect(card?.complete).toBe(false);
+    expect(card?.nightLabel).not.toContain("forecast part only");
+    expect(card?.comparison.label).not.toBe("forecast incomplete");
   });
 
   it("labels the fastest departure and the others by how much slower they are", () => {
@@ -236,7 +255,13 @@ describe("segmentRows", () => {
 
   it("honours a tack selection: the other tack, its hazards, discomfort and text", () => {
     const rows = segmentRows(d, { 1: 1 }, TZ, PS37_PROFILE);
-    expect(rows[1]).toMatchObject({ chosen: 1, alternative: 0, onBoard: "Port tack on board text.", safetyClass: "safety-none" });
+    expect(rows[1]).toMatchObject({
+      chosen: 1,
+      alternative: 0,
+      onBoard: "Port tack on board text.",
+      safetyLabel: "None on this tack",
+      safetyClass: "safety-none safety-other-warning",
+    });
     expect(rows[1]?.hazards).toEqual([]);
     expect(rows[1]?.discomfort.map((b) => [b.kind, b.level])).toEqual([["roll", "moderate"]]);
     expect(rows[0]?.hasTackChoice).toBe(false);

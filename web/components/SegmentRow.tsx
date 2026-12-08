@@ -39,7 +39,7 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
         <td class={row.safetyClass}>
           {row.safetyLabel}
           {row.otherTack.map((t) => (
-            <p key={t} class="other-tack">
+            <p key={t} class={`other-tack other-tack-${row.otherTackSeverity ?? "caution"}`}>
               {t}
             </p>
           ))}

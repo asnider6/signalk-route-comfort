@@ -66,7 +66,8 @@ describe("a wind-only stretch", () => {
     const card = departureCards(a, TZ)[0];
     expect(card?.gapsBadge).toEqual({ label: "Forecast gaps: 2 h" });
     expect(card?.forecastLabel).toBe("2 of 4 segments with the sea state unknown");
-    expect(card?.comparison).toEqual({ label: "Slower by", value: "forecast incomplete" });
+    // The wind is known, so the passage time is real and can be compared; only a stretch with no forecast cannot.
+    expect(card?.comparison).toEqual({ label: "Quickest", value: "of these departures" });
     expect(card?.headline).toBe(
       "No hazards where the forecast is complete. Sea state unknown for 2 h (wind checks only). No moderate or worse discomfort where the forecast is complete.",
     );

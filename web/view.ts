@@ -4,6 +4,7 @@
  * Safety and discomfort are kept apart, and missing data reads as unknown, never as the lowest level.
  */
 import { estimatedFields, type BoatFields, type BoatProfile } from "../src/core/boat";
+import { hasTiming } from "../src/core/departure";
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "../src/core/discomfort";
 import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from "../src/core/format";
 import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "../src/core/hazards";
@@ -86,8 +87,10 @@ export interface SegmentRow {
   readonly hazards: readonly Hazard[];
   /** Hazards found only (or worse) on the tack not shown, each with its reason: the boat sails both tacks. */
   readonly otherTack: readonly string[];
+  /** The worst severity among the other tack's lines, for styling; null with none. */
+  readonly otherTackSeverity: Hazard["severity"] | null;
   readonly safetyLabel: string;
-  /** 'safety-none' | 'safety-caution' | 'safety-warning' | 'safety-unknown' */
+  /** 'safety-none' | 'safety-caution' | 'safety-warning' | 'safety-unknown', or 'safety-none safety-other-<severity>' above another tack's hazard */
   readonly safetyClass: string;
   /** Moderate and above, plus unknown. */
   readonly discomfort: readonly DiscomfortBadge[];
@@ -125,7 +128,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" 
 const PART_ONLY = " (forecast part only)";
 const NONE_IN_PART = "None in the forecast part";
 
-/** For a departure past the forecast, a figure covers the forecast part only and must say so. */
+/** For a departure with stretches that have no forecast, a figure covers the forecast part only and must say so. */
 const partial = (label: string | null, complete: boolean): string => {
   if (complete) return label ?? "None";
   return label === null ? NONE_IN_PART : `${label}${PART_ONLY}`;
@@ -206,11 +209,15 @@ function card(d: Departure, timeZone: string): DepartureCard {
     comparison: comparison(s.slowerThanFastestHours),
     headline: s.headline,
     hasHazard: s.hazards.length > 0,
-    safetyBadge: { label: status.safetyLabel, reason: status.safetyReason, className: `badge-${status.safety}` },
+    safetyBadge: {
+      label: status.safetyLabel,
+      reason: status.safetyReason,
+      className: status.noData ? "badge-unknown" : `badge-${status.safety}`,
+    },
     gapsBadge: status.gapsLabel === null ? null : { label: status.gapsLabel },
     chips: status.chips.map((c) => ({ text: c.text, reason: c.reason, className: `chip-${c.level}` })),
     discomfortLines: DISCOMFORT_KINDS.flatMap((k) => discomfortLine(k, d)),
-    nightLabel: partial(durationOrNull(s.nightHours), s.complete),
+    nightLabel: partial(durationOrNull(s.nightHours), hasTiming(s)),
     complete: s.complete,
     forecastLabel: forecastLabel(d),
     sailPlanLine: sailPlanLine(d),
@@ -311,14 +318,29 @@ const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
 
 const SEVERITY_WORD: Readonly<Record<Hazard["severity"], string>> = { caution: "Caution", warning: "Warning" };
 
-/** The hazards shown; else the gap (never "None" where a check could not run); else None. */
-function safetyOf(hazards: readonly Hazard[], coverage: ForecastCoverage): { readonly label: string; readonly className: string } {
+const worstSeverity = (hazards: readonly Hazard[]): Hazard["severity"] | null =>
+  hazards.reduce<Hazard["severity"] | null>((w, h) => (w === null || SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w), null);
+
+/**
+ * The hazards shown; else the gap (never "None" where a check could not run); else None, which says "on this tack"
+ * when the other tack has a hazard, so the cell never reads clear above a warning.
+ */
+function safetyOf(
+  hazards: readonly Hazard[],
+  coverage: ForecastCoverage,
+  otherTack: readonly Hazard[],
+): { readonly label: string; readonly className: string } {
   if (hazards.length > 0) {
     const worst = hazards.reduce((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w.severity] ? h : w));
     const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
     return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(", ")}`, className: `safety-${worst.severity}` };
   }
-  if (coverage === "complete") return { label: "None", className: "safety-none" };
+  if (coverage === "complete") {
+    const other = worstSeverity(otherTack);
+    return other === null
+      ? { label: "None", className: "safety-none" }
+      : { label: "None on this tack", className: `safety-none safety-other-${other}` };
+  }
   return { label: coverage === "missing" ? "Unknown" : GAP_TEXT[coverage], className: "safety-unknown" };
 }
 
@@ -511,7 +533,8 @@ function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string
   const picked = s.options[chosen];
   // The same gap rule as the Freeboard notes and the departure summary, applied to the option shown.
   const hazards = picked?.hazards ?? [];
-  const safety = safetyOf(hazards, forecastCoverage(s, chosen));
+  const otherTack = segmentHazards(s, chosen).filter((h) => h.otherTackOnly);
+  const safety = safetyOf(hazards, forecastCoverage(s, chosen), otherTack);
   return {
     index: s.index,
     number: s.index + 1,
@@ -524,9 +547,8 @@ function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string
     alternative: s.options.length > 1 ? (chosen + 1) % s.options.length : null,
     onBoard: picked?.onBoard ?? NO_FORECAST_TEXT,
     hazards,
-    otherTack: segmentHazards(s, chosen)
-      .filter((h) => h.otherTackOnly)
-      .map((h) => `On the other tack: ${h.severity}: ${HAZARD_LABEL[h.kind]}: ${h.reason}`),
+    otherTack: otherTack.map((h) => `On the other tack: ${h.severity}: ${HAZARD_LABEL[h.kind]}: ${h.reason}`),
+    otherTackSeverity: worstSeverity(otherTack),
     safetyLabel: safety.label,
     safetyClass: safety.className,
     discomfort: discomfortBadges(picked),

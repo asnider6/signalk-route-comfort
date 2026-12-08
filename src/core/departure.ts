@@ -48,7 +48,7 @@ export interface DepartureSummary {
   readonly totalHours: number;
   /** true when every segment's forecast is complete (the shared gap rule, `forecastCoverage`). */
   readonly complete: boolean;
-  /** Hours slower than the fastest complete departure; null for an incomplete one. Set by withTimeDifferences. */
+  /** Hours slower than the fastest departure with real timing (`hasTiming`); null for one without. Set by withTimeDifferences. */
   readonly slowerThanFastestHours: number | null;
   readonly hazards: readonly SegmentHazard[];
   readonly discomfortHours: Readonly<Record<DiscomfortKind, DiscomfortHours>>;
@@ -228,12 +228,19 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
   };
 }
 
-/** Fills slowerThanFastestHours against the fastest complete departure; incomplete ones stay null. */
+/**
+ * The times and night hours are real when every segment has a wind forecast (the timeline sails the polar in it).
+ * A stretch with wind but no wave data keeps them; a stretch with no forecast is motored at an assumed speed and has
+ * no night record, so they are not.
+ */
+export const hasTiming = (s: Pick<DepartureSummary, "gapHours" | "totalHours">): boolean => s.gapHours.missing === 0 && s.totalHours > 0;
+
+/** Fills slowerThanFastestHours against the fastest departure with real timing; the others stay null. */
 export function withTimeDifferences(summaries: readonly DepartureSummary[]): readonly DepartureSummary[] {
-  const fastest = Math.min(...summaries.filter((s) => s.complete).map((s) => s.totalHours));
+  const fastest = Math.min(...summaries.filter(hasTiming).map((s) => s.totalHours));
   return summaries.map((s) => ({
     ...s,
-    slowerThanFastestHours: s.complete && Number.isFinite(fastest) ? s.totalHours - fastest : null,
+    slowerThanFastestHours: hasTiming(s) && Number.isFinite(fastest) ? s.totalHours - fastest : null,
   }));
 }
 
@@ -261,6 +268,8 @@ export interface DepartureStatus {
   readonly safety: SafetyStatus;
   readonly safetyLabel: string;
   readonly safetyReason: string;
+  /** No hazard was or could be assessed: no segments, no forecast, or no complete part. The label then says so. */
+  readonly noData: boolean;
   readonly forecastGaps: boolean;
   readonly gapsLabel: string | null;
   readonly chips: readonly DiscomfortChip[];
@@ -341,6 +350,7 @@ export function departureStatus(s: DepartureSummary, t: Thresholds): DepartureSt
     safety,
     safetyLabel: noData?.label ?? SAFETY_LABEL[safety],
     safetyReason: noData?.reason ?? safetyReason(safety, s.hazards, forecastGaps),
+    noData: noData !== null,
     forecastGaps,
     gapsLabel: forecastGaps ? `Forecast gaps: ${hoursPhrase(s.unknownHours)}` : null,
     chips: DISCOMFORT_KINDS.flatMap((k) => chipFor(k, s.discomfortHours[k], s.totalHours, t)),

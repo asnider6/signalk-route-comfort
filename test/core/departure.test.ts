@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { departureStatus, headline, summarizeDeparture, withTimeDifferences, type DepartureSummary } from "../../src/core/departure";
+import {
+  departureStatus,
+  hasTiming,
+  headline,
+  summarizeDeparture,
+  withTimeDifferences,
+  type DepartureSummary,
+} from "../../src/core/departure";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { MODERATE, resolveThresholds } from "../../src/core/thresholds";
 import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment, windOnly } from "../helpers/reports";
@@ -269,9 +276,21 @@ describe("withTimeDifferences", () => {
     ...summarize([quietSeg(0)]),
     totalHours,
     complete,
+    gapHours: { missing: complete ? 0 : totalHours, noSeaState: 0, noWaveDirections: 0 },
   });
 
-  it("gives hours slower than the fastest complete departure; null for incomplete", () => {
+  it("compares a departure whose waves are unknown but whose wind is known: its timing is real", () => {
+    const windOnlyRun: DepartureSummary = {
+      ...dep(12),
+      complete: false,
+      gapHours: { missing: 0, noSeaState: 12, noWaveDirections: 0 },
+    };
+    expect(withTimeDifferences([dep(10), windOnlyRun]).map((d) => d.slowerThanFastestHours)).toEqual([0, 2]);
+    expect(hasTiming(windOnlyRun)).toBe(true);
+    expect(hasTiming(dep(5, false))).toBe(false);
+  });
+
+  it("gives hours slower than the fastest departure with real timing; null for one without", () => {
     const out = withTimeDifferences([dep(10), dep(12), dep(8, false)]);
     expect(out.map((d) => d.slowerThanFastestHours)).toEqual([0, 2, null]);
   });
@@ -404,6 +423,18 @@ describe("departureStatus", () => {
         chips: [],
       });
     });
+  });
+
+  it("marks noData for the three no-data states and for nothing else", () => {
+    expect(departureStatus({ ...base, totalHours: 0 }, MODERATE).noData).toBe(true);
+    expect(departureStatus({ ...base, ...noForecastFor(10) }, MODERATE).noData).toBe(true);
+    expect(
+      departureStatus({ ...base, unknownHours: 10, gapHours: { missing: 0, noSeaState: 10, noWaveDirections: 0 } }, MODERATE).noData,
+    ).toBe(true);
+    expect(departureStatus(base, MODERATE).noData).toBe(false);
+    expect(departureStatus({ ...base, ...noForecastFor(3) }, MODERATE).noData).toBe(false);
+    // A hazard found by the checks that could run is still a hazard, not "no data".
+    expect(departureStatus({ ...base, ...noForecastFor(10), hazards: [hz("warning", "strongWind", 0)] }, MODERATE).noData).toBe(false);
   });
 
   it("says no forecast to assess when every hour is unknown", () => {
