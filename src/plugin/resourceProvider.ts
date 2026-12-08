@@ -26,13 +26,12 @@ export function createAssessmentProvider(store: AssessmentStore): ResourceProvid
         if (a === undefined) throw notFound(id);
         if (property === undefined) return a;
         // The server passes a property path dotted ("departures.0.summary") and expects { value } back.
-        let value: unknown = a;
-        for (const key of property.split(".")) {
-          if (typeof value !== "object" || value === null || !Object.prototype.hasOwnProperty.call(value, key)) {
+        const value = property.split(".").reduce<unknown>((at, key) => {
+          if (typeof at !== "object" || at === null || !Object.prototype.hasOwnProperty.call(at, key)) {
             throw notFound(`${id}/${property}`);
           }
-          value = (value as Record<string, unknown>)[key];
-        }
+          return (at as Record<string, unknown>)[key];
+        }, a);
         return { value };
       },
       setResource() {

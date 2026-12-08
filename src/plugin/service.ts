@@ -29,9 +29,9 @@ export const MAX_SEGMENTS = 1000;
 const PRESETS: readonly string[] = ["conservative", "moderate", "bold"];
 
 /** An error with the HTTP status the REST layer should answer with. */
-export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: number };
+export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: 400 | 404 | 429 | 500 | 502 | 503 };
 
-export const serviceError = (status: number, message: string): ServiceError =>
+export const serviceError = (status: ServiceError["status"], message: string): ServiceError =>
   Object.assign(new Error(message), { name: "ServiceError" as const, status });
 
 export const isServiceError = (e: unknown): e is ServiceError => e instanceof Error && e.name === "ServiceError";
@@ -99,18 +99,43 @@ function departureTimes(req: AssessRequest, settings: PluginSettings, nowMs: num
 
 /** How many segments segmentRoute would make, without making them. */
 function segmentCount(points: readonly LatLon[], maxLengthM: number): number {
-  let n = 0;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    if (a !== undefined && b !== undefined) n += Math.ceil(distanceM(a, b) / maxLengthM);
-  }
-  return n;
+  return points.slice(1).reduce((n, b, i) => {
+    const a = points[i];
+    return a === undefined ? n : n + Math.ceil(distanceM(a, b) / maxLengthM);
+  }, 0);
 }
+
+/** Run a step, answering any error it throws with this status and the error's message. */
+const failingWith = <T>(status: ServiceError["status"], step: () => T): T => {
+  try {
+    return step();
+  } catch (e) {
+    throw serviceError(status, message(e));
+  }
+};
+
+const failingWithAsync = async <T>(status: ServiceError["status"], step: () => Promise<T>): Promise<T> => {
+  try {
+    return await step();
+  } catch (e) {
+    throw serviceError(status, message(e));
+  }
+};
+
+/** The midpoint of each segment; a route the segmenter rejects is the request's fault. */
+const midpointsOf = (points: LatLon[], maxLengthM: number): LatLon[] => {
+  try {
+    return segmentRoute(points, maxLengthM).map((s) => s.mid);
+  } catch (e) {
+    if (isRouteError(e)) throw serviceError(400, e.message);
+    throw e;
+  }
+};
 
 export function createService(deps: ServiceDeps): AssessmentService {
   // One assessment at a time: a Pi has one CPU to spare and Open-Meteo has rate limits. A double click or
   // a second device gets a clear answer instead of doubling the work.
+  // eslint-disable-next-line functional/no-let -- plugin lifetime state
   let busy = false;
 
   return {
@@ -149,12 +174,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
-    let base: ReturnType<typeof toAssessConfig>;
-    try {
-      base = toAssessConfig(settings, deps.polarText(), deps.boatSources());
-    } catch (e) {
-      throw serviceError(500, message(e));
-    }
+    const base = failingWith(500, () => toAssessConfig(settings, deps.polarText(), deps.boatSources()));
 
     const preset: unknown = req.tolerance?.preset ?? settings.tolerance.preset;
     if (typeof preset !== "string" || !PRESETS.includes(preset)) {
@@ -164,17 +184,12 @@ export function createService(deps: ServiceDeps): AssessmentService {
     if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested))) {
       throw serviceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
     }
-    let overrides: ReturnType<typeof overridesToSi>;
-    let thresholds: ReturnType<typeof resolveThresholds>;
-    let retiredWarnings: readonly string[];
-    try {
-      overrides = overridesToSi({ ...settings.tolerance.overrides, ...req.tolerance?.overrides });
+    const { overrides, retiredWarnings, thresholds } = failingWith(400, () => {
+      const overrides = overridesToSi({ ...settings.tolerance.overrides, ...req.tolerance?.overrides });
       // Settings already warned about their own retired keys (in base.warnings); only the request's new ones are added.
-      retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
-      thresholds = resolveThresholds(preset as Preset, overrides);
-    } catch (e) {
-      throw serviceError(400, message(e));
-    }
+      const retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
+      return { overrides, retiredWarnings, thresholds: resolveThresholds(preset as Preset, overrides) };
+    });
     const config = { ...base.config, thresholds };
 
     const nowMs = deps.now();
@@ -192,23 +207,14 @@ export function createService(deps: ServiceDeps): AssessmentService {
       );
     }
 
-    let mids: LatLon[];
-    try {
-      mids = segmentRoute(route.points, config.segmentMaxLengthM).map((s) => s.mid);
-    } catch (e) {
-      if (isRouteError(e)) throw serviceError(400, e.message);
-      throw e;
-    }
+    const mids = midpointsOf(route.points, config.segmentMaxLengthM);
 
-    let grid: Awaited<ReturnType<SeaStateSource["prepare"]>>;
-    try {
-      grid = await deps.source.prepare(mids, {
+    const grid = await failingWithAsync(502, () =>
+      deps.source.prepare(mids, {
         startMs: Math.min(...departuresMs),
         endMs: Math.max(...departuresMs) + settings.maxPassageHours * HOUR_MS,
-      });
-    } catch (e) {
-      throw serviceError(502, message(e));
-    }
+      }),
+    );
 
     const result = assessRoute(route.points, departuresMs, config, grid.lookup);
     const assessment: Assessment = {

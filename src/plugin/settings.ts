@@ -85,10 +85,16 @@ const TITLES: Record<keyof Thresholds, string> = {
   discomfortMostShare: 'Discomfort "most of the trip": at least this share of the passage',
 };
 
+/** The unit a threshold is shown in, from the unit its name ends with. */
+const converterFor = (key: string): typeof kn => {
+  if (key.endsWith("Mps")) return kn;
+  return key.endsWith("Rad") ? deg : same;
+};
+
 /** Every threshold, by its user-unit key. */
 const THRESHOLD_FIELDS: Record<string, ThresholdField> = Object.fromEntries(
   (Object.keys(MODERATE) as (keyof Thresholds)[]).map((key) => {
-    const conv = key.endsWith("Mps") ? kn : key.endsWith("Rad") ? deg : same;
+    const conv = converterFor(key);
     const unit = conv.unit === null ? "" : ` (${conv.unit})`;
     const userKey = key.replace(/Mps$/, "Kn").replace(/Rad$/, "Deg");
     return [userKey, { key, toSi: conv.toSi, fromSi: conv.fromSi, title: `${TITLES[key]}${unit}` }];
@@ -271,7 +277,9 @@ export function validateSettings(s: PluginSettings): void {
   if (!Array.isArray(offsets) || offsets.length === 0 || offsets.length > MAX_DEPARTURES) {
     throw new RangeError(`Setting departureOffsetsHours must list 1 to ${MAX_DEPARTURES} offsets, got ${JSON.stringify(offsets)}`);
   }
-  for (const o of offsets) check("departureOffsetsHours", o, nonNegative, "a list of hours, each 0 or more");
+  offsets.forEach((o: unknown) => {
+    check("departureOffsetsHours", o, nonNegative, "a list of hours, each 0 or more");
+  });
   if (!PRESETS.includes(s.tolerance.preset)) {
     throw new RangeError(`Setting tolerance.preset must be one of ${PRESETS.join(", ")}, got ${s.tolerance.preset}`);
   }

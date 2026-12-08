@@ -133,7 +133,14 @@ function describe(a: Assessment, departureIso: string, s: SegmentReport): string
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** One note per sail change: which departure and segment, time (UTC), reason, flags with their numbers, and the earlier time suggested before dusk if any. */
-function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): FreeboardNote {
+function sailChangeNote(o: {
+  readonly assessment: Assessment;
+  readonly departureIso: string;
+  readonly plan: SailSchedule;
+  readonly change: SailChange;
+  readonly segment: SegmentReport;
+}): FreeboardNote {
+  const { assessment: a, departureIso, plan, change, segment: s } = o;
   const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
   const title = `${change.kind === "reef" ? "Reef" : "Shake out"}: ${stepName}`;
   const parts = [
@@ -176,9 +183,85 @@ const isGone = (e: unknown): boolean =>
   (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT") ||
   /not found/i.test(e instanceof Error ? e.message : String(e));
 
+interface WriteItem {
+  readonly type: FreeboardType;
+  readonly id: string;
+  readonly value: FreeboardNote | FreeboardRegion;
+}
+
+interface WriteOutcome {
+  readonly written: readonly string[];
+  readonly failed: boolean;
+  readonly error: unknown;
+}
+
+type DepartureReport = Assessment["departures"][number];
+
+/** Everything to draw for one departure, in the order it is written: gap notes, flagged segments, sail changes. */
+function writeItems(a: Assessment, when: string, departure: DepartureReport): readonly WriteItem[] {
+  const gapItems = gapRuns(departure.segments).flatMap((run): WriteItem[] => {
+    const first = run.segments[0];
+    if (first === undefined) return [];
+    return [
+      {
+        type: "notes",
+        id: randomUUID(),
+        value: {
+          title: `${GAP_NAME[run.gap]} (departure ${utc(when)})`,
+          name: GAP_NAME[run.gap],
+          description: gapDescription(a, when, run),
+          position: { latitude: first.mid.lat, longitude: first.mid.lon },
+        },
+      },
+    ];
+  });
+  const flaggedItems = departure.segments.filter(isFlagged).flatMap((s): WriteItem[] => {
+    const name = label(s);
+    const description = describe(a, when, s);
+    const noteId = randomUUID();
+    const regionId = randomUUID();
+    return [
+      {
+        type: "regions",
+        id: regionId,
+        value: {
+          name,
+          description,
+          feature: { type: "Feature", geometry: { type: "Polygon", coordinates: [corridor(s)] }, properties: {} },
+        },
+      },
+      // The server's note schema uses title; older clients read name. The title says which departure.
+      {
+        type: "notes",
+        id: noteId,
+        value: {
+          title: `${name} (departure ${utc(when)})`,
+          name,
+          description,
+          position: { latitude: s.mid.lat, longitude: s.mid.lon },
+          href: `/resources/regions/${regionId}`,
+        },
+      },
+    ];
+  });
+  const sailItems = departure.sailPlan.changes.flatMap((change): WriteItem[] => {
+    const segment = departure.segments.find((seg) => seg.index === change.segmentIndex);
+    if (segment === undefined) return [];
+    return [
+      {
+        type: "notes",
+        id: randomUUID(),
+        value: sailChangeNote({ assessment: a, departureIso: when, plan: departure.sailPlan, change, segment }),
+      },
+    ];
+  });
+  return [...gapItems, ...flaggedItems, ...sailItems];
+}
+
 export function createFreeboardWriter(resources: FreeboardResources, state: FreeboardState): FreeboardWriter {
   // One write or clear at a time: each loads, changes and saves the whole state, so overlapping runs
   // would lose each other's refs and leave flags on the chart that nothing removes.
+  // eslint-disable-next-line functional/no-let -- plugin lifetime state
   let queue: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = queue.then(fn);
@@ -187,19 +270,34 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
   };
 
   /** Delete a route's refs; returns those that couldn't be deleted for a reason other than "already gone". */
-  async function remove(refs: readonly unknown[]): Promise<string[]> {
-    const kept: string[] = [];
-    for (const ref of refs) {
+  const remove = (refs: readonly unknown[]): Promise<readonly string[]> =>
+    refs.reduce<Promise<readonly string[]>>(async (soFar, ref) => {
+      const kept = await soFar;
       const parsed = parseRef(ref);
-      if (parsed === null) continue;
+      if (parsed === null) return kept;
       try {
         await resources.delete(...parsed);
+        return kept;
       } catch (e) {
-        if (!isGone(e)) kept.push(`${parsed[0]}/${parsed[1]}`);
+        return isGone(e) ? kept : [...kept, `${parsed[0]}/${parsed[1]}`];
       }
-    }
-    return kept;
-  }
+    }, Promise.resolve([]));
+
+  /** Write each item in order, stopping at the first failure; what was written is returned either way. */
+  const setInOrder = (items: readonly WriteItem[]): Promise<WriteOutcome> =>
+    items.reduce<Promise<WriteOutcome>>(
+      async (soFar, item) => {
+        const outcome = await soFar;
+        if (outcome.failed) return outcome;
+        try {
+          await resources.set(item.type, item.id, item.value);
+          return { ...outcome, written: [...outcome.written, `${item.type}/${item.id}`] };
+        } catch (e) {
+          return { ...outcome, failed: true, error: e };
+        }
+      },
+      Promise.resolve({ written: [], failed: false, error: undefined }),
+    );
 
   return {
     write: (a, departureIso) =>
@@ -210,52 +308,11 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
         if (departure === undefined) throw new Error(`Assessment has no departure at ${departureIso}`);
         const when = departure.summary.departure;
         const all = await state.load();
-        const written = await remove(all[a.routeId] ?? []);
-        try {
-          for (const run of gapRuns(departure.segments)) {
-            const first = run.segments[0];
-            if (first === undefined) continue;
-            const noteId = randomUUID();
-            await resources.set("notes", noteId, {
-              title: `${GAP_NAME[run.gap]} (departure ${utc(when)})`,
-              name: GAP_NAME[run.gap],
-              description: gapDescription(a, when, run),
-              position: { latitude: first.mid.lat, longitude: first.mid.lon },
-            });
-            written.push(`notes/${noteId}`);
-          }
-          for (const s of departure.segments.filter(isFlagged)) {
-            const name = label(s);
-            const description = describe(a, when, s);
-            const noteId = randomUUID();
-            const regionId = randomUUID();
-            await resources.set("regions", regionId, {
-              name,
-              description,
-              feature: { type: "Feature", geometry: { type: "Polygon", coordinates: [corridor(s)] }, properties: {} },
-            });
-            written.push(`regions/${regionId}`);
-            // The server's note schema uses title; older clients read name. The title says which departure.
-            await resources.set("notes", noteId, {
-              title: `${name} (departure ${utc(when)})`,
-              name,
-              description,
-              position: { latitude: s.mid.lat, longitude: s.mid.lon },
-              href: `/resources/regions/${regionId}`,
-            });
-            written.push(`notes/${noteId}`);
-          }
-          for (const change of departure.sailPlan.changes) {
-            const s = departure.segments.find((seg) => seg.index === change.segmentIndex);
-            if (s === undefined) continue;
-            const noteId = randomUUID();
-            await resources.set("notes", noteId, sailChangeNote(a, when, departure.sailPlan, change, s));
-            written.push(`notes/${noteId}`);
-          }
-        } finally {
-          // Whatever was written, even before a failure, is recorded so the next run removes it.
-          await state.save({ ...all, [a.routeId]: written });
-        }
+        const kept = await remove(all[a.routeId] ?? []);
+        const outcome = await setInOrder(writeItems(a, when, departure));
+        // Whatever was written, even before a failure, is recorded so the next run removes it.
+        await state.save({ ...all, [a.routeId]: [...kept, ...outcome.written] });
+        if (outcome.failed) throw outcome.error;
       }),
 
     clear: (routeId) =>
@@ -263,7 +320,7 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
         const all = await state.load();
         const kept = await remove(all[routeId] ?? []);
         const { [routeId]: _, ...rest } = all;
-        await state.save(kept.length > 0 ? { ...rest, [routeId]: kept } : rest);
+        await state.save(kept.length > 0 ? { ...rest, [routeId]: [...kept] } : rest);
       }),
   };
 }

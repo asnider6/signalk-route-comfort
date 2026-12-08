@@ -127,13 +127,8 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
   }
 
   async function ids(): Promise<string[]> {
-    try {
-      const found = (await readdir(dir)).map(idOf).filter((id): id is string => id !== undefined && isAssessmentId(id));
-      return [...new Set(found)];
-    } catch (e) {
-      if (isMissing(e)) return [];
-      throw e;
-    }
+    const found = (await readdirIfThere()).map(idOf).filter((id): id is string => id !== undefined && isAssessmentId(id));
+    return [...new Set(found)];
   }
 
   async function list(filter: { routeId?: string } = {}): Promise<Assessment[]> {
@@ -148,7 +143,7 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
    * Files from a newer version are left alone.
    */
   async function removeOtherSchemas(): Promise<void> {
-    // Saves run one at a time and this runs inside a save after its own rename, so no temp file here is one a save is about to rename.
+    // Saves run one at a time and this runs inside a save after its own rename, so within this store no temp file here is one a save is about to rename.
     const strays = (await readdirIfThere()).filter((name) => name.endsWith(TEMP));
     await Promise.all(strays.map((name) => unlinkIfThere(join(dir, name))));
     const parsed = await Promise.all((await ids()).map(async (id) => ({ id, doc: await parse(id) })));
@@ -194,10 +189,7 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
   return {
     // A failed save settles its own caller's promise but never blocks the next one.
     save: (a) => {
-      const run = queue.then(
-        () => saveNow(a),
-        () => saveNow(a),
-      );
+      const run = queue.then(() => saveNow(a));
       queue = run.catch(() => undefined);
       return run;
     },

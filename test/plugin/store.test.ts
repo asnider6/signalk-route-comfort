@@ -45,7 +45,7 @@ describe("createStore", () => {
     expect(readdirSync(dir)).toHaveLength(50);
   });
 
-  it("two saves at once keep exactly maxKept", async () => {
+  it("saves at once keep exactly maxKept", async () => {
     const dir = tempDir();
     const store = createStore(dir, 2);
     await store.save(assessment({}, 1));

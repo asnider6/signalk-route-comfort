@@ -194,8 +194,10 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
 const PRESETS: readonly Preset[] = ["conservative", "moderate", "bold"];
 
 /** A threshold in the units the settings form uses: knots, degrees, or as it is. */
-const userValue = (key: keyof Thresholds, si: number): number =>
-  key.endsWith("Mps") ? mpsToKn(si) : key.endsWith("Rad") ? radToDeg(si) : si;
+const userValue = (key: keyof Thresholds, si: number): number => {
+  if (key.endsWith("Mps")) return mpsToKn(si);
+  return key.endsWith("Rad") ? radToDeg(si) : si;
+};
 
 /** Two decimals, trailing zeros dropped. */
 const show = (n: number): string => String(Math.round(n * 100) / 100);
