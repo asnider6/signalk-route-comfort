@@ -79,6 +79,9 @@ describe("resolveBoat from settings only", () => {
     expect(b.draftM.value).toBeCloseTo(1.751, 2);
     expect(b.displacementKg.value).toBeCloseTo(6315, -1);
     expect(estimatedFrom(b.lwlM)).toBe("estimated 9.23 m (typically ±7.6%), from LOA, fitted to 515 production boats");
+    expect(b.lwlM.provenance).toMatchObject({ kind: "estimated", typicalErrorPct: expect.closeTo(7.6, 1) as unknown });
+    // The roll period is worked out from a formula, not fitted: it has no typical error.
+    expect(b.rollPeriodS.provenance).not.toHaveProperty("typicalErrorPct");
     const pattern = /^estimated \d+(\.\d+)? (m|kg) \(typically ±\d+\.\d%\), from LOA, fitted to \d+ production boats$/;
     expect(estimatedFrom(b.beamM)).toMatch(pattern);
     expect(estimatedFrom(b.draftM)).toMatch(pattern);

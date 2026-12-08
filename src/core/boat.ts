@@ -153,6 +153,7 @@ const estimateDimension = (target: DimensionFit["target"], known: Known, keel: K
   return estimated(
     value,
     `estimated ${shown} (typically ±${fit.typicalErrorPct.toFixed(1)}%), from ${joinWords(fit.inputs.map((i) => WORDS[i]))}, fitted to ${fit.n} production boats${kneel}`,
+    fit.typicalErrorPct,
   );
 };
 

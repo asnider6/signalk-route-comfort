@@ -348,8 +348,7 @@ const provenanceText = (p: Provenance): string => {
 /** "estimated (typically ±7.6%)" for a dimension, else just "estimated": the long reason is in the working. */
 const shortProvenance = (p: Provenance): string => {
   if (p.kind !== "estimated") return provenanceText(p);
-  const typical = /\(typically ±[\d.]+%\)/.exec(p.from)?.[0];
-  return typical === undefined ? "estimated" : `estimated ${typical}`;
+  return p.typicalErrorPct === undefined ? "estimated" : `estimated (typically ±${p.typicalErrorPct.toFixed(1)}%)`;
 };
 
 const trimmed = (n: number, digits: number): string => String(Number(n.toFixed(digits)));

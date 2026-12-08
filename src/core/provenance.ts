@@ -3,7 +3,8 @@ export type Provenance =
   | { readonly kind: "entered" }
   | { readonly kind: "signalK"; readonly path: string }
   | { readonly kind: "model"; readonly model: string }
-  | { readonly kind: "estimated"; readonly from: string };
+  /** `typicalErrorPct` is the fitted formula's typical error, when the estimate comes from one. */
+  | { readonly kind: "estimated"; readonly from: string; readonly typicalErrorPct?: number };
 
 export interface Valued<T> {
   readonly value: T;
@@ -22,7 +23,7 @@ export const fromModel = <T>(value: T, model: string): Valued<T> => ({
   provenance: { kind: "model", model },
 });
 
-export const estimated = <T>(value: T, from: string): Valued<T> => ({
+export const estimated = <T>(value: T, from: string, typicalErrorPct?: number): Valued<T> => ({
   value,
-  provenance: { kind: "estimated", from },
+  provenance: { kind: "estimated", from, ...(typicalErrorPct === undefined ? {} : { typicalErrorPct }) },
 });
