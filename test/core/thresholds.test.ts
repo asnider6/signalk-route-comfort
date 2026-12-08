@@ -66,6 +66,17 @@ describe("resolveThresholds", () => {
     }
   });
 
+  it("scales every scaled key by 1 for moderate and 1.25 for bold, and leaves the rest alone", () => {
+    const scaled = new Set<keyof Thresholds>(SCALED_KEYS);
+    const factors = { moderate: 1, bold: 1.25 } as const;
+    for (const [preset, factor] of Object.entries(factors) as [keyof typeof factors, number][]) {
+      const t = resolveThresholds(preset);
+      for (const key of Object.keys(MODERATE) as (keyof Thresholds)[]) {
+        expect([preset, key, t[key]]).toEqual([preset, key, scaled.has(key) ? MODERATE[key] * factor : MODERATE[key]]);
+      }
+    }
+  });
+
   it("lets an override win over the preset value", () => {
     const t = resolveThresholds("conservative", { headWarningHsM: 4, windWarningMps: 10 });
     expect(t.headWarningHsM).toBe(4);

@@ -126,7 +126,14 @@ export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
   "heelHighAwsMps",
 ]);
 
-/** The fields a preset scales: wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
+/**
+ * The fields a preset scales: the limits that say how much wind, sea, motion, heel or spray the crew will accept
+ * (wind and gust, wave heights, surfing steepness, seasickness and slamming levels, rolly-downwind and wet-deck
+ * sizes, heel tolerance). The rest stay the same in every preset, because scaling them would not mean "more or less
+ * tolerant": published limits (knockdown, breaking steepness), modelling constants and data filters (minimum system
+ * height, motion word size, riding-with-waves tolerance, roll windows), angles and ratios that describe geometry or
+ * the physics of the boat, and the wording shares for "briefly" and "most of the trip".
+ */
 export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   "windWarningMps",
   "gustWarningMps",
