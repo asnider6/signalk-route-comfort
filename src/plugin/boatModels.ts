@@ -40,7 +40,8 @@ export const loadBoatModels = (json: unknown): BoatModels => {
     isRecord(b) && typeof b.model === "string" && b.model !== "" ? [[b.model, boatFields(b)] as const] : [],
   );
   const byName = new Map<string, BoatFields>(entries);
-  return { names: entries.map(([name]) => name), fields: (name) => byName.get(name) ?? null };
+  // The names come from the map, so a repeated name is listed once and its fields are the ones the lookup returns (the last).
+  return { names: [...byName.keys()], fields: (name) => byName.get(name) ?? null };
 };
 
 /** The chosen model as a source for resolveBoat, or a warning if the name is not in the list. */

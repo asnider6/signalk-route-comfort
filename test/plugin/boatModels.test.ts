@@ -66,6 +66,18 @@ describe("loadBoatModels", () => {
     expect(loadBoatModels(file([{ model: "K", loaM: 9, keelType: "rocket" }])).fields("K")).toEqual({ loaM: 9 });
   });
 
+  it("lists a repeated name once, and looks up the last entry of that name", () => {
+    const models = loadBoatModels(
+      file([
+        { model: "Twin", loaM: 9 },
+        { model: "Other", loaM: 8 },
+        { model: "Twin", loaM: 10 },
+      ]),
+    );
+    expect(models.names).toEqual(["Twin", "Other"]);
+    expect(models.fields("Twin")).toEqual({ loaM: 10 });
+  });
+
   it("skips an entry with no model name", () => {
     const models = loadBoatModels(file([{ loaM: 9 }, { model: "", loaM: 9 }, { model: "Ok", loaM: 9 }]));
     expect(models.names).toEqual(["Ok"]);

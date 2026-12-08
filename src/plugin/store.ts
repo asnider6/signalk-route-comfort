@@ -110,8 +110,8 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
         }
       }),
     );
-    const stale = parsed.filter((p) => p !== undefined && !looksLikeAssessment(p.doc));
-    await Promise.all(stale.map((p) => remove(p?.id ?? "")));
+    const stale = parsed.flatMap((p) => (p !== undefined && !looksLikeAssessment(p.doc) ? [p.id] : []));
+    await Promise.all(stale.map(remove));
   }
 
   async function remove(id: string): Promise<boolean> {
