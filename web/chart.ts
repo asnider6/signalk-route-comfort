@@ -59,11 +59,8 @@ const laneSummary = (label: string, levels: readonly { readonly number: number; 
 /** One segment's hazards in words: 'none', 'unknown' over a gap (never none where a check could not run), or each with its severity. */
 const hazardWords = (s: SegmentReport): string => {
   const hazards = segmentHazards(s);
-  return hazards.length > 0
-    ? hazards.map((h) => `${h.severity} ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? " on the other tack" : ""}`).join(" and ")
-    : isForecastGap(s)
-      ? "unknown"
-      : "none";
+  if (hazards.length === 0) return isForecastGap(s) ? "unknown" : "none";
+  return hazards.map((h) => `${h.severity} ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? " on the other tack" : ""}`).join(" and ");
 };
 
 /**

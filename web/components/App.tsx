@@ -58,6 +58,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
 
   // What the plugin allows: asked once. A failed call just means no chart buttons.
   useEffect(() => {
+    // eslint-disable-next-line functional/no-let -- effect cancellation flag
     let live = true;
     api.capabilities().then(
       (c) => {
@@ -73,6 +74,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
   }, [api]);
 
   useEffect(() => {
+    // eslint-disable-next-line functional/no-let -- effect cancellation flag
     let live = true;
     api.listRoutes().then(
       (list) => {

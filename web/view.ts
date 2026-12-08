@@ -187,17 +187,12 @@ function sailPlanLine(d: Departure): string {
   const atNight = changes.filter((c) => c.flags.some((f) => f.kind === "night")).length;
   const unknownSegments = unknown.reduce((n, u) => n + u.lastSegment - u.firstSegment + 1, 0);
   const partlyUnknown = unknownSegments > 0 ? `, wind unknown on ${plural(unknownSegments, "segment")}` : "";
-  return `Sail plan: ${
-    nothingCarried
-      ? motoringEverywhere
-        ? "not sailing"
-        : "no wind forecast"
-      : changes.length > 0
-        ? `${plural(changes.length, "change")}${atNight > 0 ? ` (${atNight} at night)` : ""}${partlyUnknown}`
-        : starts.length > 0
-          ? `no changes${partlyUnknown}`
-          : "no wind forecast"
-  }`;
+  const summary = ((): string => {
+    if (nothingCarried) return motoringEverywhere ? "not sailing" : "no wind forecast";
+    if (changes.length > 0) return `${plural(changes.length, "change")}${atNight > 0 ? ` (${atNight} at night)` : ""}${partlyUnknown}`;
+    return starts.length > 0 ? `no changes${partlyUnknown}` : "no wind forecast";
+  })();
+  return `Sail plan: ${summary}`;
 }
 
 function card(d: Departure, timeZone: string): DepartureCard {
@@ -353,17 +348,11 @@ const discomfortBadges = (picked: AssessedOption | undefined): readonly Discomfo
 
 // Provenance, in words.
 const provenanceText = (p: Provenance): string => {
-  switch (p.kind) {
-    case "entered":
-      return "settings";
-    case "signalK":
-      return `Signal K ${p.path}`;
-    case "model":
-      return `${p.model} listing`;
-    case "estimated":
-      // Each estimate's text already says how it was estimated ("estimated with IMO A.562 from ...").
-      return p.from;
-  }
+  if (p.kind === "entered") return "settings";
+  if (p.kind === "signalK") return `Signal K ${p.path}`;
+  if (p.kind === "model") return `${p.model} listing`;
+  // Each estimate's text already says how it was estimated ("estimated with IMO A.562 from ...").
+  return p.from;
 };
 
 /** "estimated (typically ±7.6%)" for a dimension, else just "estimated": the long reason is in the working. */
