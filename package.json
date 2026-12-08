@@ -25,7 +25,7 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && npm run build:web",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "fit:boats": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sailboats/fit.ts > src/core/boatFits.ts.new && mv src/core/boatFits.ts.new src/core/boatFits.ts || (rm -f src/core/boatFits.ts.new; exit 1)",
     "format": "prettier --write src test web scripts public README.md compose.yaml package.json tsconfig.json tsconfig.build.json eslint.config.mjs vitest.config.mts .prettierrc.json",

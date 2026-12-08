@@ -17,12 +17,12 @@ const RULES = [
 async function rulesFor(code: string, filePath: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath });
   return (result?.messages ?? [])
-    .filter((m) => m.severity >= 1)
+    .filter((m) => m.severity === 2)
     .flatMap((m) => (m.ruleId !== null && RULES.includes(m.ruleId) ? [m.ruleId] : []));
 }
 
 describe("functional lint rules", () => {
-  // Each snippet reports its rule (severity 1 or 2, so this test survives the switch to errors).
+  // Each snippet is an error: the house style is enforced, not advised.
   it.each([
     ["export let x = 1;", "functional/no-let"],
     ["export const f = (a: number[]) => { a.push(1); };", "functional/immutable-data"],

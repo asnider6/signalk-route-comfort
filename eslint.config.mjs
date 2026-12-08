@@ -29,7 +29,7 @@ export default defineConfig(
   },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
-    // House style: declarative, functional, immutable. Correctness rules are errors; style rules are warnings.
+    // House style: declarative, functional, immutable. All errors: edges may disable a rule on one line with a reason, src/core never.
     files: ["src/**/*.ts", "web/**/*.{ts,tsx}"],
     plugins: { functional },
     rules: {
@@ -37,16 +37,16 @@ export default defineConfig(
       "no-var": "error",
       "prefer-const": "error",
       "no-param-reassign": "error",
-      "functional/no-let": "warn",
-      "functional/immutable-data": ["warn", { ignoreImmediateMutation: true, ignoreAccessorPattern: ["**.current"] }],
-      "functional/no-classes": "warn",
-      "functional/no-this-expressions": "warn",
-      "functional/no-loop-statements": "warn",
-      "no-restricted-syntax": ["warn", FOR_IN, SWITCH],
-      "no-nested-ternary": "warn",
-      "no-else-return": "warn",
-      "max-depth": ["warn", 3],
-      "max-params": ["warn", 4],
+      "functional/no-let": "error",
+      "functional/immutable-data": ["error", { ignoreImmediateMutation: true, ignoreAccessorPattern: ["**.current"] }],
+      "functional/no-classes": "error",
+      "functional/no-this-expressions": "error",
+      "functional/no-loop-statements": "error",
+      "no-restricted-syntax": ["error", FOR_IN, SWITCH],
+      "no-nested-ternary": "error",
+      "no-else-return": "error",
+      "max-depth": ["error", 3],
+      "max-params": ["error", 4],
     },
   },
   {
