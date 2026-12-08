@@ -193,6 +193,14 @@ describe("settingsSchema", () => {
     expect(declared).toEqual(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   });
 
+  it("tells the owner how to time the roll period at the dock", () => {
+    expect(SCHEMA.properties.boat.properties.rollPeriodS.description).toContain("time 10 full rolls and divide by 10");
+  });
+
+  it("titles the sustained wind limit as the caution it raises", () => {
+    expect(SCHEMA.properties.tolerance.properties.overrides.properties.windWarningKn?.title).toBe("Strong wind caution, sustained (kn)");
+  });
+
   it("puts units in the titles of user-unit settings", () => {
     const text = JSON.stringify(SCHEMA);
     for (const unit of ["(kn)", "(nm)", "(minutes)", "(hours)", "(s)", "(m)", "(kg)", "(°)"]) {

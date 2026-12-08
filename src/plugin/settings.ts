@@ -43,8 +43,8 @@ const same: Conversion = { toSi: (v) => v, fromSi: (v) => v, unit: null };
 
 /** Titles for the Admin UI; the unit, if any, goes in the title. */
 const TITLES: Record<keyof Thresholds, string> = {
-  windWarningMps: "Wind warning",
-  gustWarningMps: "Gust warning",
+  windWarningMps: "Strong wind caution, sustained",
+  gustWarningMps: "Strong wind warning, gusts",
   headCautionHsM: "Head/bow seas caution height (m)",
   headWarningHsM: "Head/bow seas warning height (m)",
   beamCautionHsM: "Beam seas caution height (m)",
@@ -517,7 +517,7 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
         rollPeriodS: num("Natural roll period (s)", {
           exclusiveMinimum: 0,
           description:
-            "Optional. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.",
+            "Optional. At the dock in calm water, rock the boat from side to side, let go, time 10 full rolls and divide by 10. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.",
         }),
         sailPlan: {
           type: "object",
