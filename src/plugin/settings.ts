@@ -243,9 +243,11 @@ export function validateSettings(s: PluginSettings): void {
     "boat.ballastKg": s.boat.ballastKg,
     "boat.rollPeriodS": s.boat.rollPeriodS,
   };
-  for (const [name, value] of Object.entries(positives)) {
-    if (value !== undefined) check(name, value, positive, "greater than 0");
-  }
+  Object.entries(positives)
+    .filter(([, value]) => value !== undefined)
+    .forEach(([name, value]) => {
+      check(name, value, positive, "greater than 0");
+    });
   check("boat.assumedGmM", s.boat.assumedGmM, positive, "greater than 0");
   if (s.boat.designYear !== undefined) {
     check("boat.designYear", s.boat.designYear, (v) => Number.isInteger(v) && v >= 1850 && v <= 2100, "a whole year from 1850 to 2100");
@@ -394,22 +396,24 @@ export const conflictWarning = (c: SourceConflict): string =>
 
 export const conflictWarnings = (boat: BoatProfile): readonly string[] => boat.conflicts.map(conflictWarning);
 
+/** The polar, or a warning saying why it could not be used and that the fallback speed applies. */
+const readPolar = (polarText: string | null, fallbackSpeedKn: number): { polar: Polar | null; warnings: readonly string[] } => {
+  if (polarText === null) return { polar: null, warnings: [] };
+  try {
+    return { polar: parsePolar(polarText), warnings: [] };
+  } catch (e) {
+    const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
+    return { polar: null, warnings: [`Polar file could not be used: ${why}. Using the fallback speed of ${fallbackSpeedKn} kn.`] };
+  }
+};
+
 export function toAssessConfig(
   s: PluginSettings,
   polarText: string | null,
   sources: BoatSourcesRead,
 ): { config: AssessConfig; warnings: string[] } {
   validateSettings(s);
-  const warnings: string[] = [...retiredOverrideWarnings(s.tolerance.overrides)];
-  let polar: Polar | null = null;
-  if (polarText !== null) {
-    try {
-      polar = parsePolar(polarText);
-    } catch (e) {
-      const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
-      warnings.push(`Polar file could not be used: ${why}. Using the fallback speed of ${s.boat.fallbackSpeedKn} kn.`);
-    }
-  }
+  const { polar, warnings: polarWarnings } = readPolar(polarText, s.boat.fallbackSpeedKn);
   const config: AssessConfig = {
     segmentMaxLengthM: segmentMaxLengthM(s.segmentMaxNm, s.boat.fallbackSpeedKn, s.segmentMaxMinutes),
     sailing: {
@@ -427,7 +431,10 @@ export function toAssessConfig(
     }),
     sailPlan: toSailPlanConfig(s.boat.sailPlan),
   };
-  return { config, warnings: [...warnings, ...sources.warnings, ...conflictWarnings(config.boat)] };
+  return {
+    config,
+    warnings: [...retiredOverrideWarnings(s.tolerance.overrides), ...polarWarnings, ...sources.warnings, ...conflictWarnings(config.boat)],
+  };
 }
 
 // ---- JSON Schema for the Admin UI ------------------------------------------------------------------------
