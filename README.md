@@ -21,6 +21,7 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 - [FAQ](#faq)
 - [REST API](#rest-api)
 - [Development](#development)
+- [How this was built](#how-this-was-built)
 - [License](#license)
 
 ## What it does
@@ -274,6 +275,10 @@ Restart the server, then enable the plugin as above.
 ### Screenshots
 
 The images in `docs/images/` are from the Newport fixture route against a live forecast, so the figures in them are one day's weather, not test values.
+
+## How this was built
+
+I wrote this with Claude Code as a pair programmer. I set the goals and made the design decisions; the code was written with it, under strict typing and test-driven development (900+ tests), with a review at each stage. The sailing rules come from published sources, each cited in the app and labelled as judgement where it is. I'd especially value feedback from sailors on where the advice is wrong.
 
 ## Issues
 
