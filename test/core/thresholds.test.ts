@@ -77,6 +77,21 @@ describe("resolveThresholds", () => {
     }
   });
 
+  it("rejects a seasickness limit above 100 percent, which a capped incidence could never reach", () => {
+    expect(() => resolveThresholds("moderate", { seasickHighPct: 101 })).toThrow(/seasickHighPct.*at most 100/);
+    expect(() => resolveThresholds("moderate", { seasickLowPct: 150 })).toThrow(/seasickLowPct/);
+    expect(resolveThresholds("moderate", { seasickHighPct: 100 }).seasickHighPct).toBe(100);
+  });
+
+  it("gives these bold values, written out", () => {
+    const bold = resolveThresholds("bold");
+    expect(bold.headWarningHsM).toBe(3.125);
+    expect(bold.surfCautionSteepness).toBeCloseTo(0.0625, 12);
+    expect(bold.windWarningMps).toBeCloseTo(knToMps(37.5), 12);
+    expect(bold.seasickHighPct).toBe(37.5);
+    expect(bold.seasickLowPct).toBe(2.5);
+  });
+
   it("lets an override win over the preset value", () => {
     const t = resolveThresholds("conservative", { headWarningHsM: 4, windWarningMps: 10 });
     expect(t.headWarningHsM).toBe(4);

@@ -158,6 +158,9 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
 
 const PRESET_FACTOR: Record<Preset, number> = { conservative: 0.75, moderate: 1, bold: 1.25 };
 
+/** The limits that are percentages of a crew. */
+const PERCENT_KEYS = ["seasickLowPct", "seasickModeratePct", "seasickHighPct"] as const;
+
 export function resolveThresholds(preset: Preset, overrides: Partial<Thresholds> = {}): Thresholds {
   const factor = PRESET_FACTOR[preset];
   const t: Thresholds = { ...MODERATE };
@@ -172,6 +175,9 @@ export function resolveThresholds(preset: Preset, overrides: Partial<Thresholds>
     }
     t[key] = value;
   }
+  // Seasickness incidence is a share of a crew and is capped at 100, so a limit above that could never be reached.
+  const overPct = PERCENT_KEYS.find((key) => t[key] > 100);
+  if (overPct !== undefined) throw new RangeError(`threshold ${overPct} is a percentage and must be at most 100, got ${t[overPct]}`);
   if (!(t.ridingWithWavesEpsilon > 0) || !Number.isFinite(t.ridingWithWavesEpsilon)) {
     throw new RangeError(`ridingWithWavesEpsilon must be a positive number, got ${t.ridingWithWavesEpsilon}`);
   }
