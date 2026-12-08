@@ -140,7 +140,9 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       const notes = lengthFromSettingsOrModel ? [] : [LENGTH_NOTE];
 
       const dataDir = app.getDataDirPath();
-      const assessments = createStore(join(dataDir, "assessments"), undefined, (m) => app.debug(m));
+      const assessments = createStore(join(dataDir, "assessments"), undefined, (m) => {
+        app.debug(m);
+      });
       const source = createOpenMeteoSource({
         fetch: deps?.fetch ?? globalThis.fetch,
         now,
