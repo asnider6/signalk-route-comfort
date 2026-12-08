@@ -59,3 +59,10 @@ describe("seasickPct", () => {
     expect(seasickPct(0)).toBe(0);
   });
 });
+
+describe("a frequency that is not a number", () => {
+  it("weights NaN as nothing, like a zero frequency", () => {
+    expect(wfWeight(Number.NaN)).toBe(0);
+    expect(verticalAccelRmsMps2(2, Number.NaN)).toBe(0);
+  });
+});

@@ -46,7 +46,7 @@ const omega = (fHz: number): number => 2 * Math.PI * fHz;
  * The filter is a high-pass: its limit at zero frequency is 0, which is what a frequency of zero or less gets.
  */
 export const wfWeight = (fHz: number): number => {
-  if (fHz <= 0) return 0;
+  if (!(fHz > 0)) return 0;
   const s = complex(0, omega(fHz));
   const w1 = omega(WF.f1Hz);
   const w2 = omega(WF.f2Hz);
@@ -76,7 +76,7 @@ export const wfWeight = (fHz: number): number => {
 
 /** RMS vertical acceleration of a narrow-band sea: (2πf)² · Hs/4. */
 export const verticalAccelRmsMps2 = (hsM: number, encounterFreqHz: number): number =>
-  encounterFreqHz <= 0 ? 0 : omega(encounterFreqHz) ** 2 * (hsM / 4);
+  !(encounterFreqHz > 0) ? 0 : omega(encounterFreqHz) ** 2 * (hsM / 4);
 
 /** Percent of unadapted people who are seasick: MSDV/3, MSDV = a_w · √t. A share of a crew, so at most 100. */
 export const seasickPct = (weightedAccelRmsMps2: number, exposureS: number = SEASICK_EXPOSURE_S): number =>
