@@ -158,6 +158,21 @@ describe("withDefaults", () => {
 
 const SCHEMA = settingsSchema([]);
 
+describe("the boat model choice", () => {
+  const model = (names: readonly string[]) =>
+    settingsSchema(names).properties.boat.properties.model as { enum?: string[]; description: string };
+
+  it("counts a long list with a thousands separator", () => {
+    expect(model(Array.from({ length: 1243 }, (_, i) => `M${i}`)).description).toContain("from a list of 1,243 boats");
+  });
+
+  it("has no empty choice list when the models could not be read", () => {
+    const m = model([]);
+    expect(m).not.toHaveProperty("enum");
+    expect(m.description).toMatch(/could not be read/);
+  });
+});
+
 describe("settingsSchema", () => {
   /** Collect the defaults the schema declares, in the shape of the settings. */
   function schemaDefaults(node: Record<string, unknown>): unknown {
@@ -210,7 +225,7 @@ describe("settingsSchema(modelNames)", () => {
     const model = schema.properties.boat.properties.model;
     expect(model.enum).toEqual(["A", "B"]);
     expect(model.title).toBe("Boat model");
-    expect(model.description).toContain("1,243 boats");
+    expect(model.description).toContain("from a list of 2 boats");
     expect(schema.properties.boat).not.toHaveProperty("required");
     expect(schema).not.toHaveProperty("required");
   });

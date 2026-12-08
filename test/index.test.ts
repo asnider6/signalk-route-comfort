@@ -197,9 +197,10 @@ describe("start", () => {
 
   it("reports an unreadable model file as a start error and runs with an empty list", async () => {
     const { plugin, http, errors } = setup({}, {}, { boatModelsPath: "/nonexistent/sailboats.json" });
-    expect(
-      (plugin.schema as { properties: { boat: { properties: { model: { enum: string[] } } } } }).properties.boat.properties.model.enum,
-    ).toEqual([]);
+    const model = (plugin.schema as { properties: { boat: { properties: { model: Record<string, unknown> } } } }).properties.boat.properties
+      .model;
+    expect(model).not.toHaveProperty("enum");
+    expect(model.description).toMatch(/could not be read/);
     plugin.start(BOAT, () => undefined);
     expect(errors[0]).toMatch(/sailboats\.json/);
     expect((await request(http).post("/assess").send({ routeId: ROUTE_ID })).status).toBe(200);

@@ -482,9 +482,12 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
         model: {
           type: "string",
           title: "Boat model",
-          enum: [...modelNames],
+          // An empty enum is not a valid choice list: with no list there is nothing to choose from, and the form says so.
+          ...(modelNames.length === 0 ? {} : { enum: [...modelNames] }),
           description:
-            "Fills any figure not entered here or in Signal K with the model's brochure figure, from a list of 1,243 boats (Wikipedia; most cite SailboatData.com)",
+            modelNames.length === 0
+              ? "The boat model list could not be read, so no model can be chosen. Enter the figures here or set them in Signal K."
+              : `Fills any figure not entered here or in Signal K with the model's brochure figure, from a list of ${modelNames.length.toLocaleString("en-US")} boats (Wikipedia; most cite SailboatData.com)`,
         },
         assumedGmM: num("Assumed metacentric height GM (m)", {
           default: DEFAULT_SETTINGS.boat.assumedGmM,
