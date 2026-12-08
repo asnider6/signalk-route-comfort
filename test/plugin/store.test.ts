@@ -174,6 +174,7 @@ describe("createStore", () => {
     await store.save(assessment({}, 6));
     expect(await store.get(other.id)).toEqual(other);
   });
+
   describe("compressed on disk", () => {
     it("saves gzip that holds the assessment, smaller than its JSON", async () => {
       const dir = tempDir();

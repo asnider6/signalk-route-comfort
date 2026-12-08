@@ -66,7 +66,7 @@ export interface WorkingLine {
   readonly group: "Wind" | "Waves" | "Boat" | "Sail" | "Envelope";
   readonly label: string;
   readonly value: string;
-  /** 'forecast' | 'computed' | 'settings' | 'Signal K <path>' | '<model> listing' | 'estimated: …' */
+  /** 'forecast' | 'computed' | 'settings' | 'Signal K <path>' | '<model> listing' | an estimate's own text, which begins "estimated …" */
   readonly provenance: string;
 }
 
