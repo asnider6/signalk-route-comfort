@@ -126,11 +126,19 @@ describe("createService.assess", () => {
   });
 
   it("400s overrides that are not an object, before fetching a forecast", async () => {
+    const prepared: number[] = [];
+    const source: ServiceDeps["source"] = {
+      prepare: () => {
+        prepared.push(1);
+        return Promise.reject(new Error("the forecast must not be asked for"));
+      },
+    };
     for (const overrides of [null, 5, "x", [1]]) {
-      const e = await failure(setup().service.assess({ routeId: "puget", tolerance: { overrides } as never }));
+      const e = await failure(setup({ source }).service.assess({ routeId: "puget", tolerance: { overrides } as never }));
       expect(e.status).toBe(400);
       expect(e.message).toMatch(/overrides must be an object/);
     }
+    expect(prepared).toEqual([]);
   });
 
   it("carries a polar warning and still assesses at the fallback speed", async () => {
