@@ -119,6 +119,7 @@ describe("toAssessConfig", () => {
     ["boat.assumedGmM", { boat: { assumedGmM: 0 } }],
     ["boat.designYear", { boat: { designYear: 1700 } }],
     ["boat.designYear", { boat: { designYear: 2101 } }],
+    ["boat.designYear", { boat: { designYear: 1978.5 } }],
     ["boat.designCategory", { boat: { designCategory: "E" } }],
     ["boat.keelType", { boat: { keelType: "keel" } }],
     ["segmentMaxNm", { segmentMaxNm: Number.NaN }],

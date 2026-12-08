@@ -246,7 +246,7 @@ export function validateSettings(s: PluginSettings): void {
   }
   check("boat.assumedGmM", s.boat.assumedGmM, positive, "greater than 0");
   if (s.boat.designYear !== undefined) {
-    check("boat.designYear", s.boat.designYear, (v) => v >= 1850 && v <= 2100, "a year from 1850 to 2100");
+    check("boat.designYear", s.boat.designYear, (v) => Number.isInteger(v) && v >= 1850 && v <= 2100, "a whole year from 1850 to 2100");
   }
   if (s.boat.model !== undefined && typeof s.boat.model !== "string") {
     throw new RangeError(`Setting boat.model must be a model name, got ${JSON.stringify(s.boat.model)}`);
@@ -462,7 +462,7 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
         draftM: num("Draft (m)", { exclusiveMinimum: 0 }),
         displacementKg: num("Displacement (kg)", { exclusiveMinimum: 0 }),
         ballastKg: num("Ballast (kg)", { exclusiveMinimum: 0 }),
-        designYear: num("Design year", { minimum: 1850, maximum: 2100 }),
+        designYear: { type: "integer", title: "Design year", minimum: 1850, maximum: 2100 },
         keelType: { type: "string", title: "Keel type", enum: [...KEEL_TYPES] },
         designCategory: {
           type: "string",
