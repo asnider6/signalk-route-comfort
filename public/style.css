@@ -528,15 +528,14 @@ tr.has-hazard td:first-child {
   color: var(--accent);
 }
 
-/* The sail plan: depth by pattern (plain, bottom line, stripes, grid, stripes and bottom line, solid), never green; unknown reuses the gap hatch. */
+/* The sail plan: depth by pattern, more ink the deeper (plain, bottom line, stripes, grid, solid, solid with a centre line), never green; unknown reuses the gap hatch. */
 .sail-plan-line {
   font-size: 0.875rem;
 }
 
 .lane.sail-lane .sail-0 .cell,
 .lane.sail-lane .sail-1 .cell,
-.lane.sail-lane .sail-2 .cell,
-.lane.sail-lane .sail-4 .cell {
+.lane.sail-lane .sail-2 .cell {
   fill: var(--level-low);
 }
 
@@ -544,8 +543,13 @@ tr.has-hazard td:first-child {
   fill: var(--muted);
 }
 
+.lane.sail-lane .sail-4 .cell,
 .lane.sail-lane .sail-5 .cell {
   fill: var(--fg);
+}
+
+.lane.sail-lane .cell-sail-centre {
+  fill: var(--level-low);
 }
 
 .lane.sail-lane .sail-motoring .cell {
@@ -589,12 +593,11 @@ tr.has-hazard td:first-child {
 }
 
 .legend .sail-4 .swatch {
-  background: repeating-linear-gradient(90deg, var(--level-low) 0 3px, var(--fg) 3px 5px);
-  border-bottom: 3px solid var(--fg);
+  background: var(--fg);
 }
 
 .legend .sail-5 .swatch {
-  background: var(--fg);
+  background: linear-gradient(var(--fg) 0 calc(50% - 1px), var(--level-low) calc(50% - 1px) calc(50% + 1px), var(--fg) calc(50% + 1px));
 }
 
 .legend .sail-motoring .swatch {

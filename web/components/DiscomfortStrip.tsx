@@ -8,6 +8,7 @@ export interface DiscomfortStripProps {
 const WIDTH = STRIP_WIDTH;
 const LOW_MARK_HEIGHT = 3;
 const SAIL_MARK_HEIGHT = 3;
+const CENTRE_LINE_HEIGHT = 2;
 const TICK_WIDTH = 4;
 
 /**
@@ -16,15 +17,15 @@ const TICK_WIDTH = 4;
  */
 const pct = (v: number): string => `${((v / WIDTH) * 100).toFixed(3)}%`;
 const FULL = "100%";
-/** The sail lane's patterns in words: depth is shown by pattern as well as colour. */
+/** The sail lane's patterns in words: depth is shown by pattern as well as colour, with more ink the deeper the step. */
 const SAIL_PATTERN_COUNT = 6;
 const SAIL_PATTERN: Readonly<Record<string, string>> = {
   "sail-0": "plain",
   "sail-1": "bottom line",
   "sail-2": "stripes",
   "sail-3": "grid",
-  "sail-4": "stripes and bottom line",
-  "sail-5": "solid",
+  "sail-4": "solid",
+  "sail-5": "solid with a centre line",
 };
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
@@ -101,15 +102,14 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
               )}
               {c.className === "sail-2" && <rect class="cell-sail-stripes" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
               {c.className === "sail-3" && <rect class="cell-sail-grid" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
-              {c.className === "sail-4" && <rect class="cell-sail-stripes" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
-              {c.className === "sail-4" && (
+              {c.className === "sail-5" && (
                 <rect
-                  class="cell-sail-1"
+                  class="cell-sail-centre"
                   x={pct(c.x)}
-                  y={FULL}
+                  y="50%"
                   width={pct(c.width)}
-                  height={SAIL_MARK_HEIGHT}
-                  transform={`translate(0 -${SAIL_MARK_HEIGHT})`}
+                  height={CENTRE_LINE_HEIGHT}
+                  transform={`translate(0 -${CENTRE_LINE_HEIGHT / 2})`}
                 />
               )}
               <title>{`${sail.label}: ${c.label}`}</title>

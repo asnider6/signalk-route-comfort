@@ -409,7 +409,7 @@ describe("DiscomfortStrip sail lane", () => {
       "First reef (bottom line)",
       "Second reef (stripes)",
       "Second reef, headsail reduced (grid)",
-      "Third reef or storm jib (stripes and bottom line)",
+      "Third reef or storm jib (solid)",
       "motoring (empty)",
     ]);
     const patterns = items.map((t) => /\(([^)]*)\)$/.exec(t)?.[1]);
@@ -426,11 +426,18 @@ describe("DiscomfortStrip deepest sail step", () => {
     expect(cell?.querySelector("rect.cell-sail-grid")).not.toBeNull();
   });
 
-  it("draws stripes and a bottom line on the fifth step, the default storm step", () => {
+  it("draws the fifth step, the default storm step, solid: the most ink, so the deepest step stands out", () => {
     const { container } = render(strip(run(T0, [calm()]), 4));
     const cell = container.querySelector(".sail-lane .sail-4");
     expect(cell?.querySelector("title")?.textContent).toBe("Sail plan: Third reef or storm jib");
-    expect(cell?.querySelector("rect.cell-sail-stripes")).not.toBeNull();
+    expect(cell?.querySelectorAll("rect")).toHaveLength(1);
+  });
+
+  it("draws a sixth step solid with a light centre line, so it differs from the fifth", () => {
+    const { container } = render(strip(run(T0, [calm()]), 5));
+    const cell = container.querySelector(".sail-lane .sail-5");
+    expect(cell?.querySelector("rect.cell-sail-centre")).not.toBeNull();
+    expect(container.querySelector(".sail-lane .sail-4")).toBeNull();
   });
 });
 
