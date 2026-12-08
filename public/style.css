@@ -514,7 +514,7 @@ tr.has-hazard td:first-child {
   color: var(--accent);
 }
 
-/* The sail plan: depth by pattern (plain, bottom line, stripes, grid, stripes and bottom line, solid dark), never green; unknown reuses the gap hatch. */
+/* The sail plan: depth by pattern (plain, bottom line, stripes, grid, stripes and bottom line, solid), never green; unknown reuses the gap hatch. */
 .sail-plan-line {
   font-size: 0.875rem;
 }

@@ -17,7 +17,7 @@ const SAIL_PATTERN: Readonly<Record<string, string>> = {
   "sail-2": "stripes",
   "sail-3": "grid",
   "sail-4": "stripes and bottom line",
-  "sail-5": "solid dark",
+  "sail-5": "solid",
 };
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
