@@ -1,5 +1,5 @@
 // Fits the dimension estimators from data/sailboats.json and prints src/core/boatFits.ts.
-// Run: npm run fit:boats   (node --experimental-strip-types scripts/sailboats/fit.ts > src/core/boatFits.ts)
+// Run: npm run fit:boats   (writes src/core/boatFits.ts only when the fit succeeds)
 import { readFileSync } from "node:fs";
 import { fitLogLinear, typicalErrorPct } from "../../src/core/fitLogLinear.ts";
 
@@ -30,7 +30,7 @@ export interface FitResult {
 }
 
 /** Keel dummies, in coefficient order; fin is the baseline. */
-const KEEL_DUMMIES = ["bulb", "wing", "long", "lifting"] as const;
+export const KEEL_DUMMIES = ["bulb", "wing", "long", "lifting"] as const;
 
 /** Each target's formulas, best first. */
 const SPECS: readonly { readonly target: Target; readonly variants: readonly (readonly Predictor[])[] }[] = [
@@ -113,6 +113,9 @@ export const renderModule = (r: FitResult): string =>
     "// Regenerate: npm run fit:boats",
     "",
     "export type Predictor = 'loaM' | 'lwlM' | 'beamM' | 'ballastKg' | 'designYear' | 'keelType';",
+    "",
+    "/** Keel dummies, in coefficient order; fin is the baseline. */",
+    `export const KEEL_DUMMIES = [${KEEL_DUMMIES.map((k) => `'${k}'`).join(", ")}] as const;`,
     "",
     "export interface DimensionFit {",
     "  readonly target: 'lwlM' | 'beamM' | 'draftM' | 'displacementKg';",

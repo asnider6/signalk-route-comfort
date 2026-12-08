@@ -3,6 +3,9 @@
 
 export type Predictor = 'loaM' | 'lwlM' | 'beamM' | 'ballastKg' | 'designYear' | 'keelType';
 
+/** Keel dummies, in coefficient order; fin is the baseline. */
+export const KEEL_DUMMIES = ['bulb', 'wing', 'long', 'lifting'] as const;
+
 export interface DimensionFit {
   readonly target: 'lwlM' | 'beamM' | 'draftM' | 'displacementKg';
   readonly inputs: readonly Predictor[];

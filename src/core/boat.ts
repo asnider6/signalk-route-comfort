@@ -1,4 +1,4 @@
-import { DIMENSION_FITS, type DimensionFit, type Predictor } from "./boatFits";
+import { DIMENSION_FITS, KEEL_DUMMIES, type DimensionFit, type Predictor } from "./boatFits";
 import { entered, estimated, fromModel, fromSignalK, type Valued } from "./provenance";
 import { knToMps } from "./units";
 
@@ -85,7 +85,8 @@ export const capsizeScreening = (beamM: number, displacementKg: number): number 
 
 /**
  * Surf-riding threshold speed (m/s): 1.8·√L knots ÷ cos(π − μ), for following seas only
- * (μ > 135°), per IMO MSC.1/Circ.1228 §4.2.1. Null otherwise.
+ * (μ > 135°), per IMO MSC.1/Circ.1228 §4.2.1. Null otherwise. μ is the relative angle already wrapped to [0, π], as
+ * `analyzeWave` gives it; a value outside that range is not folded here.
  */
 export const surfRidingSpeedMps = (lwlM: number, muRad: number): number | null =>
   muRad > (3 * Math.PI) / 4 ? knToMps((1.8 * Math.sqrt(lwlM)) / Math.cos(Math.PI - muRad)) : null;
@@ -113,8 +114,6 @@ export const mapSignalKKeel = (type: string): KeelType | null => {
       return null;
   }
 };
-
-const KEEL_DUMMIES = ["bulb", "wing", "long", "lifting"] as const;
 
 type Known = Readonly<Partial<Record<Predictor, number | string>>>;
 

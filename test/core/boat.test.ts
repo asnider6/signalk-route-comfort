@@ -9,6 +9,7 @@ import {
   type BoatFields,
   type BoatSources,
 } from "../../src/core/boat";
+import { DIMENSION_FITS, KEEL_DUMMIES, type DimensionFit, type Predictor } from "../../src/core/boatFits";
 import type { Valued } from "../../src/core/provenance";
 import { degToRad } from "../../src/core/units";
 
@@ -47,7 +48,8 @@ describe("boat formulas", () => {
     const astern = surfRidingSpeedMps(8.46, Math.PI);
     expect(astern).toBeCloseTo(2.6934, 4);
     expect(surfRidingSpeedMps(8.46, degToRad(120))).toBeNull();
-    expect(surfRidingSpeedMps(8.46, degToRad(150))).toBeCloseTo((astern as number) / Math.cos(degToRad(30)), 6);
+    expect(surfRidingSpeedMps(8.46, degToRad(135.5))).not.toBeNull();
+    expect(surfRidingSpeedMps(8.46, degToRad(150))).toBeCloseTo((astern ?? Number.NaN) / Math.cos(degToRad(30)), 6);
   });
 });
 
@@ -145,10 +147,63 @@ describe("resolveBoat from settings only", () => {
     expect(resolveBoat(sources({ ...noCategory, beamM: 4.5 })).designCategory.value).toBe("C");
   });
 
+  it("says estimated only for the inputs that were, when sourced and estimated figures mix", () => {
+    const { displacementKg: _omitted, designCategory: _category, draftM: _draft, ...noDisplacement } = PS37;
+    const b = resolveBoat(sources(noDisplacement));
+    expect(estimatedFrom(b.designCategory)).toContain("from beam and estimated displacement");
+    expect(estimatedFrom(b.rollPeriodS)).toContain("from beam, estimated draft and waterline");
+  });
+
   it('says "from estimated" when a roll period input was estimated', () => {
     const b = resolveBoat(sources({ loaM: 11.25 }));
     expect(estimatedFrom(b.rollPeriodS)).toContain("from estimated");
     expect(estimatedFrom(b.designCategory)).toContain("from estimated");
+  });
+});
+
+describe("resolveBoat provenance of the optional figures", () => {
+  it("keeps ballast, design year and keel type with where each came from", () => {
+    const b = resolveBoat(
+      sources(
+        { loaM: 11.25, ballastKg: 2812 },
+        {
+          signalK: { keelType: { value: "bulb", path: "design.keel.type" } },
+          model: { name: "PS37", fields: { designYear: 1978 } },
+        },
+      ),
+    );
+    expect(b.ballastKg).toEqual({ value: 2812, provenance: { kind: "entered" } });
+    expect(b.keelType).toEqual({ value: "bulb", provenance: { kind: "signalK", path: "design.keel.type" } });
+    expect(b.designYear).toEqual({ value: 1978, provenance: { kind: "model", model: "PS37" } });
+  });
+
+  it("leaves them null when no source has them", () => {
+    const b = resolveBoat(sources({ loaM: 11.25 }));
+    expect([b.ballastKg, b.designYear, b.keelType]).toEqual([null, null, null]);
+  });
+});
+
+describe("estimates by keel type", () => {
+  const fitFor = (target: DimensionFit["target"], inputs: readonly Predictor[]): DimensionFit => {
+    const fit = DIMENSION_FITS.find((f) => f.target === target && f.inputs.join() === inputs.join());
+    if (fit === undefined) throw new Error(`no fit for ${target}`);
+    return fit;
+  };
+
+  // Draft from LOA and keel type, worked out by hand from the committed coefficients: guards the dummy order.
+  it.each([
+    ["fin", []],
+    ["bulb", [0]],
+    ["wing", [1]],
+    ["long", [2]],
+    ["lifting", [3]],
+  ] as const)("a %s keel adds its own coefficient to the draft estimate", (keel, dummy) => {
+    const fit = fitFor("draftM", ["loaM", "keelType"]);
+    const [c0 = 0, cLoa = 0, ...dummies] = fit.coef;
+    expect(KEEL_DUMMIES).toEqual(["bulb", "wing", "long", "lifting"]);
+    const keelTerm = dummy.length === 0 ? 0 : (dummies[dummy[0] ?? 0] ?? 0);
+    const b = resolveBoat(sources({ loaM: 11.25, keelType: keel }));
+    expect(b.draftM.value).toBeCloseTo(Math.exp(c0 + cLoa * Math.log(11.25) + keelTerm), 9);
   });
 });
 
@@ -198,6 +253,10 @@ describe("mapSignalKKeel", () => {
     expect(mapSignalKKeel("kanting")).toBe("fin");
     expect(mapSignalKKeel("flare")).toBe("wing");
     expect(mapSignalKKeel("fin")).toBe("fin");
+    expect(mapSignalKKeel("bulb")).toBe("bulb");
+    expect(mapSignalKKeel("long")).toBe("long");
+    expect(mapSignalKKeel("wing")).toBe("wing");
+    expect(mapSignalKKeel("something else")).toBeNull();
     expect(mapSignalKKeel("catamaran")).toBeNull();
   });
 });
