@@ -74,9 +74,10 @@ function hourlyOf(loc: unknown, label: string): Hourly {
   return hourly as Hourly;
 }
 
-/** A column as numbers or nulls, the same length as time. Missing columns are all null. */
+/** Neither null nor undefined. */
 const present = <T>(v: T | null | undefined): v is T => v !== null && v !== undefined;
 
+/** A column as numbers or nulls, the same length as time. Missing columns are all null. */
 function column(h: Hourly, name: string, n: number): (number | null)[] {
   const raw = h[name];
   const values: unknown[] = Array.isArray(raw) ? raw : [];
