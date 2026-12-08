@@ -217,30 +217,37 @@ describe("evaluateHazards: limits are exceeded, not merely reached", () => {
 });
 
 describe("evaluateHazards: heavy rolling", () => {
-  const beam = { waves: [wave(1.2, 2.8, 90)] };
+  // A 6 s roll period, so a resonant sea can be big enough to matter: 2.5 m at 6 s on the beam is steep (0.045)
+  // and its largest wave (about 4.7 m) reaches 30% of the 11.25 m length.
+  const slowRoller = { ...PS37_PROFILE, rollPeriodS: estimated(6, "test") };
+  const beam = { boat: slowRoller, waves: [wave(2.5, 6, 90)] };
 
   it("cautions when the roll period is estimated", () => {
     const h = ofKind("heavyRolling", beam);
     expect(h?.severity).toBe("caution");
     expect(h?.reason).toContain("roll period estimated; time it at the dock");
     expect(h?.reason).toContain("adapted from ships");
+    expect(h?.reason).toContain("largest wave about 4.7 m");
   });
 
   it("warns when the roll period was entered", () => {
-    const h = ofKind("heavyRolling", {
-      ...beam,
-      boat: { ...PS37_PROFILE, rollPeriodS: entered(2.8) },
-    });
+    const h = ofKind("heavyRolling", { ...beam, boat: { ...PS37_PROFILE, rollPeriodS: entered(6) } });
     expect(h?.severity).toBe("warning");
     expect(h?.reason).not.toContain("estimated");
   });
 
   it("needs a steep sea", () => {
-    expect(ofKind("heavyRolling", { waves: [wave(0.37, 2.8, 90)] })).toBeUndefined();
+    expect(ofKind("heavyRolling", { boat: slowRoller, waves: [wave(1.9, 6, 90)] })).toBeUndefined();
+  });
+
+  it("needs a sea big enough to knock the boat down: small resonant chop is discomfort, not a hazard", () => {
+    // 1.2 m at 2.8 s is steep and matches the estimated 2.7 s roll period, but its largest wave is about 2.2 m.
+    expect(ofKind("heavyRolling", { waves: [wave(1.2, 2.8, 90)] })).toBeUndefined();
   });
 
   it("catches parametric rolling at half the roll period from any angle", () => {
-    const h = ofKind("heavyRolling", { waves: [wave(0.7, 2.2, 0)] });
+    // Head seas at 4.2 s meet the boat about every 3 s, half the 6 s roll period.
+    const h = ofKind("heavyRolling", { boat: slowRoller, waves: [wave(1.9, 4.2, 0)] });
     expect(h?.severity).toBe("caution");
     expect(h?.reason).toContain("parametric");
   });

@@ -188,7 +188,9 @@ const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haza
   const synchronous = te !== null && isBeamOrQuarter(w) && Math.abs(te - roll.value) <= t.rollWindow * roll.value;
   const parametric = te !== null && Math.abs(te - roll.value / 2) <= (t.rollWindow * roll.value) / 2;
   const isEstimated = roll.provenance.kind === "estimated";
-  return te === null || w.steepness < t.breakingSteepness || !(synchronous || parametric)
+  // Rolling only threatens a knockdown in seas big enough to cause one: the same size floor as breaking seas.
+  const bigEnough = w.largestWaveM >= t.knockdownLoaRatio * r.boat.loaM.value;
+  return te === null || w.steepness < t.breakingSteepness || !bigEnough || !(synchronous || parametric)
     ? null
     : {
         kind: "heavyRolling",
@@ -197,7 +199,7 @@ const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haza
           synchronous
             ? `the roll period ${fmtS(roll.value)} (synchronous rolling)`
             : `half the roll period ${fmtS(roll.value / 2)} (parametric rolling)`
-        }, in a steep sea (${fmtSteep(w.steepness)})${
+        }, in a steep sea (${fmtSteep(w.steepness)}, largest wave about ${fmtM(w.largestWaveM)}, at least ${Math.round(t.knockdownLoaRatio * 100)}% of the boat's length)${
           isEstimated ? " (roll period estimated; time it at the dock)" : ""
         } (adapted from ships)`,
         wave: w.kind,
