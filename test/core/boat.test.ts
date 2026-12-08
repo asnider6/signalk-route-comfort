@@ -9,6 +9,7 @@ import {
   type BoatFields,
   type BoatSources,
 } from "../../src/core/boat";
+import { DEFAULT_SETTINGS } from "../../src/plugin/settings";
 import { DIMENSION_FITS, KEEL_DUMMIES, type DimensionFit, type Predictor } from "../../src/core/boatFits";
 import type { Valued } from "../../src/core/provenance";
 import { degToRad } from "../../src/core/units";
@@ -38,6 +39,11 @@ const estimatedFrom = (v: Valued<unknown>): string => (v.provenance.kind === "es
 describe("boat formulas", () => {
   it("computes the IMO roll period", () => {
     expect(imoRollPeriodS(3.3, 1.68, 8.46, 1)).toBeCloseTo(2.736, 3);
+  });
+
+  it("matches a measured yacht's roll period with the default GM of 0.5 m", () => {
+    // Van de Stadt 34, free roll decay with the rig up: 3.82 s (Klaka, CMST Curtin Report 2000-21).
+    expect(imoRollPeriodS(3.3, 1.85, 8.0, DEFAULT_SETTINGS.boat.assumedGmM)).toBeCloseTo(3.82, 1);
   });
 
   it("computes the capsize screening formula", () => {

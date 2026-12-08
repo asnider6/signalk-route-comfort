@@ -206,7 +206,7 @@ describe("settingsSchema", () => {
     expect(boat.properties).toHaveProperty("draftM");
     expect(boat.properties.keelType.enum).toEqual(["fin", "bulb", "wing", "long", "lifting"]);
     expect(boat.properties.designCategory.enum).toEqual(["A", "B", "C", "D"]);
-    expect(boat.properties.assumedGmM.default).toBe(1);
+    expect(boat.properties.assumedGmM.default).toBe(0.5);
     expect(SCHEMA.properties.writeFreeboard.title).toBe("Allow drawing an assessed departure on the chart (Freeboard notes and regions)");
   });
 

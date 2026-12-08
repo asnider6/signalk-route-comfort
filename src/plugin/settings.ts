@@ -108,7 +108,10 @@ export interface PluginSettings {
     designCategory?: DesignCategory;
     /** A model from data/sailboats.json that fills any figure not entered here or in Signal K. */
     model?: string;
-    /** Metacentric height used to estimate a roll period nobody entered. */
+    /**
+     * Metacentric height used to estimate a roll period nobody entered. The default 0.5 m is an effective value: it
+     * makes the ship formula match a yacht measured with its rig up, so it also stands in for the mast's roll inertia.
+     */
     assumedGmM: number;
     /** An ORC/OpenCPN CSV polar; without one the boat sails at fallbackSpeedKn. */
     polarPath?: string;
@@ -144,7 +147,7 @@ export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
   boat: Object.freeze({
     fallbackSpeedKn: 5,
     minSailSpeedKn: 3,
-    assumedGmM: 1,
+    assumedGmM: 0.5,
     sailPlan: Object.freeze({ minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true }),
   }),
   tolerance: Object.freeze({ preset: "moderate" }),
@@ -493,7 +496,8 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
         assumedGmM: num("Assumed metacentric height GM (m)", {
           default: DEFAULT_SETTINGS.boat.assumedGmM,
           exclusiveMinimum: 0,
-          description: "Used to estimate the roll period when you have not entered one.",
+          description:
+            "Used to estimate the roll period when you have not entered one. The default 0.5 m matches a measured 34 ft yacht with its rig up; timing the roll at the dock is better.",
         }),
         polarPath: {
           type: "string",
