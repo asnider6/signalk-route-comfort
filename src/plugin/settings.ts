@@ -56,6 +56,7 @@ const TITLES: Record<keyof Thresholds, string> = {
   crossSeaMinAngleRad: "Cross sea: smallest angle between systems",
   rollWindow: "Roll resonance window (fraction of the roll period)",
   rollModerateWindowFactor: "Roll resonance moderate: window as a multiple of the high window",
+  rollEstimateUncertainty: "Roll resonance: uncertainty of an estimated roll period (fraction)",
   minSystemHsM: "Ignore wave systems smaller than (m)",
   motionMinHsM: "Motion words: smallest wave system that counts (m)",
   ridingWithWavesEpsilon: "Riding with the waves: speed match tolerance (fraction)",

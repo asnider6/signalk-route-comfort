@@ -76,6 +76,12 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
       "Rolling is moderate when the encounter period is within this many times the roll resonance window of the roll period (2 is twice as wide).",
     basis: "Judgement",
   },
+  rollEstimateUncertainty: {
+    meaning:
+      "When the roll period is estimated rather than timed, both roll windows widen by this fraction, added as an independent error: 0.25 turns ±20% and ±40% into about ±32% and ±47%. 0 turns the widening off.",
+    basis:
+      "Judgement: the ship formula behind the estimate was 30% short of the one yacht with a measured roll period, before the assumed GM was calibrated to it",
+  },
   motionMinHsM: {
     meaning:
       "A wave system at least this high is big enough to name in the on-board description's motion words (pitching, corkscrewing, surging). It only chooses words: nothing is rated from it.",

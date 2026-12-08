@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { MODERATE, RETIRED_THRESHOLDS, resolveThresholds, SCALED_KEYS, type Thresholds } from "../../src/core/thresholds";
+import { MODERATE, RETIRED_THRESHOLDS, resolveThresholds, rollWindows, SCALED_KEYS, type Thresholds } from "../../src/core/thresholds";
 import { degToRad, knToMps } from "../../src/core/units";
+
+describe("rollWindows", () => {
+  it("uses the windows as set for a roll period timed at the dock", () => {
+    expect(rollWindows(MODERATE, false)).toEqual({ high: 0.2, moderate: 0.4 });
+  });
+
+  it("widens both windows by the estimate's uncertainty, added as an independent error", () => {
+    const w = rollWindows(MODERATE, true);
+    expect(w.high).toBeCloseTo(Math.hypot(0.2, 0.25), 12);
+    expect(w.moderate).toBeCloseTo(Math.hypot(0.4, 0.25), 12);
+  });
+
+  it("leaves an estimate's windows alone when the uncertainty is 0", () => {
+    expect(rollWindows(resolveThresholds("moderate", { rollEstimateUncertainty: 0 }), true)).toEqual({ high: 0.2, moderate: 0.4 });
+  });
+
+  it("is the same in every preset: the uncertainty is about the estimate, not the crew", () => {
+    expect(resolveThresholds("conservative").rollEstimateUncertainty).toBe(0.25);
+    expect(resolveThresholds("bold").rollEstimateUncertainty).toBe(0.25);
+  });
+});
 
 describe("MODERATE", () => {
   it("uses the wind and gust limits in m/s", () => {
@@ -23,6 +44,7 @@ describe("MODERATE", () => {
       ridingWithWavesEpsilon: 0.1,
       motionMinHsM: 1,
       rollModerateWindowFactor: 2,
+      rollEstimateUncertainty: 0.25,
     });
     expect(MODERATE.crossSeaMinAngleRad).toBeCloseTo(degToRad(60), 12);
   });
@@ -197,6 +219,7 @@ describe("resolveThresholds", () => {
           "surfSpeedRatio",
           "rollWindow",
           "rollModerateWindowFactor",
+          "rollEstimateUncertainty",
           "minSystemHsM",
           "motionMinHsM",
           "ridingWithWavesEpsilon",

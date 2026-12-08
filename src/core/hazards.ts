@@ -6,7 +6,7 @@
 import { CATEGORY_LIMITS } from "./boat";
 import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "./format";
-import type { Thresholds } from "./thresholds";
+import { rollWindows, type Thresholds } from "./thresholds";
 import type { WaveKind } from "./types";
 
 export type HazardSeverity = "caution" | "warning";
@@ -185,9 +185,10 @@ const broachingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Ha
 const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const te = w.encounterPeriodS;
   const roll = r.boat.rollPeriodS;
-  const synchronous = te !== null && isBeamOrQuarter(w) && Math.abs(te - roll.value) <= t.rollWindow * roll.value;
-  const parametric = te !== null && Math.abs(te - roll.value / 2) <= (t.rollWindow * roll.value) / 2;
   const isEstimated = roll.provenance.kind === "estimated";
+  const window = rollWindows(t, isEstimated).high;
+  const synchronous = te !== null && isBeamOrQuarter(w) && Math.abs(te - roll.value) <= window * roll.value;
+  const parametric = te !== null && Math.abs(te - roll.value / 2) <= (window * roll.value) / 2;
   // Rolling only threatens a knockdown in seas big enough to cause one: the same size floor as breaking seas.
   const bigEnough = w.largestWaveM >= t.knockdownLoaRatio * r.boat.loaM.value;
   return te === null || w.steepness < t.breakingSteepness || !bigEnough || !(synchronous || parametric)
@@ -195,12 +196,12 @@ const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haza
     : {
         kind: "heavyRolling",
         severity: isEstimated ? "caution" : "warning",
-        reason: `${where(w)}: encounter period ${fmtS(te)} is within ${Math.round(t.rollWindow * 100)}% of ${
+        reason: `${where(w)}: encounter period ${fmtS(te)} is within ${Math.round(window * 100)}% of ${
           synchronous
             ? `the roll period ${fmtS(roll.value)} (synchronous rolling)`
             : `half the roll period ${fmtS(roll.value / 2)} (parametric rolling)`
         }, in a steep sea (${fmtSteep(w.steepness)}, largest wave about ${fmtM(w.largestWaveM)}, at least ${Math.round(t.knockdownLoaRatio * 100)}% of the boat's length)${
-          isEstimated ? " (roll period estimated; time it at the dock)" : ""
+          isEstimated ? " (window wider because the roll period is estimated; time it at the dock)" : ""
         } (adapted from ships)`,
         wave: w.kind,
       };

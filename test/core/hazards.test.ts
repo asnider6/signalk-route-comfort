@@ -225,7 +225,7 @@ describe("evaluateHazards: heavy rolling", () => {
   it("cautions when the roll period is estimated", () => {
     const h = ofKind("heavyRolling", beam);
     expect(h?.severity).toBe("caution");
-    expect(h?.reason).toContain("roll period estimated; time it at the dock");
+    expect(h?.reason).toContain("roll period is estimated; time it at the dock");
     expect(h?.reason).toContain("adapted from ships");
     expect(h?.reason).toContain("largest wave about 4.7 m");
   });
@@ -243,6 +243,18 @@ describe("evaluateHazards: heavy rolling", () => {
   it("needs a sea big enough to knock the boat down: small resonant chop is discomfort, not a hazard", () => {
     // 1.2 m at 2.8 s is steep and matches the estimated 2.7 s roll period, but its largest wave is about 2.2 m.
     expect(ofKind("heavyRolling", { waves: [wave(1.2, 2.8, 90)] })).toBeUndefined();
+  });
+
+  it("widens the window when the roll period is estimated: a sea 30% off still cautions, and says why", () => {
+    // 4 m at 7.8 s on the beam: 30% off the estimated 6 s, steep (0.042) and big (largest wave about 7.4 m).
+    const h = ofKind("heavyRolling", { boat: slowRoller, waves: [wave(4, 7.8, 90)] });
+    expect(h?.severity).toBe("caution");
+    expect(h?.reason).toContain("within 32% of the roll period");
+    expect(h?.reason).toContain("wider because the roll period is estimated");
+  });
+
+  it("keeps the 20% window when the roll period was entered", () => {
+    expect(ofKind("heavyRolling", { boat: { ...PS37_PROFILE, rollPeriodS: entered(6) }, waves: [wave(4, 7.8, 90)] })).toBeUndefined();
   });
 
   it("catches parametric rolling at half the roll period from any angle", () => {

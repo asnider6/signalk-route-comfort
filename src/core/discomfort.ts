@@ -8,7 +8,7 @@ import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { fmtDeg, fmtHz, fmtM, fmtS, sideLabel, waveLabel } from "./format";
 import { SEASICK_SOURCE, seasickPct, verticalAccelRmsMps2, wfWeight } from "./seasickness";
 import type { SailAtSegment } from "./sailPlan";
-import type { Thresholds } from "./thresholds";
+import { rollWindows, type Thresholds } from "./thresholds";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
 export type DiscomfortKind = "seasickness" | "slamming" | "roll" | "heel" | "confusedSea";
@@ -176,25 +176,25 @@ interface RollCandidate {
 
 const roll = withWaves("roll", (waves, r, t) => {
   const rollPeriod = r.boat.rollPeriodS;
-  const estimated = rollPeriod.provenance.kind === "estimated" ? " (roll period estimated; time it at the dock)" : "";
+  const isEstimated = rollPeriod.provenance.kind === "estimated";
+  const estimated = isEstimated ? " (roll period estimated; time it at the dock)" : "";
+  const windows = rollWindows(t, isEstimated);
+  const windowsText = `high within ${Math.round(windows.high * 100)}%, moderate within ${Math.round(windows.moderate * 100)}%${
+    isEstimated ? ", wider because the roll period is estimated; time it at the dock" : ""
+  }`;
   const resonance = waves.flatMap((w): readonly RollCandidate[] => {
     const te = w.encounterPeriodS;
     if (te === null || !isBeamOrQuarter(w)) return [];
     const off = Math.abs(te - rollPeriod.value);
     const pctOff = Math.round((off / rollPeriod.value) * 100);
-    const level: Level =
-      off <= t.rollWindow * rollPeriod.value
-        ? "high"
-        : off <= t.rollModerateWindowFactor * t.rollWindow * rollPeriod.value
-          ? "moderate"
-          : "none";
+    const level: Level = off <= windows.high * rollPeriod.value ? "high" : off <= windows.moderate * rollPeriod.value ? "moderate" : "none";
     return level === "none"
       ? []
       : [
           {
             level,
             judgement: false,
-            reason: `${where(w)}: encounter period ${fmtS(te)} is ${pctOff}% from the ${fmtS(rollPeriod.value)} roll period (high within ${Math.round(t.rollWindow * 100)}%, moderate within ${Math.round(t.rollModerateWindowFactor * t.rollWindow * 100)}%)${estimated}`,
+            reason: `${where(w)}: encounter period ${fmtS(te)} is ${pctOff}% from the ${fmtS(rollPeriod.value)} roll period (${windowsText})`,
           },
         ];
   });

@@ -15,6 +15,7 @@ import type { SailAtSegment } from "../../src/core/sailPlan";
 import { MODERATE, resolveThresholds, type Thresholds } from "../../src/core/thresholds";
 import type { WaveKind, WaveSystem } from "../../src/core/types";
 import { degToRad, knToMps, radToDeg } from "../../src/core/units";
+import { entered } from "../../src/core/provenance";
 import { PS37_PROFILE, record, sailFor, type RecordOverrides } from "../helpers/records";
 
 /** Rated with the sail the default plan requires, as the pipeline does before smoothing. */
@@ -242,6 +243,27 @@ describe("slamming", () => {
 
 describe("roll", () => {
   const beam = (te: number) => wave(1, te, 90);
+  /** The test boat with its roll period timed at the dock, so the windows are the plain ±20% and ±40%. */
+  const timed: RecordOverrides["boat"] = { ...PS37_PROFILE, rollPeriodS: entered(ROLL_S) };
+
+  describe("with an estimated roll period", () => {
+    it("widens the high window, so a sea 30% off the estimate still reads high and says why", () => {
+      const d = of("roll", { waves: [beam(1.3 * ROLL_S)] });
+      expect(d.level).toBe("high");
+      expect(d.reason).toContain("high within 32%, moderate within 47%, wider because the roll period is estimated");
+    });
+
+    it("widens the moderate window to 47%", () => {
+      expect(of("roll", { waves: [beam(1.45 * ROLL_S)] }).level).toBe("moderate");
+      expect(of("roll", { waves: [beam(1.5 * ROLL_S)] }).level).toBe("none");
+    });
+
+    it("keeps the plain windows when the roll period was timed", () => {
+      const d = of("roll", { boat: timed, waves: [beam(1.3 * ROLL_S)] });
+      expect(d.level).toBe("moderate");
+      expect(d.reason).toContain("(high within 20%, moderate within 40%)");
+    });
+  });
 
   it("is high when a beam sea is at the roll period", () => {
     const d = of("roll", { waves: [beam(ROLL_S)] });
@@ -285,24 +307,24 @@ describe("roll", () => {
     });
   });
 
-  it("is moderate at 1.3 x the roll period, none at 2 x", () => {
-    expect(of("roll", { waves: [beam(1.3 * ROLL_S)] }).level).toBe("moderate");
-    expect(of("roll", { waves: [beam(1.5 * ROLL_S)] }).level).toBe("none");
-    const far = of("roll", { waves: [beam(2 * ROLL_S)] });
+  it("is moderate at 1.3 x a timed roll period, none at 2 x", () => {
+    expect(of("roll", { boat: timed, waves: [beam(1.3 * ROLL_S)] }).level).toBe("moderate");
+    expect(of("roll", { boat: timed, waves: [beam(1.5 * ROLL_S)] }).level).toBe("none");
+    const far = of("roll", { boat: timed, waves: [beam(2 * ROLL_S)] });
     expect(far.level).toBe("none");
     expect(far.reason).toContain("No beam or quarter seas near the roll period");
   });
 
   it("takes the moderate band from rollModerateWindowFactor: 3 widens it, 1 leaves no band beyond high", () => {
-    const r = record({ waves: [beam(1.5 * ROLL_S)] });
+    const r = record({ boat: timed, waves: [beam(1.5 * ROLL_S)] });
     expect(rate(r, resolveThresholds("moderate", { rollModerateWindowFactor: 3 })).roll.level).toBe("moderate");
     expect(rate(r, MODERATE).roll.level).toBe("none");
-    const edge = record({ waves: [beam(1.3 * ROLL_S)] });
+    const edge = record({ boat: timed, waves: [beam(1.3 * ROLL_S)] });
     expect(rate(edge, resolveThresholds("moderate", { rollModerateWindowFactor: 1 })).roll.level).toBe("none");
   });
 
   it("says the moderate window in the reason from the threshold", () => {
-    const r = record({ waves: [beam(1.5 * ROLL_S)] });
+    const r = record({ boat: timed, waves: [beam(1.5 * ROLL_S)] });
     const d = rate(r, resolveThresholds("moderate", { rollModerateWindowFactor: 3 })).roll;
     expect(d.reason).toContain("moderate within 60%");
   });

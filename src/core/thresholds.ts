@@ -20,6 +20,8 @@ export interface Thresholds {
   rollWindow: number;
   /** Moderate rolling when Te is within this multiple of rollWindow (it is high within rollWindow itself). */
   rollModerateWindowFactor: number;
+  /** How far an estimated roll period may be from the boat's real one, as a fraction (0.25 is ±25%). Widens the roll windows. */
+  rollEstimateUncertainty: number;
   minSystemHsM: number;
   /** A system this tall is big enough to mention in the motion words. Only chooses words; nothing is rated from it. */
   motionMinHsM: number;
@@ -82,6 +84,7 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   crossSeaMinAngleRad: degToRad(60),
   rollWindow: 0.2,
   rollModerateWindowFactor: 2,
+  rollEstimateUncertainty: 0.25,
   minSystemHsM: 0.3,
   motionMinHsM: 1,
   ridingWithWavesEpsilon: 0.1,
@@ -159,6 +162,22 @@ export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
   "wetAwsMps",
   "wetMinHsM",
 ] as const);
+
+/** The roll resonance windows, as fractions of the roll period: high within `high`, moderate within `moderate`. */
+export interface RollWindows {
+  readonly high: number;
+  readonly moderate: number;
+}
+
+/**
+ * The roll windows for a boat. When the roll period is only estimated, each window widens by the estimate's
+ * uncertainty, added as an independent error (root-sum-square), so resonance at the boat's real period is not missed
+ * without flagging every beam sea.
+ */
+export const rollWindows = (t: Thresholds, estimated: boolean): RollWindows => {
+  const widen = (w: number): number => (estimated ? Math.hypot(w, t.rollEstimateUncertainty) : w);
+  return { high: widen(t.rollWindow), moderate: widen(t.rollModerateWindowFactor * t.rollWindow) };
+};
 
 const PRESET_FACTOR: Record<Preset, number> = { conservative: 0.75, moderate: 1, bold: 1.25 };
 
