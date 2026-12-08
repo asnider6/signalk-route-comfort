@@ -63,6 +63,21 @@ describe("describeOnBoard: sentence 1", () => {
     expect(describeRecord(r)).toMatch(/^Motoring; no wind forecast here\./);
   });
 
+  it("opens a motoring segment with the wind and the apparent wind, no point of sail and no heel", () => {
+    const r = { ...record({ wind: { twsMps: knToMps(12), twdRad: degToRad(30) } }), mode: "motoring" as const };
+    const aws = fmtKn(r.wind?.awsMps ?? Number.NaN);
+    expect(describeRecord(r)).toMatch(new RegExp(`^Motoring in 12 kn \\(Beaufort 4\\), apparent ${aws}\\. `));
+  });
+
+  it("says gusting only when the gust is above the wind, and nothing when there is no gust", () => {
+    const text = (gustKn: number | null): string =>
+      describeOf({ wind: { twsMps: knToMps(10), twdRad: degToRad(90), gustMps: gustKn === null ? null : knToMps(gustKn) } });
+    expect(text(null)).not.toContain("gusting");
+    expect(text(8)).not.toContain("gusting");
+    expect(text(10.5)).toContain("in 10 kn gusting 11 kn");
+    expect(text(16)).toContain("in 10 kn gusting 16 kn");
+  });
+
   it("says there is no wind forecast when sailing without wind", () => {
     expect(describeOf({ wind: { twsMps: null, twdRad: null } })).toMatch(/^No wind forecast here\./);
   });
