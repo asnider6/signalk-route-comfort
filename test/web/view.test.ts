@@ -330,7 +330,8 @@ describe("segmentRows", () => {
     expect([...new Set(working.map((w) => w.group))]).toEqual(["Wind", "Waves", "Boat", "Sail", "Envelope"]);
     expect(working.every((w) => w.provenance !== "" && w.value !== "")).toBe(true);
     const roll = working.find((w) => w.group === "Boat" && w.label === "Roll period");
-    expect(roll?.provenance.startsWith("estimated")).toBe(true);
+    expect(roll?.provenance).toMatch(/^estimated with IMO A.562 /);
+    expect(roll?.provenance.match(/estimated/g)).toHaveLength(1);
     expect(working.find((w) => w.group === "Boat" && w.label === "Waterline length")).toMatchObject({
       value: "8.46 m",
       provenance: "settings",

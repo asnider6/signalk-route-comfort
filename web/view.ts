@@ -361,7 +361,8 @@ const provenanceText = (p: Provenance): string => {
     case "model":
       return `${p.model} listing`;
     case "estimated":
-      return `estimated: ${p.from}`;
+      // Each estimate's text already says how it was estimated ("estimated with IMO A.562 from ...").
+      return p.from;
   }
 };
 
