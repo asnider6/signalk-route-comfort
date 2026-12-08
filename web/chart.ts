@@ -126,8 +126,8 @@ export interface SailLane {
 /** The strip's drawing width; the lanes scale to fit. */
 export const STRIP_WIDTH = 600;
 
-const DEEPEST_SAIL_CLASS = 3;
-/** Steps past the fourth reuse the three marked patterns in turn, so no step looks like the one before it. */
+const DEEPEST_SAIL_CLASS = 5;
+/** Six patterns, one per step; past the sixth the marked ones repeat in turn, so no step looks like the one before it. */
 const sailClass = (step: number): string => `sail-${step <= DEEPEST_SAIL_CLASS ? step : 1 + ((step - 1) % DEEPEST_SAIL_CLASS)}`;
 
 /** The sail step carried on each segment. Motoring is told apart from unknown wind, which stays hatched. */

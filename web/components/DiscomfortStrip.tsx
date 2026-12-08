@@ -10,11 +10,14 @@ const LANE_HEIGHT = 16;
 const LOW_MARK_HEIGHT = 3;
 const SAIL_MARK_HEIGHT = 3;
 /** The sail lane's patterns in words: depth is shown by pattern as well as colour. */
+const SAIL_PATTERN_COUNT = 6;
 const SAIL_PATTERN: Readonly<Record<string, string>> = {
   "sail-0": "plain",
   "sail-1": "bottom line",
   "sail-2": "stripes",
   "sail-3": "grid",
+  "sail-4": "stripes and bottom line",
+  "sail-5": "solid dark",
 };
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
@@ -91,13 +94,17 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
               )}
               {c.className === "sail-2" && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
               {c.className === "sail-3" && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === "sail-4" && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === "sail-4" && (
+                <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />
+              )}
               <title>{`${sail.label}: ${c.label}`}</title>
             </g>
           ))}
         </svg>
       </div>
       <ul class="legend" aria-label="Sail steps">
-        {/* Keyed by position: steps past the fourth reuse a class. */}
+        {/* Keyed by position: steps past the sixth reuse a class. */}
         {sail.steps.map((s, i) => (
           <li key={i} class={s.className}>
             <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? "solid"})
@@ -106,6 +113,7 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
         <li class="sail-motoring">
           <span class="swatch" aria-hidden="true" /> motoring (empty)
         </li>
+        {sail.steps.length > SAIL_PATTERN_COUNT && <li class="legend-note">Patterns repeat past the sixth step.</li>}
       </ul>
       <div class="lane-row">
         <span class="lane-label">Hazards</span>

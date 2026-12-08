@@ -126,11 +126,11 @@ describe("sailLane", () => {
     expect(lane.cells.every((c) => !/green/.test(c.className))).toBe(true);
   });
 
-  it("cycles the patterns past the fourth step, so no step looks like the one before it", () => {
+  it("cycles the patterns past the sixth step, so no step looks like the one before it", () => {
     const ladder = ["A", "B", "C", "D", "E", "F", "G", "H"].map((name, i) => ({ name, areaFraction: 1 - i * 0.1 }));
     const d = { ...planned([0, 1, 2, 3]), sailPlan: { ...base.sailPlan, steps: ladder, carried: [0, 1, 2, 3, 4, 5, 6, 7] } };
     const classes = sailLane({ ...d, segments: [...d.segments, ...d.segments] }, 100).cells.map((c) => c.className);
-    expect(classes).toEqual(["sail-0", "sail-1", "sail-2", "sail-3", "sail-1", "sail-2", "sail-3", "sail-1"]);
+    expect(classes).toEqual(["sail-0", "sail-1", "sail-2", "sail-3", "sail-4", "sail-5", "sail-1", "sail-2"]);
     expect(sailLane(d, 100).steps.map((s) => s.className)).toEqual(classes);
     expect(classes.slice(1).every((c, i) => c !== classes[i])).toBe(true);
   });
