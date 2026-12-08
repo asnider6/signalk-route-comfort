@@ -349,7 +349,22 @@ describe("DiscomfortStrip", () => {
     expect(gap?.querySelector("title")?.textContent).toBe("Hazards: unknown");
     expect(container.querySelectorAll("svg.hazard-lane .hazard-gap")).toHaveLength(1);
     expect(container.querySelectorAll("svg.hazard-lane .hazard-mark")).toHaveLength(1);
-    expect(container.querySelector("svg.hazard-lane")?.getAttribute("aria-label")).toBe("Hazards by segment");
+    expect(container.querySelector("svg.hazard-lane")?.getAttribute("aria-label")).toBe(
+      "Hazards by segment: 1 none, 2 unknown, 3 warning strong wind",
+    );
+  });
+
+  it("draws the lanes without a stretching viewBox, so patterns keep their size at any width", () => {
+    const { container } = render(strip(run(T0, [calm(), rated({ heel: "high" })])));
+    for (const svg of container.querySelectorAll("svg.lane, svg.hazard-lane")) {
+      expect(svg.getAttribute("viewBox")).toBeNull();
+      expect(svg.getAttribute("preserveAspectRatio")).toBeNull();
+    }
+    const cells = [...container.querySelectorAll('svg.lane[data-kind="heel"] .cell')];
+    expect(cells.map((c) => [c.getAttribute("x"), c.getAttribute("width")])).toEqual([
+      ["0.000%", "50.000%"],
+      ["50.000%", "50.000%"],
+    ]);
   });
 
   it('names every pattern in a legend, with plain "unknown"', () => {

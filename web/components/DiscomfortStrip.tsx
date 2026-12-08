@@ -6,9 +6,16 @@ export interface DiscomfortStripProps {
 }
 
 const WIDTH = STRIP_WIDTH;
-const LANE_HEIGHT = 16;
 const LOW_MARK_HEIGHT = 3;
 const SAIL_MARK_HEIGHT = 3;
+const TICK_WIDTH = 4;
+
+/**
+ * Geometry is in chart units (0 to STRIP_WIDTH) but drawn as percentages of the lane, with no viewBox, so the lane can
+ * be any width and the patterns keep their size instead of stretching with it.
+ */
+const pct = (v: number): string => `${((v / WIDTH) * 100).toFixed(3)}%`;
+const FULL = "100%";
 /** The sail lane's patterns in words: depth is shown by pattern as well as colour. */
 const SAIL_PATTERN_COUNT = 6;
 const SAIL_PATTERN: Readonly<Record<string, string>> = {
@@ -34,7 +41,7 @@ const LEGEND = [
  * is crosshatched too, so it never reads as checked and clear.
  */
 export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
-  const { lanes, hazards, gaps } = discomfortLanes(departure.segments, WIDTH);
+  const { lanes, hazards, gaps, hazardSummary } = discomfortLanes(departure.segments, WIDTH);
   const sail = sailLane(departure, WIDTH);
   return (
     <figure class="strip" aria-label="Discomfort over time">
@@ -63,20 +70,13 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
       {lanes.map((lane) => (
         <div class="lane-row" key={lane.kind}>
           <span class="lane-label">{lane.label}</span>
-          <svg
-            class="lane"
-            data-kind={lane.kind}
-            role="img"
-            aria-label={lane.summary}
-            viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`}
-            preserveAspectRatio="none"
-          >
+          <svg class="lane" data-kind={lane.kind} role="img" aria-label={lane.summary}>
             {lane.cells.map((c, i) => (
               <g key={i} class={`level-${c.level}`}>
-                <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
-                {c.level === "low" && <rect class="cell-low" x={c.x} y={0} width={c.width} height={LOW_MARK_HEIGHT} />}
-                {c.level === "moderate" && <rect class="cell-moderate" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
-                {c.level === "high" && <rect class="cell-high" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+                <rect class="cell" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />
+                {c.level === "low" && <rect class="cell-low" x={pct(c.x)} y={0} width={pct(c.width)} height={LOW_MARK_HEIGHT} />}
+                {c.level === "moderate" && <rect class="cell-moderate" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
+                {c.level === "high" && <rect class="cell-high" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
                 <title>{`${lane.label}: ${c.level}`}</title>
               </g>
             ))}
@@ -85,18 +85,32 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
       ))}
       <div class="lane-row">
         <span class="lane-label">{sail.label}</span>
-        <svg class="lane sail-lane" role="img" aria-label={sail.summary} viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`} preserveAspectRatio="none">
+        <svg class="lane sail-lane" role="img" aria-label={sail.summary}>
           {sail.cells.map((c, i) => (
             <g key={i} class={c.className}>
-              <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
+              <rect class="cell" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />
               {c.className === "sail-1" && (
-                <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />
+                <rect
+                  class="cell-sail-1"
+                  x={pct(c.x)}
+                  y={FULL}
+                  width={pct(c.width)}
+                  height={SAIL_MARK_HEIGHT}
+                  transform={`translate(0 -${SAIL_MARK_HEIGHT})`}
+                />
               )}
-              {c.className === "sail-2" && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
-              {c.className === "sail-3" && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
-              {c.className === "sail-4" && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === "sail-2" && <rect class="cell-sail-stripes" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
+              {c.className === "sail-3" && <rect class="cell-sail-grid" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
+              {c.className === "sail-4" && <rect class="cell-sail-stripes" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}
               {c.className === "sail-4" && (
-                <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />
+                <rect
+                  class="cell-sail-1"
+                  x={pct(c.x)}
+                  y={FULL}
+                  width={pct(c.width)}
+                  height={SAIL_MARK_HEIGHT}
+                  transform={`translate(0 -${SAIL_MARK_HEIGHT})`}
+                />
               )}
               <title>{`${sail.label}: ${c.label}`}</title>
             </g>
@@ -117,22 +131,23 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
       </ul>
       <div class="lane-row">
         <span class="lane-label">Hazards</span>
-        <svg
-          class="hazard-lane"
-          role="img"
-          aria-label="Hazards by segment"
-          viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`}
-          preserveAspectRatio="none"
-        >
+        <svg class="hazard-lane" role="img" aria-label={hazardSummary}>
           {gaps.map((g, i) => (
             <g key={`gap-${i}`} class="hazard-gap level-unknown">
-              <rect class="cell" x={g.x} y={0} width={g.width} height={LANE_HEIGHT} />
+              <rect class="cell" x={pct(g.x)} y={0} width={pct(g.width)} height={FULL} />
               <title>Hazards: unknown</title>
             </g>
           ))}
           {hazards.map((h, i) => (
             <g key={i} class={`hazard-mark hazard-${h.severity}`}>
-              <rect x={Math.min(h.x, WIDTH - 4)} y={0} width={4} height={LANE_HEIGHT} />
+              {/* A tick at the very end is drawn inside the lane, ending at its edge. */}
+              <rect
+                x={h.x >= WIDTH - TICK_WIDTH ? FULL : pct(h.x)}
+                y={0}
+                width={TICK_WIDTH}
+                height={FULL}
+                transform={h.x >= WIDTH - TICK_WIDTH ? `translate(-${TICK_WIDTH} 0)` : undefined}
+              />
               <title>{h.title}</title>
             </g>
           ))}

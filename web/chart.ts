@@ -56,6 +56,16 @@ const laneSummary = (label: string, levels: readonly { readonly number: number; 
           .join(", ")
   }`;
 
+/** One segment's hazards in words: 'none', 'unknown' over a gap (never none where a check could not run), or each with its severity. */
+const hazardWords = (s: SegmentReport): string => {
+  const hazards = segmentHazards(s);
+  return hazards.length > 0
+    ? hazards.map((h) => `${h.severity} ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? " on the other tack" : ""}`).join(" and ")
+    : isForecastGap(s)
+      ? "unknown"
+      : "none";
+};
+
 /**
  * Time maps linearly across `width`, from the first start to the last end. A segment with no forecast has level
  * `unknown` in every lane: a gap is never drawn as the lowest level.
@@ -63,7 +73,13 @@ const laneSummary = (label: string, levels: readonly { readonly number: number; 
 export function discomfortLanes(
   segments: readonly SegmentReport[],
   width: number,
-): { readonly lanes: readonly Lane[]; readonly hazards: readonly HazardMark[]; readonly gaps: readonly GapSpan[] } {
+): {
+  readonly lanes: readonly Lane[];
+  readonly hazards: readonly HazardMark[];
+  readonly gaps: readonly GapSpan[];
+  /** The hazard lane in words for a screen reader: 'Hazards by segment: segments 1–3 none, 4 warning heavy rolling'. */
+  readonly hazardSummary: string;
+} {
   const starts = segments.map((s) => Date.parse(s.startTime));
   const t0 = Math.min(...starts);
   const span = Math.max(...segments.map((s) => Date.parse(s.endTime))) - t0;
@@ -95,6 +111,10 @@ export function discomfortLanes(
         ? [...spans.slice(0, -1), { x: last.x, width: oneDp(end - last.x) }]
         : [...spans, { x: start, width: oneDp(end - start) }];
     }, []),
+    hazardSummary: laneSummary(
+      "Hazards",
+      segments.map((s) => ({ number: s.index + 1, level: hazardWords(s) })),
+    ),
     hazards: segments.flatMap((s) =>
       segmentHazards(s).map((h) => ({
         x: x(Date.parse(s.startTime)),

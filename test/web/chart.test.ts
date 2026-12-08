@@ -46,6 +46,16 @@ describe("discomfortLanes", () => {
     expect(hazards[0]?.title).toContain("Following 3.1 m sea at 6.2 s, surf-riding speed 8.4 kn");
   });
 
+  it("says the hazard lane in words: none, unknown over a gap, or the hazard with its severity", () => {
+    const rolling = hazard("warning", "heavyRolling");
+    const { hazardSummary } = discomfortLanes(run(T0, [calm(), calm(), "noForecast", rated({ hazards: [rolling] })]), 400);
+    expect(hazardSummary).toBe("Hazards by segment: segments 1–2 none, 3 unknown, 4 warning heavy rolling");
+  });
+
+  it("says no segments for an empty passage", () => {
+    expect(discomfortLanes([], 400).hazardSummary).toBe("Hazards by segment: no segments");
+  });
+
   it("returns the forecast gaps as spans, merging neighbours, so the hazard lane can say unknown over them", () => {
     const allUnknown = rated({
       levels: { seasickness: "unknown", slamming: "unknown", roll: "unknown", heel: "unknown", confusedSea: "unknown" },
