@@ -1,9 +1,12 @@
 /**
- * Saved assessments: one JSON file per assessment, named by its UUID, newest `maxKept` kept.
- * Small enough for a Raspberry Pi: at most a few dozen files, read on demand.
+ * Saved assessments: one gzipped JSON file per assessment, named by its UUID, newest `maxKept` kept.
+ * Small enough for a Raspberry Pi: at most a few dozen files, read on demand, each about a tenth of its JSON.
+ * Files saved before compression (`<id>.json`) are still read, listed and deleted.
  */
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import { gunzip, gzip } from "node:zlib";
 import type { RouteAssessment } from "../core/assess";
 import type { BoatProfile } from "../core/boat";
 import type { DiscomfortKind } from "../core/discomfort";
@@ -56,7 +59,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Only a UUID ever becomes a file name, so an id can't reach outside the directory. */
 export const isAssessmentId = (id: string): boolean => UUID.test(id);
 
-const isMissing = (e: unknown): boolean => typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT";
+const errorCode = (e: unknown): unknown => (typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined);
+const isMissing = (e: unknown): boolean => errorCode(e) === "ENOENT";
+/** A file that is there but cannot be read as a document: not JSON, or a gzip stream that is cut short or corrupt. */
+const isDamaged = (e: unknown): boolean =>
+  e instanceof SyntaxError || (typeof errorCode(e) === "string" && String(errorCode(e)).startsWith("Z_"));
+
+const COMPRESSED = ".json.gz";
+const PLAIN = ".json";
+const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
+/** By content, not by name: gzip always starts with these two bytes, and JSON never does. */
+const isGzip = (bytes: Buffer): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
+const decode = async (bytes: Buffer): Promise<string> =>
+  isGzip(bytes) ? (await gunzipAsync(bytes)).toString("utf8") : bytes.toString("utf8");
+const idOf = (name: string): string | undefined =>
+  name.endsWith(COMPRESSED) ? name.slice(0, -COMPRESSED.length) : name.endsWith(PLAIN) ? name.slice(0, -PLAIN.length) : undefined;
 
 /** Enough of a shape check that one stray file can't break listing, sorting or pruning. */
 function looksLikeAssessment(doc: unknown): doc is Assessment {
@@ -76,24 +94,31 @@ const savedByOlderVersion = (doc: unknown): boolean => {
 };
 
 export function createStore(dir: string, maxKept = 50, debug: (message: string) => void = () => undefined): AssessmentStore {
-  const file = (id: string): string => join(dir, `${id}.json`);
+  const compressedFile = (id: string): string => join(dir, `${id}${COMPRESSED}`);
+  const plainFile = (id: string): string => join(dir, `${id}${PLAIN}`);
 
-  async function read(id: string): Promise<Assessment | undefined> {
+  /** One file's document: undefined when it is missing or damaged (not ours to judge); anything else is a real failure. */
+  async function parseFile(path: string): Promise<unknown> {
     try {
-      const doc: unknown = JSON.parse(await readFile(file(id), "utf8"));
-      return looksLikeAssessment(doc) ? doc : undefined;
+      return JSON.parse(await decode(await readFile(path))) as unknown;
     } catch (e) {
-      if (isMissing(e) || e instanceof SyntaxError) return undefined;
+      if (isMissing(e) || isDamaged(e)) return undefined;
       throw e;
     }
   }
 
+  /** The compressed file when there is one, else one saved before compression. */
+  const parse = async (id: string): Promise<unknown> => (await parseFile(compressedFile(id))) ?? parseFile(plainFile(id));
+
+  async function read(id: string): Promise<Assessment | undefined> {
+    const doc = await parse(id);
+    return looksLikeAssessment(doc) ? doc : undefined;
+  }
+
   async function ids(): Promise<string[]> {
     try {
-      return (await readdir(dir))
-        .filter((f) => f.endsWith(".json"))
-        .map((f) => f.slice(0, -5))
-        .filter(isAssessmentId);
+      const found = (await readdir(dir)).map(idOf).filter((id): id is string => id !== undefined && isAssessmentId(id));
+      return [...new Set(found)];
     } catch (e) {
       if (isMissing(e)) return [];
       throw e;
@@ -112,26 +137,16 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
    * Files from a newer version are left alone.
    */
   async function removeOtherSchemas(): Promise<void> {
-    const parsed = await Promise.all(
-      (await ids()).map(async (id) => {
-        try {
-          return { id, doc: JSON.parse(await readFile(file(id), "utf8")) as unknown };
-        } catch (e) {
-          // Damaged or already gone: not ours to judge. Anything else is a real failure.
-          if (isMissing(e) || e instanceof SyntaxError) return undefined;
-          throw e;
-        }
-      }),
-    );
-    const stale = parsed.flatMap((p) => (p !== undefined && savedByOlderVersion(p.doc) ? [p.id] : []));
+    const parsed = await Promise.all((await ids()).map(async (id) => ({ id, doc: await parse(id) })));
+    const stale = parsed.flatMap((p) => (savedByOlderVersion(p.doc) ? [p.id] : []));
     await Promise.all(stale.map(remove));
     if (stale.length > 0) debug(`removed ${stale.length} ${stale.length === 1 ? "assessment" : "assessments"} saved by an older version`);
   }
 
-  async function remove(id: string): Promise<boolean> {
-    if (!isAssessmentId(id)) return false;
+  /** True when the file was there to delete. */
+  async function unlinkIfThere(path: string): Promise<boolean> {
     try {
-      await unlink(file(id));
+      await unlink(path);
       return true;
     } catch (e) {
       if (isMissing(e)) return false;
@@ -139,14 +154,22 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
     }
   }
 
+  /** Both forms, so an assessment saved before compression goes too. */
+  async function remove(id: string): Promise<boolean> {
+    if (!isAssessmentId(id)) return false;
+    const removed = await Promise.all([compressedFile(id), plainFile(id)].map(unlinkIfThere));
+    return removed.some(Boolean);
+  }
+
   return {
     async save(a) {
       if (!isAssessmentId(a.id)) throw new Error(`"${a.id}" is not a valid assessment id`);
       await mkdir(dir, { recursive: true });
       // Write then rename, so a power cut never leaves a half-written assessment.
-      const tmp = `${file(a.id)}.tmp`;
-      await writeFile(tmp, JSON.stringify(a));
-      await rename(tmp, file(a.id));
+      const tmp = `${compressedFile(a.id)}.tmp`;
+      await writeFile(tmp, await gzipAsync(JSON.stringify(a)));
+      await rename(tmp, compressedFile(a.id));
+      await unlinkIfThere(plainFile(a.id));
       await removeOtherSchemas();
       const kept = await list();
       for (const old of kept.slice(maxKept)) await remove(old.id);

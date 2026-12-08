@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import type { ResourceProvider, ServerAPI } from "@signalk/server-api";
 import express from "express";
 import request from "supertest";
@@ -91,7 +92,7 @@ describe("start", () => {
     expect(a.routeName).toBe("Shilshole to Neah Bay");
     expect(a.departures[0]?.segments[0]?.start).toEqual(points[0]);
     // Stored under the plugin's data directory.
-    expect(JSON.parse(readFileSync(join(dataDir, "assessments", `${a.id}.json`), "utf8"))).toEqual(a);
+    expect(JSON.parse(gunzipSync(readFileSync(join(dataDir, "assessments", `${a.id}.json.gz`))).toString("utf8"))).toEqual(a);
   });
 
   it("404s a route the server does not have", async () => {

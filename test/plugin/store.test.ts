@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -105,7 +106,7 @@ describe("createStore", () => {
     const a = assessment();
     await store.save(a);
     expect(existsSync(join(dir, `${old.id}.json`))).toBe(false);
-    expect(readdirSync(dir)).toEqual([`${a.id}.json`]);
+    expect(readdirSync(dir)).toEqual([`${a.id}.json.gz`]);
   });
 
   it("removes a document of an older schema version, but leaves a file that does not parse alone", async () => {
@@ -172,5 +173,57 @@ describe("createStore", () => {
     const store = createStore(dir);
     await store.save(assessment({}, 6));
     expect(await store.get(other.id)).toEqual(other);
+  });
+  describe("compressed on disk", () => {
+    it("saves gzip that holds the assessment, smaller than its JSON", async () => {
+      const dir = tempDir();
+      const a = assessment();
+      await createStore(dir).save(a);
+      const bytes = readFileSync(join(dir, `${a.id}.json.gz`));
+      expect([bytes[0], bytes[1]]).toEqual([0x1f, 0x8b]);
+      expect(JSON.parse(gunzipSync(bytes).toString("utf8"))).toEqual(a);
+      expect(bytes.length).toBeLessThan(JSON.stringify(a).length);
+    });
+
+    it("still reads, lists and deletes an uncompressed file saved before compression", async () => {
+      const dir = tempDir();
+      const old = assessment({}, 1);
+      writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));
+      const store = createStore(dir);
+      expect(await store.get(old.id)).toEqual(old);
+      expect((await store.list()).map((x) => x.id)).toEqual([old.id]);
+      expect(await store.delete(old.id)).toBe(true);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+
+    it("replaces an uncompressed copy when it saves the same id, so it is listed once", async () => {
+      const dir = tempDir();
+      const a = assessment();
+      writeFileSync(join(dir, `${a.id}.json`), JSON.stringify(a));
+      const store = createStore(dir);
+      await store.save(a);
+      expect(readdirSync(dir)).toEqual([`${a.id}.json.gz`]);
+      expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
+    });
+
+    it("skips a damaged compressed file instead of failing the list, and leaves it alone", async () => {
+      const dir = tempDir();
+      const damaged = randomUUID();
+      writeFileSync(join(dir, `${damaged}.json.gz`), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02]));
+      const store = createStore(dir);
+      const a = assessment();
+      await store.save(a);
+      expect(await store.get(damaged)).toBeUndefined();
+      expect((await store.list()).map((x) => x.id)).toEqual([a.id]);
+      expect(existsSync(join(dir, `${damaged}.json.gz`))).toBe(true);
+    });
+
+    it("cleans up a compressed document of an older schema on save", async () => {
+      const dir = tempDir();
+      const old = { ...assessment(), schemaVersion: 3 };
+      writeFileSync(join(dir, `${old.id}.json.gz`), gzipSync(JSON.stringify(old)));
+      await createStore(dir).save(assessment());
+      expect(existsSync(join(dir, `${old.id}.json.gz`))).toBe(false);
+    });
   });
 });
