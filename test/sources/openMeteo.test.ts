@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { radToDeg } from "../../src/core/units";
-import { cellKey, createOpenMeteoSource } from "../../src/sources/openMeteo";
+import { cellKey, createOpenMeteoSource, lastIndexAtOrBefore } from "../../src/sources/openMeteo";
 import { fakeFetch, fixture, HOUR, OFFSHORE, PUGET, STRAIT, T0, type Fake } from "../helpers/openMeteoFake";
 
 const WINDOW = { startMs: T0, endMs: T0 + 48 * HOUR };
@@ -15,6 +15,27 @@ describe("cellKey", () => {
   it("rounds to a 0.25° cell", () => {
     expect(cellKey({ lat: 48.4, lon: -126.5 })).toBe(cellKey({ lat: 48.45, lon: -126.6 }));
     expect(cellKey({ lat: 48.4, lon: -126.5 })).not.toBe(cellKey({ lat: 48.3, lon: -126.5 }));
+  });
+});
+
+describe("lastIndexAtOrBefore", () => {
+  const times = [10, 20, 30, 40];
+  it("is -1 before the first time", () => {
+    expect(lastIndexAtOrBefore(times, 9)).toBe(-1);
+  });
+  it("finds a time it lands on exactly", () => {
+    expect(lastIndexAtOrBefore(times, 10)).toBe(0);
+    expect(lastIndexAtOrBefore(times, 30)).toBe(2);
+  });
+  it("finds the earlier of two times it falls between", () => {
+    expect(lastIndexAtOrBefore(times, 25)).toBe(1);
+  });
+  it("finds the last time, on it and after it", () => {
+    expect(lastIndexAtOrBefore(times, 40)).toBe(3);
+    expect(lastIndexAtOrBefore(times, 99)).toBe(3);
+  });
+  it("is -1 for no times", () => {
+    expect(lastIndexAtOrBefore([], 5)).toBe(-1);
   });
 });
 
@@ -280,6 +301,26 @@ describe("createOpenMeteoSource: ECMWF fallback", () => {
     expect(fake.urls.some((u) => u.includes("ecmwf_wam025"))).toBe(false);
     expect(grid.meta.models).toEqual(["meteofrance_wave", "gfs_seamless"]);
     expect(grid.lookup(OFFSHORE, T0)?.combinedHsSource).toBeUndefined();
+  });
+
+  it("keeps the entries filled before one that cannot be read", async () => {
+    const other = { lat: 47.9, lon: -122 };
+    const fake = fakeFetch({ marine: nullMarine });
+    const inner = fake.fetch;
+    // The second location's ECMWF entry has no hourly data.
+    const fetchWithBadSecond = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const res = await inner(input, init);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes("models=ecmwf_wam025")) return res;
+      const body = (await res.json()) as unknown[];
+      return new Response(JSON.stringify([body[0], {}]), { status: 200 });
+    }) as typeof fetch;
+    const grid = await createOpenMeteoSource({ fetch: fetchWithBadSecond, now: () => T0, cacheMinutes: 60 }).prepare(
+      [PUGET, other],
+      WINDOW,
+    );
+    expect(grid.lookup(PUGET, T0)?.combinedHsSource).toBe("ECMWF WAM");
+    expect(grid.lookup(other, T0)?.combinedHsM).toBeNull();
   });
 
   it("keeps the plain no-wave-data result when the fallback request fails", async () => {

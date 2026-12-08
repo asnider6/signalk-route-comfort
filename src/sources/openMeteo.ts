@@ -169,13 +169,20 @@ function lerpWaves(a: WaveSystem[] | null, b: WaveSystem[] | null, f: number): W
   });
 }
 
+/** The index of the last time at or before t in an ascending list, or -1 when every time is later. */
+export const lastIndexAtOrBefore = (times: readonly number[], t: number, lo = 0, hi = times.length - 1): number => {
+  if (lo > hi) return hi;
+  const mid = Math.floor((lo + hi) / 2);
+  return (times[mid] ?? Infinity) <= t ? lastIndexAtOrBefore(times, t, mid + 1, hi) : lastIndexAtOrBefore(times, t, lo, mid - 1);
+};
+
 function at(series: Series, timeMs: number): PointConditions | undefined {
   const { timesMs, hours } = series;
   const first = timesMs[0];
   const last = timesMs[timesMs.length - 1];
   if (first === undefined || last === undefined || timeMs < first || timeMs > last) return undefined;
   // The last hour at or before timeMs.
-  const lo = timesMs.filter((t) => t <= timeMs).length - 1;
+  const lo = lastIndexAtOrBefore(timesMs, timeMs);
   const a = hours[lo];
   const b = hours[Math.min(lo + 1, hours.length - 1)];
   const ta = timesMs[lo] ?? timeMs;
@@ -316,20 +323,31 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       const url = `${MARINE_URL}?${query(where, days)}&hourly=wave_height&models=${FALLBACK_MODEL}`;
       const list = asList(await getJson(deps.fetch, url, FALLBACK_LABEL, timeoutMs));
       if (list.length !== needs.length) return series;
-      const filled = new Map(
-        needs.map((i, j): [number, Series] => {
-          const h = hourlyOf(list[j], FALLBACK_LABEL);
-          const t = times(h, FALLBACK_LABEL);
-          const hs = column(h, "wave_height", t.length);
-          const byTime = new Map(t.map((ms, k) => [ms, hs[k] ?? null]));
-          const s = series[i] as Series;
-          const hours = s.hours.map((hour, k): Hour => {
-            const v = byTime.get(s.timesMs[k] ?? NaN) ?? null;
-            return gap(hour) && v !== null ? { ...hour, combinedHsM: v, combinedHsSource: FALLBACK_LABEL } : hour;
-          });
-          return [i, { ...s, hours }];
-        }),
+      const fillEntry = (i: number, j: number): Series => {
+        const h = hourlyOf(list[j], FALLBACK_LABEL);
+        const t = times(h, FALLBACK_LABEL);
+        const hs = column(h, "wave_height", t.length);
+        const byTime = new Map(t.map((ms, k) => [ms, hs[k] ?? null]));
+        const s = series[i] as Series;
+        const hours = s.hours.map((hour, k): Hour => {
+          const v = byTime.get(s.timesMs[k] ?? NaN) ?? null;
+          return gap(hour) && v !== null ? { ...hour, combinedHsM: v, combinedHsSource: FALLBACK_LABEL } : hour;
+        });
+        return { ...s, hours };
+      };
+      // An entry that cannot be read ends the filling; those before it stay filled.
+      const { done } = needs.reduce<{ readonly done: readonly [number, Series][]; readonly stopped: boolean }>(
+        (acc, i, j) => {
+          if (acc.stopped) return acc;
+          try {
+            return { ...acc, done: [...acc.done, [i, fillEntry(i, j)]] };
+          } catch {
+            return { ...acc, stopped: true };
+          }
+        },
+        { done: [], stopped: false },
       );
+      const filled = new Map(done);
       return series.map((s, i) => filled.get(i) ?? s);
     } catch {
       return series; // Best effort only.

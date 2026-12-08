@@ -308,8 +308,10 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
         if (departure === undefined) throw new Error(`Assessment has no departure at ${departureIso}`);
         const when = departure.summary.departure;
         const all = await state.load();
+        // Built before anything is deleted: a failure here leaves the chart and the state as they were.
+        const items = writeItems(a, when, departure);
         const kept = await remove(all[a.routeId] ?? []);
-        const outcome = await setInOrder(writeItems(a, when, departure));
+        const outcome = await setInOrder(items);
         // Whatever was written, even before a failure, is recorded so the next run removes it.
         await state.save({ ...all, [a.routeId]: [...kept, ...outcome.written] });
         if (outcome.failed) throw outcome.error;

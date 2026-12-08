@@ -143,7 +143,7 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
    * Files from a newer version are left alone.
    */
   async function removeOtherSchemas(): Promise<void> {
-    // Saves run one at a time and this runs inside a save after its own rename, so within this store no temp file here is one a save is about to rename.
+    // Saves run one at a time and this runs inside a save after its own rename, so no temp file left in this directory by this store is one a save is about to rename.
     const strays = (await readdirIfThere()).filter((name) => name.endsWith(TEMP));
     await Promise.all(strays.map((name) => unlinkIfThere(join(dir, name))));
     const parsed = await Promise.all((await ids()).map(async (id) => ({ id, doc: await parse(id) })));
