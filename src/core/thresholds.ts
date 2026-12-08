@@ -26,7 +26,7 @@ export interface Thresholds {
   ridingWithWavesEpsilon: number;
   /** Knockdown when Hs reaches this fraction of LOA (published limit). */
   knockdownLoaRatio: number;
-  /** Breaking-wave steepness limit, 1 / (7 × 1.86) (published limit). */
+  /** Significant steepness (Hs / wavelength) from which a sea counts as breaking (judgement; real seas reach about 0.02-0.06). */
   breakingSteepness: number;
   /** Envelope caution starts at this fraction of the design-envelope Hs. */
   envelopeCautionHsFraction: number;
@@ -133,7 +133,7 @@ export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
  * The fields a preset scales: the limits that say how much wind, sea, motion, heel or spray the crew will accept
  * (wind and gust, wave heights, surfing steepness, seasickness and slamming levels, rolly-downwind and wet-deck
  * sizes, heel tolerance). The rest stay the same in every preset, because scaling them would not mean "more or less
- * tolerant": published limits (knockdown, breaking steepness), modelling constants and data filters (minimum system
+ * tolerant": the published knockdown limit, the breaking steepness (a fixed judgement), modelling constants and data filters (minimum system
  * height, motion word size, riding-with-waves tolerance, roll windows), angles and ratios that describe geometry or
  * the physics of the boat, and the wording shares for "briefly" and "most of the trip".
  */
