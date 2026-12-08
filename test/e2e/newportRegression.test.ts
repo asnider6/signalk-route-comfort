@@ -39,7 +39,14 @@ const configFor = (boat: BoatProfile): AssessConfig => ({
 const assessDepartures = (boat: BoatProfile) =>
   fixture.departuresMs.map((ms, i) => assessRoute([...fixture.routePoints], [ms], configFor(boat), fixture.lookupFor(i)).departures[0]);
 
-const runFor = (boat: BoatProfile) => assessDepartures(boat)[RECORDED_RUN];
+/** Only the recorded departure, so a test of the run does not assess the other three too. */
+const runFor = (boat: BoatProfile) =>
+  assessRoute(
+    [...fixture.routePoints],
+    [fixture.departuresMs[RECORDED_RUN] ?? Number.NaN],
+    configFor(boat),
+    fixture.lookupFor(RECORDED_RUN),
+  ).departures[0];
 const chosen = (s: NonNullable<ReturnType<typeof runFor>>["segments"][number]) => s.options[s.recommended];
 
 describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
@@ -70,6 +77,14 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
       expect(kinds, `segment ${s.index + 1}`).not.toContain("breakingSeas");
       expect(kinds, `segment ${s.index + 1}`).not.toContain("broaching");
       expect(["low", "moderate", "none"], `segment ${s.index + 1}`).toContain(o?.discomfort.seasickness.level);
+    }
+  });
+
+  it("segments 1-21 meet the primary swell from ahead or the bow, which is what no broaching rests on", () => {
+    for (const s of segments.slice(0, 21)) {
+      const swell = chosen(s)?.conditions.waves?.find((w) => w.kind === "primarySwell");
+      expect(swell, `segment ${s.index + 1}`).toBeDefined();
+      expect(["head", "bow"], `segment ${s.index + 1}`).toContain(swell?.angleClass);
     }
   });
 
@@ -161,6 +176,21 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   it("the downwind run (segments 42-74) shows roll, not silence", () => {
     const rolls = segments.slice(41).map((s) => chosen(s)?.discomfort.roll.level ?? "none");
     expect(rolls.some((l) => LEVEL_RANK[l] >= LEVEL_RANK.moderate)).toBe(true);
+  });
+
+  it("no headline, status label or chip text is broken", () => {
+    const broken = /NaN|undefined|Infinity/;
+    for (const d of assessDepartures(PS37_PROFILE)) {
+      const texts = [
+        d?.summary.headline,
+        d?.status.safetyLabel,
+        d?.status.safetyReason,
+        d?.status.gapsLabel,
+        ...(d?.status.chips ?? []).flatMap((c) => [c.text, c.reason]),
+      ];
+      for (const text of texts) expect(text ?? "").not.toMatch(broken);
+      expect(d?.summary.headline.length).toBeGreaterThan(0);
+    }
   });
 
   it("every hazard and discomfort reason carries numbers, and no description is broken", () => {
