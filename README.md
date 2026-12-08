@@ -204,7 +204,8 @@ The plugin is strict TypeScript. `src/core` is a pure core with no I/O and no cl
 
 ```sh
 npm install
-npm run check   # typecheck, lint and all tests (no network: the tests use recorded fixtures)
+npm run verify  # typecheck, lint, format check and all tests (no network: the tests use recorded fixtures)
+npm run format  # rewrite the code in the project's Prettier style
 npm run build   # dist/ (the plugin) and public/app.js (the web app)
 ```
 

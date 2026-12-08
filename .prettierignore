@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+public/app.js*
+dev/
+data/
+test/fixtures/
+package-lock.json
+.*/
+src/core/boatFits.ts
