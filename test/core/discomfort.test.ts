@@ -6,6 +6,7 @@ import {
   LEVEL_RANK,
   evaluateDiscomfort,
   heelDiscomfort,
+  resonanceLevel,
   type Discomfort,
   type DiscomfortKind,
 } from "../../src/core/discomfort";
@@ -549,5 +550,15 @@ describe("confused sea", () => {
 
   it("is unknown without a breakdown", () => {
     expect(of("confusedSea", { waves: null }).level).toBe("unknown");
+  });
+});
+
+describe("resonanceLevel", () => {
+  const windows = { high: 0.25, moderate: 0.5 };
+  it("takes a gap exactly at a window edge into that window, and just beyond it into the next", () => {
+    expect(resonanceLevel(2, 8, windows)).toBe("high");
+    expect(resonanceLevel(2.01, 8, windows)).toBe("moderate");
+    expect(resonanceLevel(4, 8, windows)).toBe("moderate");
+    expect(resonanceLevel(4.01, 8, windows)).toBe("none");
   });
 });

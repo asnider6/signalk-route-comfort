@@ -181,7 +181,7 @@ interface RollCandidate {
 }
 
 /** How far an encounter period is off the roll period, against the two windows (each a fraction of the roll period). */
-const resonanceLevel = (off: number, rollPeriodS: number, windows: RollWindows): Level => {
+export const resonanceLevel = (off: number, rollPeriodS: number, windows: RollWindows): Level => {
   if (off <= windows.high * rollPeriodS) return "high";
   return off <= windows.moderate * rollPeriodS ? "moderate" : "none";
 };

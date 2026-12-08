@@ -133,7 +133,7 @@ const kindOrder = (k: DiscomfortKind): number => DISCOMFORT_KINDS.indexOf(k);
 
 /** Per kind the single longest run (first on a tie), kept at 1 h or more, the three longest, in start order. */
 const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] => {
-  const longestPerKind = DISCOMFORT_KINDS.map((kind) =>
+  const ranked = DISCOMFORT_KINDS.map((kind) =>
     runsOf(segments, kind).reduce<Stretch | undefined>(
       (best, r) => (best === undefined || Math.round(r.hours) > Math.round(best.hours) ? r : best),
       undefined,
@@ -141,7 +141,7 @@ const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] => 
   )
     .filter((r): r is Stretch => r !== undefined && Math.round(r.hours) >= 1)
     .sort((a, b) => Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
-  return [...longestPerKind.slice(0, 3)].sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
+  return ranked.slice(0, 3).sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
 };
 
 const stretchText = (s: Stretch, first: boolean): string => {

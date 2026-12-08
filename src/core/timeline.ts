@@ -57,7 +57,6 @@ function motoring(bearingRad: number, twaRad: number, params: SailingParams, not
   };
 }
 
-/** Two tacks (or gybes) at the best VMG angle θ*; made-good speed along the leg is Vs·cos θ* / cos |TWA|. */
 interface SplitInput {
   readonly mode: "tacking" | "gybing";
   readonly twdRad: number;
@@ -67,6 +66,7 @@ interface SplitInput {
   readonly boatSpeedMps: number;
 }
 
+/** Two tacks (or gybes) at the best VMG angle θ*; made-good speed along the leg is Vs·cos θ* / cos |TWA|. */
 function split({ mode, twdRad, bearingRad, twaAbs, thetaRad, boatSpeedMps }: SplitInput): Plan {
   // Upwind both angles are measured from the wind; downwind from dead downwind (supplementary angles).
   const along =
