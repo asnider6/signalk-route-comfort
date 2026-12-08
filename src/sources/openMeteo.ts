@@ -107,7 +107,8 @@ function parseMarine(h: Hourly): Map<number, Pick<Hour, "combinedHsM" | "waves">
       waves = [];
       for (const c of cols) {
         const [heightM, periodS, dir] = [c.height[i], c.period[i], c.dir[i]];
-        if (heightM == null || periodS == null || dir == null) continue;
+        if (heightM === null || heightM === undefined || periodS === null || periodS === undefined || dir === null || dir === undefined)
+          continue;
         const s: WaveSystem = { kind: c.kind, heightM, periodS, fromRad: wrap2Pi(degToRad(dir)) };
         // Open-Meteo reports calm partitions as height 0 / period 0: drop anything invalid.
         if (isValidWaveSystem(s)) waves.push(s);

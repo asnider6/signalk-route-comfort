@@ -1,10 +1,14 @@
 // @ts-check
+import prettier from "eslint-config-prettier";
+import functional from "eslint-plugin-functional";
 import { defineConfig } from "eslint/config";
 import { builtinModules } from "node:module";
 import { fileURLToPath } from "node:url";
 import tseslint from "typescript-eslint";
 
 const CLOCK = "src/core must not read the clock: pass time in as an argument.";
+const SWITCH = { selector: "SwitchStatement", message: "Prefer a lookup table or a chain of expressions." };
+const FOR_IN = { selector: "ForInStatement", message: "Prefer Object.entries/keys with map, filter and reduce." };
 const tsconfigRootDir = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig(
@@ -21,6 +25,28 @@ export default defineConfig(
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+    },
+  },
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
+  {
+    // House style: declarative, functional, immutable. Correctness rules are errors; style rules are warnings.
+    files: ["src/**/*.ts", "web/**/*.{ts,tsx}"],
+    plugins: { functional },
+    rules: {
+      eqeqeq: ["error", "always"],
+      "no-var": "error",
+      "prefer-const": "error",
+      "no-param-reassign": "error",
+      "functional/no-let": "warn",
+      "functional/immutable-data": ["warn", { ignoreImmediateMutation: true, ignoreAccessorPattern: ["**.current"] }],
+      "functional/no-classes": "warn",
+      "functional/no-this-expressions": "warn",
+      "functional/no-loop-statements": "warn",
+      "no-restricted-syntax": ["warn", FOR_IN, SWITCH],
+      "no-nested-ternary": "warn",
+      "no-else-return": "warn",
+      "max-depth": ["warn", 3],
+      "max-params": ["warn", 4],
     },
   },
   {
@@ -55,6 +81,8 @@ export default defineConfig(
         { selector: "CallExpression[callee.name='Date']", message: CLOCK },
         { selector: "ImportExpression", message: "src/core must not load modules dynamically." },
         { selector: "MemberExpression[object.name='globalThis']", message: "src/core must not reach for globals." },
+        FOR_IN,
+        SWITCH,
       ],
       "no-restricted-globals": [
         "error",
@@ -64,4 +92,20 @@ export default defineConfig(
       ],
     },
   },
+  {
+    // Tests may mutate fixtures and repeat themselves.
+    files: ["test/**/*.{ts,tsx}"],
+    rules: {
+      "functional/no-let": "off",
+      "functional/immutable-data": "off",
+      "functional/no-classes": "off",
+      "functional/no-this-expressions": "off",
+      "functional/no-loop-statements": "off",
+      "no-restricted-syntax": "off",
+      "no-nested-ternary": "off",
+      "max-params": "off",
+      "max-depth": "off",
+    },
+  },
+  prettier,
 );

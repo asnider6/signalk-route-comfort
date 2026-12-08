@@ -94,26 +94,21 @@ export const surfRidingSpeedMps = (lwlM: number, muRad: number): number | null =
 const LOA_MISSING =
   "Boat length overall (LOA) is not set: enter it in the plugin settings, pick your boat model, or set design.length.overall in Signal K";
 
-/** Signal K's keel types in this plugin's terms; null for a type with no equivalent. */
-export const mapSignalKKeel = (type: string): KeelType | null => {
-  switch (type) {
-    case "centerboard":
-    case "daggerboard":
-    case "lifting":
-      return "lifting";
-    case "kanting":
-    case "fin":
-      return "fin";
-    case "flare":
-    case "wing":
-      return "wing";
-    case "bulb":
-    case "long":
-      return type;
-    default:
-      return null;
-  }
+const SIGNAL_K_KEELS: Readonly<Record<string, KeelType>> = {
+  centerboard: "lifting",
+  daggerboard: "lifting",
+  lifting: "lifting",
+  kanting: "fin",
+  fin: "fin",
+  flare: "wing",
+  wing: "wing",
+  bulb: "bulb",
+  long: "long",
 };
+
+/** Signal K's keel types in this plugin's terms; null for a type with no equivalent. */
+export const mapSignalKKeel = (type: string): KeelType | null =>
+  Object.hasOwn(SIGNAL_K_KEELS, type) ? (SIGNAL_K_KEELS[type] ?? null) : null;
 
 /** The figures a source gave, which an estimate may use: numbers, and the keel type as itself. */
 type Known = Readonly<Partial<Record<Exclude<Predictor, "keelType">, number>> & { keelType?: KeelType }>;
