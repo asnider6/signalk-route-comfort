@@ -247,6 +247,9 @@ export const heelDiscomfort = (r: ConditionsRecord, t: Thresholds, sail: SailAtS
   return make("heel", level, sail.reason);
 };
 
+/** Ranks a pair that makes the sea high above any that does not: more than any wave height, so only its own height breaks a tie. */
+const HIGH_PAIR_RANK = 1000;
+
 const confusedSea = withWaves("confusedSea", (waves, _r, t) => {
   const big = waves.filter((w) => w.heightM >= t.crossSeaMinHsM);
   const pairs = big
@@ -262,7 +265,7 @@ const confusedSea = withWaves("confusedSea", (waves, _r, t) => {
       ...p,
       high: p.second.heightM >= t.confusedHighFactor * t.crossSeaMinHsM,
     }));
-  const worst = maxBy(pairs, (p) => (p.high ? 1000 : 0) + p.second.heightM);
+  const worst = maxBy(pairs, (p) => (p.high ? HIGH_PAIR_RANK : 0) + p.second.heightM);
   return worst === null
     ? make(
         "confusedSea",

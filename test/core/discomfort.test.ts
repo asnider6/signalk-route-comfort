@@ -14,7 +14,7 @@ import type { ConditionsRecord } from "../../src/core/conditions";
 import type { SailAtSegment } from "../../src/core/sailPlan";
 import { MODERATE, resolveThresholds, type Thresholds } from "../../src/core/thresholds";
 import type { WaveKind, WaveSystem } from "../../src/core/types";
-import { degToRad, knToMps } from "../../src/core/units";
+import { degToRad, knToMps, radToDeg } from "../../src/core/units";
 import { PS37_PROFILE, record, sailFor, type RecordOverrides } from "../helpers/records";
 
 /** Rated with the sail the default plan requires, as the pipeline does before smoothing. */
@@ -185,6 +185,18 @@ describe("seasickness", () => {
   });
 });
 
+describe("a combined sea with no breakdown", () => {
+  it.each(["seasickness", "slamming", "roll", "confusedSea"] as const)("leaves %s unknown, with the height", (kind) => {
+    const d = of(kind, { waves: null, combinedHsM: 2.4 });
+    expect(d.level).toBe("unknown");
+    expect(d.reason).toBe("2.4 m combined sea, direction and period unknown");
+  });
+
+  it("leaves the heel to the wind, which it does not need waves for", () => {
+    expect(of("heel", { waves: null, combinedHsM: 2.4 }).level).not.toBe("unknown");
+  });
+});
+
 describe("slamming", () => {
   it("is none when the sea is too long to slam", () => {
     const d = of("slamming", { waves: [wave(1.4, 4, 0)] });
@@ -258,6 +270,26 @@ describe("roll", () => {
     const r = record({ waves: [beam(1.5 * ROLL_S)] });
     const d = rate(r, resolveThresholds("moderate", { rollModerateWindowFactor: 3 })).roll;
     expect(d.reason).toContain("moderate within 60%");
+  });
+
+  it("is high for a quarter sea at the roll period, naming the side", () => {
+    // Overtaking a quarter sea at 1 m/s, Te = T²/(T − a) with a = V·|cos μ|/c₁ (c = c₁·T); pick T so that Te is the roll period.
+    const a = (1 * Math.cos(degToRad(45))) / (9.80665 / (2 * Math.PI));
+    const periodS = (ROLL_S + Math.sqrt(ROLL_S ** 2 - 4 * a * ROLL_S)) / 2;
+    const d = of("roll", { waves: [wave(1, periodS, 135)], option: { boatSpeedMps: 1 } });
+    expect(d.level).toBe("high");
+    expect(d.reason).toContain("quarter");
+  });
+
+  it("is moderate, as judgement, for a big following swell on a broad reach", () => {
+    // True wind from 135° off the bow is a broad reach.
+    const d = of("roll", { wind: { twsMps: 8, twdRad: degToRad(135) }, waves: [wave(3, 10, 180)] });
+    expect(d.level).toBe("moderate");
+    expect(d.judgement).toBe(true);
+  });
+
+  it("is none for the same swell on a close reach", () => {
+    expect(of("roll", { wind: { twsMps: 8, twdRad: degToRad(70) }, waves: [wave(3, 10, 180)] }).level).toBe("none");
   });
 
   it("ignores a head sea whose encounter period is the roll period", () => {
@@ -352,6 +384,26 @@ describe("heel", () => {
     expect(heelOf(heelSail(15)).level).toBe("moderate");
     expect(heelOf(heelSail(18), closeHauled(20), resolveThresholds("conservative")).level).toBe("high");
     expect(heelOf(heelSail(18)).level).toBe("moderate");
+  });
+
+  it("is moderate at the tolerance itself, high only above it, and none with no heel", () => {
+    const tolerance = radToDeg(MODERATE.heelToleranceRad);
+    expect(heelOf(heelSail(tolerance)).level).toBe("moderate");
+    expect(heelOf(heelSail(tolerance + 0.1)).level).toBe("high");
+    expect(heelOf(heelSail(0)).level).toBe("none");
+  });
+
+  it("reads the sail's heel on a close reach, and names a broad reach when it is downwind", () => {
+    const closeReach = of("heel", { wind: { twsMps: knToMps(14), twdRad: degToRad(70) }, option: { boatSpeedMps: 2.5 } });
+    expect(["low", "moderate", "high"]).toContain(closeReach.level);
+    const broad = record({ wind: { twsMps: knToMps(27), twdRad: degToRad(135) } });
+    const downwind = heelDiscomfort(
+      broad,
+      MODERATE,
+      heelSail(0, { basis: "downwind", heelRad: null, reason: "Broad reaching in 27 kn true (judgement)" }),
+    );
+    expect(downwind.level).toBe("none");
+    expect(downwind.reason).toContain("on a broad reach");
   });
 
   it("is none when motoring in a known wind, and unknown when motoring with no wind forecast", () => {
