@@ -45,6 +45,43 @@ describe("createStore", () => {
     expect(readdirSync(dir)).toHaveLength(50);
   });
 
+  it("two saves at once keep exactly maxKept", async () => {
+    const dir = tempDir();
+    const store = createStore(dir, 2);
+    await store.save(assessment({}, 1));
+    await store.save(assessment({}, 2));
+    const more = [3, 4, 5, 6].map((i) => assessment({}, i));
+    await Promise.all(more.map((a) => store.save(a)));
+    expect((await store.list()).map((x) => x.id)).toEqual([more[3]?.id, more[2]?.id]);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("two saves of the same id at once both complete", async () => {
+    const dir = tempDir();
+    const store = createStore(dir);
+    const a = assessment();
+    await Promise.all([store.save(a), store.save({ ...a, routeId: "later" })]);
+    expect((await store.get(a.id))?.routeId).toBe("later");
+    expect(readdirSync(dir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("a save removes temp files left by a crash", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "x.json.gz.tmp"), "half");
+    await createStore(dir).save(assessment());
+    expect(existsSync(join(dir, "x.json.gz.tmp"))).toBe(false);
+  });
+
+  it("a failed save does not block the next one, and each caller sees its own result", async () => {
+    const store = createStore(tempDir());
+    const bad = store.save(assessment({ id: "../etc" }));
+    const good = assessment();
+    const ok = store.save(good);
+    await expect(bad).rejects.toThrow(/not a valid assessment id/);
+    await expect(ok).resolves.toBeUndefined();
+    expect(await store.get(good.id)).toEqual(good);
+  });
+
   it("refuses ids that are not UUIDs, so a path can never leave the directory", async () => {
     const parent = tempDir();
     writeFileSync(join(parent, "etc.json"), JSON.stringify(assessment()));

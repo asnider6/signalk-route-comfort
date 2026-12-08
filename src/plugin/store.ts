@@ -3,6 +3,7 @@
  * Small enough for a Raspberry Pi: at most a few dozen files, read on demand, each about a tenth of its JSON.
  * Files saved before compression (`<id>.json`) are still read, listed and deleted.
  */
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -74,7 +75,8 @@ const isGzip = (bytes: Buffer): boolean => bytes[0] === 0x1f && bytes[1] === 0x8
 const decode = async (bytes: Buffer): Promise<string> =>
   isGzip(bytes) ? (await gunzipAsync(bytes)).toString("utf8") : bytes.toString("utf8");
 const idOf = (name: string): string | undefined =>
-  name.endsWith(COMPRESSED) ? name.slice(0, -COMPRESSED.length) : name.endsWith(PLAIN) ? name.slice(0, -PLAIN.length) : undefined;
+  [COMPRESSED, PLAIN].flatMap((ext) => (name.endsWith(ext) ? [name.slice(0, -ext.length)] : []))[0];
+const TEMP = ".tmp";
 
 /** Enough of a shape check that one stray file can't break listing, sorting or pruning. */
 function looksLikeAssessment(doc: unknown): doc is Assessment {
@@ -115,6 +117,15 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
     return looksLikeAssessment(doc) ? doc : undefined;
   }
 
+  async function readdirIfThere(): Promise<string[]> {
+    try {
+      return await readdir(dir);
+    } catch (e) {
+      if (isMissing(e)) return [];
+      throw e;
+    }
+  }
+
   async function ids(): Promise<string[]> {
     try {
       const found = (await readdir(dir)).map(idOf).filter((id): id is string => id !== undefined && isAssessmentId(id));
@@ -137,6 +148,9 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
    * Files from a newer version are left alone.
    */
   async function removeOtherSchemas(): Promise<void> {
+    // Saves run one at a time and this runs inside a save after its own rename, so no temp file here is one a save is about to rename.
+    const strays = (await readdirIfThere()).filter((name) => name.endsWith(TEMP));
+    await Promise.all(strays.map((name) => unlinkIfThere(join(dir, name))));
     const parsed = await Promise.all((await ids()).map(async (id) => ({ id, doc: await parse(id) })));
     const stale = parsed.flatMap((p) => (savedByOlderVersion(p.doc) ? [p.id] : []));
     await Promise.all(stale.map(remove));
@@ -161,18 +175,31 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
     return removed.some(Boolean);
   }
 
+  async function saveNow(a: Assessment): Promise<void> {
+    if (!isAssessmentId(a.id)) throw new Error(`"${a.id}" is not a valid assessment id`);
+    await mkdir(dir, { recursive: true });
+    // Write then rename, so a power cut never leaves a half-written assessment.
+    const tmp = `${compressedFile(a.id)}.${randomUUID()}${TEMP}`;
+    await writeFile(tmp, await gzipAsync(JSON.stringify(a)));
+    await rename(tmp, compressedFile(a.id));
+    await unlinkIfThere(plainFile(a.id));
+    await removeOtherSchemas();
+    const kept = await list();
+    await Promise.all(kept.slice(maxKept).map((old) => remove(old.id)));
+  }
+
+  // eslint-disable-next-line functional/no-let -- saves run one at a time
+  let queue: Promise<void> = Promise.resolve();
+
   return {
-    async save(a) {
-      if (!isAssessmentId(a.id)) throw new Error(`"${a.id}" is not a valid assessment id`);
-      await mkdir(dir, { recursive: true });
-      // Write then rename, so a power cut never leaves a half-written assessment.
-      const tmp = `${compressedFile(a.id)}.tmp`;
-      await writeFile(tmp, await gzipAsync(JSON.stringify(a)));
-      await rename(tmp, compressedFile(a.id));
-      await unlinkIfThere(plainFile(a.id));
-      await removeOtherSchemas();
-      const kept = await list();
-      for (const old of kept.slice(maxKept)) await remove(old.id);
+    // A failed save settles its own caller's promise but never blocks the next one.
+    save: (a) => {
+      const run = queue.then(
+        () => saveNow(a),
+        () => saveNow(a),
+      );
+      queue = run.catch(() => undefined);
+      return run;
     },
     get: (id) => (isAssessmentId(id) ? read(id) : Promise.resolve(undefined)),
     list,
