@@ -6,7 +6,7 @@ import { interpolateAngleRad, wrap2Pi } from "../core/angles";
 import type { ConditionsLookup, LatLon, PointConditions, WaveKind, WaveSystem } from "../core/types";
 import { degToRad } from "../core/units";
 import { isValidWaveSystem } from "../core/waves";
-import { TtlCache } from "./cache";
+import { createTtlCache } from "./cache";
 import type { ForecastGrid, ModelRun, SeaStateSource } from "./SeaStateSource";
 
 const MARINE_URL = "https://marine-api.open-meteo.com/v1/marine";
@@ -285,7 +285,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
   const windModel = deps.windModel ?? DEFAULT_WIND_MODEL;
   const windMeta = WIND_META[windModel];
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const cells = new TtlCache<Cell>(deps.now, Math.max(0, deps.cacheMinutes) * 60_000);
+  const cells = createTtlCache<Cell>(deps.now, Math.max(0, deps.cacheMinutes) * 60_000);
 
   async function runTime(model: string): Promise<string | null> {
     try {

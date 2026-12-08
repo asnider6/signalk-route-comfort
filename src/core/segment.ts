@@ -14,9 +14,11 @@ export interface Segment {
 }
 
 /** A route that can't be assessed as given. The message is safe to show to the user. */
-export class RouteError extends Error {
-  override name = "RouteError";
-}
+export type RouteError = Error & { readonly name: "RouteError" };
+
+export const routeError = (message: string): RouteError => Object.assign(new Error(message), { name: "RouteError" as const });
+
+export const isRouteError = (e: unknown): e is RouteError => e instanceof Error && e.name === "RouteError";
 
 /** Legs shorter than this are duplicate waypoints and are skipped. */
 const MIN_LEG_M = 1;
@@ -37,7 +39,7 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
   }
   points.forEach((p, i) => {
     const ok = Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
-    if (!ok) throw new RouteError(`waypoint ${i + 1} has an invalid position (${p.lat}, ${p.lon})`);
+    if (!ok) throw routeError(`waypoint ${i + 1} has an invalid position (${p.lat}, ${p.lon})`);
   });
   const segments: Segment[] = [];
   let legIndex = 0;
@@ -67,6 +69,6 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
     }
     legIndex++;
   }
-  if (segments.length === 0) throw new RouteError("route needs at least two distinct points");
+  if (segments.length === 0) throw routeError("route needs at least two distinct points");
   return segments;
 }

@@ -4,12 +4,12 @@
  */
 import type { PluginRouter } from "@signalk/server-api";
 import type { Request, Response } from "express";
-import { ServiceError, type AssessRequest, type AssessmentService } from "./service";
+import { isServiceError, serviceError, type AssessRequest, type AssessmentService } from "./service";
 import type { PluginSettings } from "./settings";
 import type { AssessmentStore } from "./store";
 
 function fail(res: Response, e: unknown): void {
-  const status = e instanceof ServiceError ? e.status : 500;
+  const status = isServiceError(e) ? e.status : 500;
   res.status(status).json({ error: e instanceof Error ? e.message : String(e) });
 }
 
@@ -22,7 +22,7 @@ export function registerRoutes(
   router.access("readwrite").post("/assess", (req: Request, res: Response) => {
     const body: unknown = req.body;
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      fail(res, new ServiceError(400, "Request body must be a JSON object"));
+      fail(res, serviceError(400, "Request body must be a JSON object"));
       return;
     }
     service
@@ -38,7 +38,7 @@ export function registerRoutes(
     store
       .get(id)
       .then((a) => {
-        if (a === undefined) fail(res, new ServiceError(404, `No assessment "${id}"`));
+        if (a === undefined) fail(res, serviceError(404, `No assessment "${id}"`));
         else res.json(a);
       })
       .catch((e: unknown) => {
@@ -84,7 +84,7 @@ export function registerRoutes(
   router.access("readwrite").post("/assessments/:id/chart", (req: Request, res: Response) => {
     const departure: unknown = (req.body as { departure?: unknown } | undefined)?.departure;
     if (typeof departure !== "string" || departure === "") {
-      fail(res, new ServiceError(400, "departure is required: the ISO 8601 time of the departure to draw"));
+      fail(res, serviceError(400, "departure is required: the ISO 8601 time of the departure to draw"));
       return;
     }
     service

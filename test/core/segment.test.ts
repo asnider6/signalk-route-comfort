@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { distanceM } from "../../src/core/geo";
-import { RouteError, segmentMaxLengthM, segmentRoute } from "../../src/core/segment";
+import { isRouteError, routeError, segmentMaxLengthM, segmentRoute } from "../../src/core/segment";
 import type { LatLon } from "../../src/core/types";
 import { nmToM } from "../../src/core/units";
 import { loadFixtureRoute } from "../helpers/routes";
@@ -50,7 +50,7 @@ describe("segmentRoute", () => {
   });
 
   it("rejects a one-point route", () => {
-    expect(() => segmentRoute([origin], nmToM(5))).toThrow(RouteError);
+    expect(() => segmentRoute([origin], nmToM(5))).toThrow(expect.objectContaining({ name: "RouteError" }));
   });
 
   it("rejects a route whose points are all the same", () => {
@@ -88,5 +88,16 @@ describe("segmentRoute: invalid positions", () => {
     ["infinite longitude", { lat: 47.8, lon: Infinity }],
   ])("rejects a waypoint with %s instead of dropping its legs", (_label, bad) => {
     expect(() => segmentRoute([origin, bad, north(origin, 10)], nmToM(5))).toThrow(/waypoint 2 has an invalid position/);
+  });
+});
+
+describe("routeError", () => {
+  it("is recognised by its guard and is still an Error", () => {
+    const e = routeError("x");
+    expect(isRouteError(e)).toBe(true);
+    expect(e).toBeInstanceOf(Error);
+    expect(e.message).toBe("x");
+    expect(isRouteError(new Error("x"))).toBe(false);
+    expect(isRouteError("x")).toBe(false);
   });
 });

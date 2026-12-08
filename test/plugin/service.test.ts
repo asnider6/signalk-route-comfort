@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { LatLon } from "../../src/core/types";
 import { knToMps } from "../../src/core/units";
 import { createFreeboardWriter, type FreeboardWriter } from "../../src/plugin/freeboard";
-import { createService, ServiceError, type ServiceDeps } from "../../src/plugin/service";
+import { createService, isServiceError, serviceError, type ServiceError, type ServiceDeps } from "../../src/plugin/service";
 import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from "../../src/plugin/settings";
 import { createStore, SCHEMA_VERSION } from "../../src/plugin/store";
 import { createOpenMeteoSource } from "../../src/sources/openMeteo";
@@ -45,7 +45,7 @@ async function failure(p: Promise<unknown>): Promise<ServiceError> {
   try {
     await p;
   } catch (e) {
-    if (e instanceof ServiceError) return e;
+    if (isServiceError(e)) return e;
     throw e;
   }
   throw new Error("expected a ServiceError");
@@ -395,5 +395,17 @@ describe("createService.assess boat sources", () => {
     const e = await failure(service.assess({ routeId: "puget" }));
     expect(e.status).toBe(500);
     expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
+  });
+});
+
+describe("serviceError", () => {
+  it("is recognised by its guard, carries its status and is still an Error", () => {
+    const e = serviceError(404, "x");
+    expect(isServiceError(e)).toBe(true);
+    expect(e).toBeInstanceOf(Error);
+    expect(e.status).toBe(404);
+    expect(e.message).toBe("x");
+    expect(isServiceError(new Error("x"))).toBe(false);
+    expect(isServiceError("x")).toBe(false);
   });
 });

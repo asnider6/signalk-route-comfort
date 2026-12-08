@@ -6,7 +6,7 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { registerRoutes } from "../../src/plugin/router";
-import { ServiceError, type AssessmentService } from "../../src/plugin/service";
+import { serviceError, type AssessmentService } from "../../src/plugin/service";
 import { createStore } from "../../src/plugin/store";
 import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from "../../src/plugin/settings";
 import { assessment, departureOf, NOON_MS } from "../helpers/assessment";
@@ -18,15 +18,15 @@ function setup(settings: PluginSettings = DEFAULT_SETTINGS) {
   const store = createStore(mkdtempSync(join(tmpdir(), "route-comfort-")));
   const service: AssessmentService = {
     async assess(req) {
-      if (req.routeId === "nowhere") throw new ServiceError(404, 'No route "nowhere"');
+      if (req.routeId === "nowhere") throw serviceError(404, 'No route "nowhere"');
       if (req.routeId === "boom") throw new Error("kaboom");
       const a = assessment({ routeId: req.routeId });
       await store.save(a);
       return a;
     },
     showOnChart(id, departure) {
-      if (id === "off") return Promise.reject(new ServiceError(400, "Drawing on the chart is turned off in the plugin settings"));
-      if (id === "unknown") return Promise.reject(new ServiceError(404, 'No assessment "unknown"'));
+      if (id === "off") return Promise.reject(serviceError(400, "Drawing on the chart is turned off in the plugin settings"));
+      if (id === "unknown") return Promise.reject(serviceError(404, 'No assessment "unknown"'));
       chart.push(`show ${id} ${departure}`);
       return Promise.resolve();
     },

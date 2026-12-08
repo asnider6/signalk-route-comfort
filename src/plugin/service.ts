@@ -7,7 +7,7 @@ import { assessRoute } from "../core/assess";
 import { DISCOMFORT_SOURCE } from "../core/discomfort";
 import { distanceM } from "../core/geo";
 import { HAZARD_SOURCE } from "../core/hazards";
-import { RouteError, segmentRoute } from "../core/segment";
+import { isRouteError, segmentRoute } from "../core/segment";
 import { resolveThresholds, type Preset } from "../core/thresholds";
 import type { LatLon } from "../core/types";
 import type { ForecastMeta, SeaStateSource } from "../sources/SeaStateSource";
@@ -29,15 +29,12 @@ export const MAX_SEGMENTS = 1000;
 const PRESETS: readonly string[] = ["conservative", "moderate", "bold"];
 
 /** An error with the HTTP status the REST layer should answer with. */
-export class ServiceError extends Error {
-  override name = "ServiceError";
-  constructor(
-    readonly status: 400 | 404 | 429 | 500 | 502 | 503,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: number };
+
+export const serviceError = (status: number, message: string): ServiceError =>
+  Object.assign(new Error(message), { name: "ServiceError" as const, status });
+
+export const isServiceError = (e: unknown): e is ServiceError => e instanceof Error && e.name === "ServiceError";
 
 export interface AssessRequest {
   routeId: string;
@@ -88,14 +85,14 @@ function departureTimes(req: AssessRequest, settings: PluginSettings, nowMs: num
   const given: unknown = req.departures;
   if (given === undefined) return settings.departureOffsetsHours.map((h) => nowMs + h * HOUR_MS);
   if (!Array.isArray(given) || given.length === 0) {
-    throw new ServiceError(400, "departures must be a non-empty list of ISO 8601 times");
+    throw serviceError(400, "departures must be a non-empty list of ISO 8601 times");
   }
   if (given.length > MAX_DEPARTURES) {
-    throw new ServiceError(400, `at most ${MAX_DEPARTURES} departures at a time, got ${given.length}`);
+    throw serviceError(400, `at most ${MAX_DEPARTURES} departures at a time, got ${given.length}`);
   }
   return given.map((d: unknown) => {
     const ms = typeof d === "string" ? Date.parse(d) : Number.NaN;
-    if (!Number.isFinite(ms)) throw new ServiceError(400, `departure ${JSON.stringify(d)} is not an ISO 8601 time`);
+    if (!Number.isFinite(ms)) throw serviceError(400, `departure ${JSON.stringify(d)} is not an ISO 8601 time`);
     return ms;
   });
 }
@@ -118,7 +115,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
   return {
     async assess(req) {
-      if (busy) throw new ServiceError(429, "An assessment is already running; try again when it finishes");
+      if (busy) throw serviceError(429, "An assessment is already running; try again when it finishes");
       busy = true;
       try {
         return await assessOne(req);
@@ -129,16 +126,16 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     async showOnChart(assessmentId, departureIso) {
       if (!deps.settings().writeFreeboard) {
-        throw new ServiceError(400, "Drawing on the chart is turned off in the plugin settings");
+        throw serviceError(400, "Drawing on the chart is turned off in the plugin settings");
       }
       const assessment = await deps.store.get(assessmentId);
-      if (assessment === undefined) throw new ServiceError(404, `No assessment "${assessmentId}"`);
+      if (assessment === undefined) throw serviceError(404, `No assessment "${assessmentId}"`);
       const wanted = Date.parse(departureIso);
       if (!Number.isFinite(wanted)) {
-        throw new ServiceError(400, `departure ${JSON.stringify(departureIso)} is not an ISO 8601 time`);
+        throw serviceError(400, `departure ${JSON.stringify(departureIso)} is not an ISO 8601 time`);
       }
       if (!assessment.departures.some((d) => Date.parse(d.summary.departure) === wanted)) {
-        throw new ServiceError(404, `Assessment "${assessmentId}" has no departure at ${departureIso}`);
+        throw serviceError(404, `Assessment "${assessmentId}" has no departure at ${departureIso}`);
       }
       await deps.freeboard.write(assessment, departureIso);
     },
@@ -148,7 +145,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
   async function assessOne(req: AssessRequest): Promise<Assessment> {
     const routeId: unknown = (req as Partial<AssessRequest> | null)?.routeId;
-    if (typeof routeId !== "string" || routeId === "") throw new ServiceError(400, "routeId is required");
+    if (typeof routeId !== "string" || routeId === "") throw serviceError(400, "routeId is required");
 
     // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
@@ -156,16 +153,16 @@ export function createService(deps: ServiceDeps): AssessmentService {
     try {
       base = toAssessConfig(settings, deps.polarText(), deps.boatSources());
     } catch (e) {
-      throw new ServiceError(500, message(e));
+      throw serviceError(500, message(e));
     }
 
     const preset: unknown = req.tolerance?.preset ?? settings.tolerance.preset;
     if (typeof preset !== "string" || !PRESETS.includes(preset)) {
-      throw new ServiceError(400, `tolerance.preset must be one of ${PRESETS.join(", ")}, got ${JSON.stringify(preset)}`);
+      throw serviceError(400, `tolerance.preset must be one of ${PRESETS.join(", ")}, got ${JSON.stringify(preset)}`);
     }
     const requested: unknown = req.tolerance?.overrides;
     if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested))) {
-      throw new ServiceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
+      throw serviceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
     }
     let overrides: ReturnType<typeof overridesToSi>;
     let thresholds: ReturnType<typeof resolveThresholds>;
@@ -176,7 +173,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
       retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
       thresholds = resolveThresholds(preset as Preset, overrides);
     } catch (e) {
-      throw new ServiceError(400, message(e));
+      throw serviceError(400, message(e));
     }
     const config = { ...base.config, thresholds };
 
@@ -184,12 +181,12 @@ export function createService(deps: ServiceDeps): AssessmentService {
     const departuresMs = departureTimes(req, settings, nowMs);
 
     const route = await deps.getRoute(routeId);
-    if (route === undefined) throw new ServiceError(404, `No route "${routeId}"`);
+    if (route === undefined) throw serviceError(404, `No route "${routeId}"`);
 
     const count = segmentCount(route.points, config.segmentMaxLengthM);
     if (count > MAX_SEGMENTS) {
       const nm = Number((config.segmentMaxLengthM / 1852).toFixed(2));
-      throw new ServiceError(
+      throw serviceError(
         400,
         `Route needs ${count} segments at ${nm} nm; at most ${MAX_SEGMENTS}. ` + "Split the route, or use longer segments (segmentMaxNm).",
       );
@@ -199,7 +196,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
     try {
       mids = segmentRoute(route.points, config.segmentMaxLengthM).map((s) => s.mid);
     } catch (e) {
-      if (e instanceof RouteError) throw new ServiceError(400, e.message);
+      if (isRouteError(e)) throw serviceError(400, e.message);
       throw e;
     }
 
@@ -210,7 +207,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
         endMs: Math.max(...departuresMs) + settings.maxPassageHours * HOUR_MS,
       });
     } catch (e) {
-      throw new ServiceError(502, message(e));
+      throw serviceError(502, message(e));
     }
 
     const result = assessRoute(route.points, departuresMs, config, grid.lookup);

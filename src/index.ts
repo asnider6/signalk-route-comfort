@@ -12,7 +12,7 @@ import { createFreeboardWriter, type FreeboardState } from "./plugin/freeboard";
 import { createAssessmentProvider } from "./plugin/resourceProvider";
 import { registerRoutes } from "./plugin/router";
 import { readSignalKBoat } from "./plugin/signalKBoat";
-import { createService, ServiceError, type AssessmentService } from "./plugin/service";
+import { createService, serviceError, type AssessmentService } from "./plugin/service";
 import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } from "./plugin/settings";
 import { createStore, type AssessmentStore } from "./plugin/store";
 import { createOpenMeteoSource } from "./sources/openMeteo";
@@ -87,7 +87,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
   const boatModels = loaded.models;
 
   const current = (): Running => {
-    if (running === undefined) throw new ServiceError(503, "Route Comfort is not running");
+    if (running === undefined) throw serviceError(503, "Route Comfort is not running");
     return running;
   };
   // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
