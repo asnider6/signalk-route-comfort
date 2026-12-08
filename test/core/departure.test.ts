@@ -154,6 +154,11 @@ describe("headline", () => {
     expect(s.complete).toBe(false);
   });
 
+  it("reads Nothing to assess, never No hazards found, in the status of an empty summary", () => {
+    const status = departureStatus(summarize([]), MODERATE);
+    expect(status).toMatchObject({ safety: "none", safetyLabel: "Nothing to assess", chips: [], gapsLabel: null });
+  });
+
   it("reports unknown hours with hazards present too", () => {
     expect(of([segment(0, { options: [rated({ hazards: [hazard("caution")] })] }), noForecast(1)])).toBe(
       "Safety hazards on 1 segment: strong wind. No forecast for 1 h. No moderate or worse discomfort where the forecast is complete.",
