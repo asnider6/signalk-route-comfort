@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assessOption, chooseOption, isForecastGap, scheduleSegments, withCarriedSail } from "../../src/core/report";
+import { assessOption, chooseOption, isForecastGap, recordFor, scheduleSegments, withCarriedSail } from "../../src/core/report";
+import { buildConditions } from "../../src/core/conditions";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
@@ -17,6 +18,20 @@ describe("assessOption", () => {
     expect(a.hazards).toEqual([]);
     expect(Object.keys(a.discomfort)).toEqual([...DISCOMFORT_KINDS]);
     expect(a.onBoard.length).toBeGreaterThan(0);
+  });
+});
+
+describe("recordFor", () => {
+  it.each(["direct", "motoring"] as const)("puts back the record a %s segment's option was assessed from", (mode) => {
+    const input = { ...quietInput(), mode };
+    const stored = assessOption(input, MODERATE, defaultSailPlanConfig());
+    expect(recordFor({ mode }, stored, input.boat)).toEqual(buildConditions(input, MODERATE));
+  });
+
+  it("puts back a tacking option's own tack, heading and speed", () => {
+    const input = { ...quietInput({ tack: "port", headingRad: 1.2, boatSpeedMps: 3.1 }), mode: "tacking" as const };
+    const stored = assessOption(input, MODERATE, defaultSailPlanConfig());
+    expect(recordFor({ mode: "tacking" }, stored, input.boat)).toEqual(buildConditions(input, MODERATE));
   });
 });
 
