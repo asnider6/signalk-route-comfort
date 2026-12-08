@@ -192,16 +192,16 @@ describe("estimates by keel type", () => {
 
   // Draft from LOA and keel type, worked out by hand from the committed coefficients: guards the dummy order.
   it.each([
-    ["fin", []],
-    ["bulb", [0]],
-    ["wing", [1]],
-    ["long", [2]],
-    ["lifting", [3]],
+    ["fin", -1],
+    ["bulb", 0],
+    ["wing", 1],
+    ["long", 2],
+    ["lifting", 3],
   ] as const)("a %s keel adds its own coefficient to the draft estimate", (keel, dummy) => {
     const fit = fitFor("draftM", ["loaM", "keelType"]);
     const [c0 = 0, cLoa = 0, ...dummies] = fit.coef;
     expect(KEEL_DUMMIES).toEqual(["bulb", "wing", "long", "lifting"]);
-    const keelTerm = dummy.length === 0 ? 0 : (dummies[dummy[0] ?? 0] ?? 0);
+    const keelTerm = dummy < 0 ? 0 : (dummies[dummy] ?? 0);
     const b = resolveBoat(sources({ loaM: 11.25, keelType: keel }));
     expect(b.draftM.value).toBeCloseTo(Math.exp(c0 + cLoa * Math.log(11.25) + keelTerm), 9);
   });
