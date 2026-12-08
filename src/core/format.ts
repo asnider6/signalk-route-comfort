@@ -18,13 +18,8 @@ export const fmtKn = (mps: number): string => `${Math.round(mpsToKn(mps))} kn`;
 const against = (value: number, limit: number, unit: string): string => {
   const whole = Math.round(value);
   const limitWhole = Math.round(limit);
-  const oneDecimal = value.toFixed(1);
-  const shown =
-    whole !== limitWhole || Math.abs(value - whole) < 1e-6
-      ? String(whole)
-      : Number(oneDecimal) !== limitWhole
-        ? oneDp(value)
-        : value.toFixed(2);
+  const decimals = (): string => (Number(value.toFixed(1)) !== limitWhole ? oneDp(value) : value.toFixed(2));
+  const shown = whole !== limitWhole || Math.abs(value - whole) < 1e-6 ? String(whole) : decimals();
   return `${shown}${unit}`;
 };
 

@@ -114,8 +114,10 @@ export const mapSignalKKeel = (type: string): KeelType | null =>
 type Known = Readonly<Partial<Record<Exclude<Predictor, "keelType">, number>> & { keelType?: KeelType }>;
 
 /** One predictor's terms in the fitted model (a log, the decade since 1980, or the keel dummies). */
-const terms = (p: Predictor, v: number | string): readonly number[] =>
-  p === "keelType" ? KEEL_DUMMIES.map((k) => (k === v ? 1 : 0)) : p === "designYear" ? [(Number(v) - 1980) / 10] : [Math.log(Number(v))];
+const terms = (p: Predictor, v: number | string): readonly number[] => {
+  if (p === "keelType") return KEEL_DUMMIES.map((k) => (k === v ? 1 : 0));
+  return p === "designYear" ? [(Number(v) - 1980) / 10] : [Math.log(Number(v))];
+};
 
 const WORDS: Readonly<Record<Predictor, string>> = {
   loaM: "LOA",

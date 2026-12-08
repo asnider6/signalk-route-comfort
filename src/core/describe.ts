@@ -44,14 +44,14 @@ const system = (w: WaveConditions): string =>
     w.encounterPeriodS === null ? "riding with the boat" : `every ${fmtS(w.encounterPeriodS)}`
   }`;
 
-const seas: Sentence = (r, _d, t) =>
-  r.waves !== null
-    ? r.waves.length === 0
-      ? `Seas under ${fmtM(t.minSystemHsM)}`
-      : capitalise(largestFirst(r.waves).map(system).join("; "))
-    : r.combinedOnly !== null
-      ? `Only a combined ${fmtM(r.combinedOnly.hsM)} sea is known; its direction and period are not`
-      : "No wave forecast here";
+const seas: Sentence = (r, _d, t) => {
+  if (r.waves === null) {
+    return r.combinedOnly === null
+      ? "No wave forecast here"
+      : `Only a combined ${fmtM(r.combinedOnly.hsM)} sea is known; its direction and period are not`;
+  }
+  return r.waves.length === 0 ? `Seas under ${fmtM(t.minSystemHsM)}` : capitalise(largestFirst(r.waves).map(system).join("; "));
+};
 
 const motion: Sentence = (r, d, t) => {
   const waves = r.waves ?? [];

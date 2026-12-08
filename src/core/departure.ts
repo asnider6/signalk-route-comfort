@@ -4,8 +4,8 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
 import { hoursPhrase } from "./format";
-import { runsBy } from "./runs";
 import { HAZARD_LABEL, SEVERITY_TITLE } from "./hazards";
+import { runsBy } from "./runs";
 import type { Thresholds } from "./thresholds";
 import {
   FORECAST_GAPS,
@@ -119,8 +119,8 @@ const isRough = (s: SegmentReport, kind: DiscomfortKind): boolean => {
  * Consecutive segments (by position) at moderate or worse for one kind; a noForecast segment breaks a run. Segments are
  * numbered from 0 without gaps, so a position plus one is the segment number shown elsewhere.
  */
-const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] => {
-  return runsBy(segments, (s) => isRough(s, kind))
+const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] =>
+  runsBy(segments, (s) => isRough(s, kind))
     .filter((r) => r.key)
     .map((r) => ({
       kind,
@@ -128,36 +128,36 @@ const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): reado
       hours: sum(r.items.map((s) => hoursOf(s))),
       worst: r.items.some((s) => levelOf(s, kind) === "high") ? "high" : "moderate",
     }));
-};
 
 const kindOrder = (k: DiscomfortKind): number => DISCOMFORT_KINDS.indexOf(k);
 
 /** Per kind the single longest run (first on a tie), kept at 1 h or more, the three longest, in start order. */
-const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] =>
-  DISCOMFORT_KINDS.flatMap((kind) => {
-    const longest = runsOf(segments, kind).reduce<Stretch | undefined>(
+const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] => {
+  const longestPerKind = DISCOMFORT_KINDS.map((kind) =>
+    runsOf(segments, kind).reduce<Stretch | undefined>(
       (best, r) => (best === undefined || Math.round(r.hours) > Math.round(best.hours) ? r : best),
       undefined,
-    );
-    return longest !== undefined && Math.round(longest.hours) >= 1 ? [longest] : [];
-  })
-    .sort((a, b) => Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind))
-    .slice(0, 3)
-    .sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
+    ),
+  )
+    .filter((r): r is Stretch => r !== undefined && Math.round(r.hours) >= 1)
+    .sort((a, b) => Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
+  return [...longestPerKind.slice(0, 3)].sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
+};
 
 const stretchText = (s: Stretch, first: boolean): string => {
   const level = first ? { moderate: "Moderate", high: "High" }[s.worst] : s.worst;
   return `${level} ${DISCOMFORT_LABEL[s.kind]} for ${Math.round(s.hours)} h from segment ${s.startIndex + 1}`;
 };
 
+const noHazardSentence = (unknownHours: number, totalHours: number): string => {
+  if (unknownHours === 0) return "No hazards found throughout.";
+  return allUnknown(unknownHours, totalHours)
+    ? "No hazards found by the checks that could run."
+    : "No hazards where the forecast is complete.";
+};
+
 const safetySentence = (hazards: readonly SegmentHazard[], unknownHours: number, totalHours: number): string => {
-  if (hazards.length === 0) {
-    return unknownHours === 0
-      ? "No hazards found throughout."
-      : allUnknown(unknownHours, totalHours)
-        ? "No hazards found by the checks that could run."
-        : "No hazards where the forecast is complete.";
-  }
+  if (hazards.length === 0) return noHazardSentence(unknownHours, totalHours);
   const n = new Set(hazards.map((h) => h.segmentIndex)).size;
   const labels = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
   return `Safety hazards on ${n} segment${n === 1 ? "" : "s"}: ${labels.join(", ")}.`;
@@ -281,14 +281,11 @@ const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
 /** What a passage with no usable data reads as: never "no hazards found". */
 type DataState = "ok" | "noSegments" | "noForecast" | "noCompletePart";
 
-const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours" | "gapHours">): DataState =>
-  !Number.isFinite(s.totalHours) || s.totalHours <= 0
-    ? "noSegments"
-    : allUnknown(s.gapHours.missing, s.totalHours)
-      ? "noForecast"
-      : allUnknown(s.unknownHours, s.totalHours)
-        ? "noCompletePart"
-        : "ok";
+const dataStateOf = (s: Pick<DepartureSummary, "totalHours" | "unknownHours" | "gapHours">): DataState => {
+  if (!Number.isFinite(s.totalHours) || s.totalHours <= 0) return "noSegments";
+  if (allUnknown(s.gapHours.missing, s.totalHours)) return "noForecast";
+  return allUnknown(s.unknownHours, s.totalHours) ? "noCompletePart" : "ok";
+};
 
 const NO_DATA_TEXT: Readonly<Record<Exclude<DataState, "ok">, { readonly label: string; readonly reason: string }>> = {
   noSegments: { label: "Nothing to assess", reason: "No segments to assess" },
@@ -301,8 +298,10 @@ const NO_DATA_TEXT: Readonly<Record<Exclude<DataState, "ok">, { readonly label: 
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const safetyOf = (hazards: readonly SegmentHazard[]): SafetyStatus =>
-  hazards.some((h) => h.severity === "warning") ? "warning" : hazards.length > 0 ? "caution" : "none";
+const safetyOf = (hazards: readonly SegmentHazard[]): SafetyStatus => {
+  if (hazards.some((h) => h.severity === "warning")) return "warning";
+  return hazards.length > 0 ? "caution" : "none";
+};
 
 const safetyReason = (safety: SafetyStatus, hazards: readonly SegmentHazard[], gaps: boolean): string => {
   if (safety === "none") return gaps ? "No hazards where the forecast is complete" : "No hazards in the forecast";
@@ -312,8 +311,10 @@ const safetyReason = (safety: SafetyStatus, hazards: readonly SegmentHazard[], g
   return `${plural(worst.length, safety)} on ${plural(segments, "segment")}: ${labels.join(", ")}`;
 };
 
-const extentOf = (share: number, t: Thresholds): DiscomfortExtent =>
-  share < t.discomfortBrieflyShare ? "briefly" : share >= t.discomfortMostShare ? "most" : "part";
+const extentOf = (share: number, t: Thresholds): DiscomfortExtent => {
+  if (share < t.discomfortBrieflyShare) return "briefly";
+  return share >= t.discomfortMostShare ? "most" : "part";
+};
 
 const finiteHours = (x: number): boolean => Number.isFinite(x) && x > 0;
 

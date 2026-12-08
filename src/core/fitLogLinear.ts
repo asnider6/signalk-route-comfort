@@ -11,7 +11,10 @@ const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((su
 const solve = (a: readonly (readonly number[])[], b: readonly number[]): readonly number[] => {
   const augmented = a.map((row, i) => [...row, b[i] ?? 0]);
   const swap = (m: readonly (readonly number[])[], i: number, j: number): readonly (readonly number[])[] =>
-    m.map((row, k) => (k === i ? (m[j] ?? row) : k === j ? (m[i] ?? row) : row));
+    m.map((row, k) => {
+      if (k === i) return m[j] ?? row;
+      return k === j ? (m[i] ?? row) : row;
+    });
   const reduced = augmented.reduce<readonly (readonly number[])[]>((m, _row, col) => {
     const pivotRow = m.reduce((best, r, i) => (i > col && Math.abs(r[col] ?? 0) > Math.abs(m[best]?.[col] ?? 0) ? i : best), col);
     const ordered = swap(m, col, pivotRow);
