@@ -62,3 +62,11 @@ describe('heel model', () => {
     );
   });
 });
+
+describe('calibrate input', () => {
+  it('rejects a reef point wind of zero or less', () => {
+    expect(() => calibrate(0, degToRad(20), 'owner')).toThrow(RangeError);
+    expect(() => calibrate(-3, degToRad(20), 'owner')).toThrow(/greater than 0/);
+    expect(() => calibrate(Number.NaN, degToRad(20), 'owner')).toThrow(RangeError);
+  });
+});

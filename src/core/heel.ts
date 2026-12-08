@@ -26,17 +26,21 @@ const calibrationLabel = (
     ? `owner's reef point, ${Math.round(mpsToKn(awsMps))} kn apparent at ${Math.round(radToDeg(heelRad))}°`
     : 'default reef point (no owner reef point set)';
 
+/** Throws a RangeError for a wind of zero or less (and for NaN): the reef point would divide by zero. */
 export const calibrate = (
   awsMps: number,
   heelRadAtReefPoint: number,
   source: 'owner' | 'default',
-): HeelCalibration => ({
-  k: Math.sin(heelRadAtReefPoint) / Math.cos(heelRadAtReefPoint) ** 2 / awsMps ** 2,
-  awsMps,
-  heelRad: heelRadAtReefPoint,
-  source,
-  label: calibrationLabel(source, awsMps, heelRadAtReefPoint),
-});
+): HeelCalibration => {
+  if (!(awsMps > 0)) throw new RangeError(`the reef point's apparent wind must be greater than 0 (got ${awsMps})`);
+  return {
+    k: Math.sin(heelRadAtReefPoint) / Math.cos(heelRadAtReefPoint) ** 2 / awsMps ** 2,
+    awsMps,
+    heelRad: heelRadAtReefPoint,
+    source,
+    label: calibrationLabel(source, awsMps, heelRadAtReefPoint),
+  };
+};
 
 /** Heeling moment scales faster than area: the centre of effort also sits higher. */
 export const heelingFraction = (areaFraction: number): number => areaFraction ** 1.5;
@@ -48,7 +52,7 @@ export const heelRad = (c: HeelCalibration, areaFraction: number, awsMps: number
 };
 
 export const fmtHeel = (rad: number): string =>
-  rad > HEEL_DISPLAY_MAX_RAD ? 'over 45°' : `${Math.round(radToDeg(rad))}°`;
+  rad > HEEL_DISPLAY_MAX_RAD ? `over ${Math.round(radToDeg(HEEL_DISPLAY_MAX_RAD))}°` : `${Math.round(radToDeg(rad))}°`;
 
 /**
  * Heel in a sentence: "about 19°", or "over 45°" past the display limit (never "about over 45°"). Given a limit the
