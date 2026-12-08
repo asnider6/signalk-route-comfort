@@ -163,7 +163,15 @@ const addHold = (f: Fold, s: ScheduleSegment, why: string): Pick<Fold, "holds" |
     ? { holds: f.holds, heldOrigin: f.heldOrigin }
     : { holds: [...f.holds, { segmentIndex: s.index, reason: why }], heldOrigin: f.origin };
 
-const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p: SailPlanConfig): Fold => {
+/** The segment being folded in, where it sits in the route, and the plan. */
+interface FoldStep {
+  readonly segments: readonly ScheduleSegment[];
+  readonly pos: number;
+  readonly s: ScheduleSegment;
+  readonly p: SailPlanConfig;
+}
+
+const startFold = (f: Fold, { pos, s, p }: FoldStep, required: number): Fold => {
   const first = pos === 0;
   const name = stepName(p, required);
   return {
@@ -184,15 +192,7 @@ const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p
   };
 };
 
-const reefFold = (
-  f: Fold,
-  segments: readonly ScheduleSegment[],
-  pos: number,
-  s: ScheduleSegment,
-  carried: number,
-  required: number,
-  p: SailPlanConfig,
-): Fold => {
+const reefFold = (f: Fold, { segments, pos, s, p }: FoldStep, carried: number, required: number): Fold => {
   const dusk = s.night && f.runStart !== null ? duskSegment(segments, f.runStart, pos, p) : null;
   return {
     ...f,
@@ -216,15 +216,7 @@ const reefFold = (
   };
 };
 
-const lighterFold = (
-  f: Fold,
-  segments: readonly ScheduleSegment[],
-  pos: number,
-  s: ScheduleSegment,
-  carried: number,
-  required: number,
-  p: SailPlanConfig,
-): Fold => {
+const lighterFold = (f: Fold, { segments, pos, s, p }: FoldStep, carried: number): Fold => {
   const keep = (why: string, waiting: boolean): Fold => ({
     ...f,
     carried: [...f.carried, carried],
@@ -280,9 +272,10 @@ const step =
     if (!isKnown(s)) return unknownFold(f, segments, pos, s);
     const required = s.required ?? 0;
     const carried = f.carried[pos - 1] ?? null;
-    if (carried === null) return startFold(f, s, pos, required, p);
-    if (required > carried) return reefFold(f, segments, pos, s, carried, required, p);
-    if (required < carried) return lighterFold(f, segments, pos, s, carried, required, p);
+    const at: FoldStep = { segments, pos, s, p };
+    if (carried === null) return startFold(f, at, required);
+    if (required > carried) return reefFold(f, at, carried, required);
+    if (required < carried) return lighterFold(f, at, carried);
     return { ...f, carried: [...f.carried, carried], waitingForLight: false };
   };
 

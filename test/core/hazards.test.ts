@@ -201,6 +201,14 @@ describe("evaluateHazards: limits are exceeded, not merely reached", () => {
     expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, waves: [wave(4.01, 10, 0)] })?.severity).toBe("warning");
   });
 
+  it("breaking seas warn at exactly the knockdown length, and a wind exactly at the Beaufort limit is a caution", () => {
+    const limitM = MODERATE.knockdownLoaRatio * PS37_PROFILE.loaM.value;
+    expect(ofKind("breakingSeas", { waves: [wave(limitM, 5.5, 90)] })?.severity).toBe("warning");
+    expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, wind: { twsMps: knToMps(36) } })?.reason).toContain(
+      "within 1 force of the force 8 limit",
+    );
+  });
+
   it("the design envelope cautions one force below the wind limit and is silent two below", () => {
     expect(ofKind("outsideDesignEnvelope", { boat: PS37_CAT_B, wind: { twsMps: knToMps(30) } })?.reason).toContain(
       "within 1 force of the force 8 limit",

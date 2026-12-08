@@ -222,7 +222,11 @@ describe("assessRoute: the sail plan", () => {
     const differing = { ...(tacking as NonNullable<typeof tacking>), options: lighter };
     const schedule = sailSchedule(scheduleSegments([differing]), config.sailPlan);
     expect(schedule.carried).toEqual([2]);
-    const planned = withCarriedSail(differing, schedule.carried[0] ?? null, PS37_PROFILE, config.sailPlan, config.thresholds);
+    const planned = withCarriedSail(differing, schedule.carried[0] ?? null, {
+      boat: PS37_PROFILE,
+      sailPlan: config.sailPlan,
+      thresholds: config.thresholds,
+    });
     expect(planned.options.map((o) => o.sail.step)).toEqual([2, 2]);
     expect(planned.options[1]?.sail.reason).toContain("on its own this segment needs the First reef");
     expect(planned.options[0]?.sail.reason).not.toContain("on its own");

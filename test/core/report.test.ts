@@ -121,7 +121,7 @@ describe("withCarriedSail", () => {
     return assessOption({ ...input, conditions: { ...input.conditions, twsMps: knToMps(twsKn), twdRad } }, MODERATE, plan);
   };
   const carried = (o: ReturnType<typeof at>, step: number) =>
-    withCarriedSail(segment(0, { options: [o] }), step, PS37_PROFILE, plan, MODERATE).options[0];
+    withCarriedSail(segment(0, { options: [o] }), step, { boat: PS37_PROFILE, sailPlan: plan, thresholds: MODERATE }).options[0];
 
   it("explains a deeper carried step to windward: the heel at that step, and what the segment needs on its own", () => {
     const o = at(10, 0);

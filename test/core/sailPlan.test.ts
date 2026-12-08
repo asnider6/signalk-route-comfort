@@ -148,6 +148,19 @@ describe("requiredSail", () => {
     expect(requiredSail(running(40), [], plan, MODERATE).step).toBe(3);
   });
 
+  it("reaches a downwind reef point at exactly its wind, not below it", () => {
+    const point = plan.downwindReefTwsMps[0] ?? 0;
+    const at = (mps: number, gustMps: number | null = null) =>
+      record({
+        wind: { twsMps: mps, twdRad: Math.PI, gustMps },
+        option: { boatSpeedMps: 2.5 },
+      });
+    expect(requiredSail(at(point), [], plan, MODERATE).step).toBe(1);
+    expect(requiredSail(at(point - 0.01), [], plan, MODERATE).step).toBe(0);
+    expect(requiredSail(at(point - 1, point), [], plan, MODERATE).step).toBe(1);
+    expect(requiredSail(at(point - 1, point - 0.01), [], plan, MODERATE).step).toBe(0);
+  });
+
   describe("downwind gusts (judgement)", () => {
     it("goes a step deeper when the gust reaches the next reef point", () => {
       const s = requiredSail(running(24, 37), [], plan, MODERATE);

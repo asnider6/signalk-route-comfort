@@ -132,12 +132,20 @@ const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p
   };
 };
 
+/** What pass 2 of the sail plan needs besides the segment and its step. */
+export interface CarriedSailContext {
+  readonly boat: BoatProfile;
+  readonly sailPlan: SailPlanConfig;
+  readonly thresholds: Thresholds;
+}
+
 /**
  * Pass 2 of the sail plan: each option carries the plan's step for the segment (unchanged when `step` is null), so
  * heel and the on-board text describe the sail actually up. The tack is chosen again on the new ratings.
  */
-export function withCarriedSail(s: SegmentReport, step: number | null, boat: BoatProfile, p: SailPlanConfig, t: Thresholds): SegmentReport {
+export function withCarriedSail(s: SegmentReport, step: number | null, context: CarriedSailContext): SegmentReport {
   if (step === null) return s;
+  const { boat, sailPlan: p, thresholds: t } = context;
   const options = s.options.map((o): AssessedOption => {
     const record = recordFor(s, o, boat);
     const sail = atCarriedStep(record, o.sail, step, p);
@@ -213,13 +221,9 @@ const deepestOption = (options: readonly AssessedOption[]): AssessedOption | nul
 /** The wind the sail rule reads for an option: apparent up to a beam reach, true downwind; null with no wind. */
 const windPhraseOf = (o: AssessedOption | null): string | null => {
   const wind = o?.conditions.wind ?? null;
-  return o === null || wind === null
-    ? null
-    : o.sail.basis === "heel"
-      ? `${fmtKn(wind.awsMps)} apparent`
-      : o.sail.basis === "downwind"
-        ? `${fmtKn(wind.twsMps)} true`
-        : null;
+  if (o === null || wind === null) return null;
+  if (o.sail.basis === "heel") return `${fmtKn(wind.awsMps)} apparent`;
+  return o.sail.basis === "downwind" ? `${fmtKn(wind.twsMps)} true` : null;
 };
 
 const SEA_KINDS: readonly DiscomfortKind[] = ["roll", "confusedSea"] as const;

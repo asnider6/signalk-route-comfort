@@ -58,14 +58,16 @@ function motoring(bearingRad: number, twaRad: number, params: SailingParams, not
 }
 
 /** Two tacks (or gybes) at the best VMG angle θ*; made-good speed along the leg is Vs·cos θ* / cos |TWA|. */
-function split(
-  mode: "tacking" | "gybing",
-  twdRad: number,
-  bearingRad: number,
-  twaAbs: number,
-  thetaRad: number,
-  boatSpeedMps: number,
-): Plan {
+interface SplitInput {
+  readonly mode: "tacking" | "gybing";
+  readonly twdRad: number;
+  readonly bearingRad: number;
+  readonly twaAbs: number;
+  readonly thetaRad: number;
+  readonly boatSpeedMps: number;
+}
+
+function split({ mode, twdRad, bearingRad, twaAbs, thetaRad, boatSpeedMps }: SplitInput): Plan {
   // Upwind both angles are measured from the wind; downwind from dead downwind (supplementary angles).
   const along =
     mode === "tacking"
@@ -116,7 +118,14 @@ function planSegment(segment: Segment, c: PointConditions, params: SailingParams
     const mode = twaAbs < up.angleRad ? "tacking" : "gybing";
     const best = mode === "tacking" ? up : down;
     if (tooSlow(best.boatSpeedMps)) return motoring(bearing, twa, params, slowNote(best.boatSpeedMps, best.angleRad));
-    const sailed = split(mode, twdRad, bearing, twaAbs, best.angleRad, best.boatSpeedMps);
+    const sailed = split({
+      mode,
+      twdRad,
+      bearingRad: bearing,
+      twaAbs,
+      thetaRad: best.angleRad,
+      boatSpeedMps: best.boatSpeedMps,
+    });
     // What sets the ETA is the speed made good along the leg, not the boat speed.
     if (tooSlow(sailed.alongLegSpeedMps)) {
       const angle = Math.round(radToDeg(best.angleRad));
@@ -170,40 +179,31 @@ export function buildTimeline(
   if (!(params.fallbackSpeedMps > 0) || !Number.isFinite(params.fallbackSpeedMps)) {
     throw new RangeError(`fallback speed must be a positive number, got ${params.fallbackSpeedMps}`);
   }
-  const out: TimedSegment[] = [];
-  let startMs = departureMs;
-  for (const segment of segments) {
+  const timeSegment = (segment: Segment, startMs: number): TimedSegment => {
     const durationMs = (speedMps: number): number => (segment.distanceM / speedMps) * 1000;
     const atStart = lookup(segment.mid, startMs);
-
-    let conditions: PointConditions | undefined;
-    let lookupMs = startMs;
-    let plan: Plan;
     if (atStart === undefined) {
-      plan = {
+      const plan: Plan = {
         mode: "noForecast",
         alongLegSpeedMps: params.fallbackSpeedMps,
         options: [],
         notes: [whyUnknown(segment.mid, startMs)],
       };
-    } else {
-      // One fixed-point pass: estimate the speed, then re-read the forecast at the midpoint time.
-      const estimate = planSegment(segment, atStart, params);
-      const midMs = startMs + durationMs(estimate.alongLegSpeedMps) / 2;
-      const atMid = lookup(segment.mid, midMs);
-      if (atMid === undefined) {
-        conditions = atStart;
-        plan = estimate;
-      } else {
-        conditions = atMid;
-        lookupMs = midMs;
-        plan = planSegment(segment, atMid, params);
-      }
+      return { segment, startMs, endMs: startMs + durationMs(plan.alongLegSpeedMps), lookupMs: startMs, conditions: undefined, ...plan };
     }
-
-    const endMs = startMs + durationMs(plan.alongLegSpeedMps);
-    out.push({ segment, startMs, endMs, lookupMs, conditions, ...plan });
-    startMs = endMs;
-  }
-  return out;
+    // One fixed-point pass: estimate the speed, then re-read the forecast at the midpoint time.
+    const estimate = planSegment(segment, atStart, params);
+    const midMs = startMs + durationMs(estimate.alongLegSpeedMps) / 2;
+    const atMid = lookup(segment.mid, midMs);
+    const plan = atMid === undefined ? estimate : planSegment(segment, atMid, params);
+    return {
+      segment,
+      startMs,
+      endMs: startMs + durationMs(plan.alongLegSpeedMps),
+      lookupMs: atMid === undefined ? startMs : midMs,
+      conditions: atMid ?? atStart,
+      ...plan,
+    };
+  };
+  return segments.reduce<TimedSegment[]>((out, segment) => [...out, timeSegment(segment, out.at(-1)?.endMs ?? departureMs)], []);
 }

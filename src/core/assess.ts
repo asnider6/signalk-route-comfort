@@ -60,9 +60,7 @@ export function assessRoute(points: LatLon[], departuresMs: number[], config: As
   const reports = departuresMs.map((departureMs) => {
     const required = buildTimeline(segments, departureMs, lookup, config.sailing).map((ts) => reportSegment(ts, config));
     const sailPlan = sailSchedule(scheduleSegments(required), config.sailPlan);
-    const carried = required.map((s, i) =>
-      withCarriedSail(s, sailPlan.carried[i] ?? null, config.boat, config.sailPlan, config.thresholds),
-    );
+    const carried = required.map((s, i) => withCarriedSail(s, sailPlan.carried[i] ?? null, config));
     return { summary: summarizeDeparture(departureMs, carried), segments: carried, sailPlan };
   });
   const summaries = withTimeDifferences(reports.map((r) => r.summary));

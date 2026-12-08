@@ -186,18 +186,17 @@ const PERCENT_KEYS = ["seasickLowPct", "seasickModeratePct", "seasickHighPct"] a
 
 export function resolveThresholds(preset: Preset, overrides: Partial<Thresholds> = {}): Thresholds {
   const factor = PRESET_FACTOR[preset];
-  const t: Thresholds = { ...MODERATE };
-  for (const key of SCALED_KEYS) t[key] = MODERATE[key] * factor;
-  for (const key of Object.keys(overrides) as (keyof Thresholds)[]) {
+  const scaled = Object.fromEntries(SCALED_KEYS.map((key) => [key, MODERATE[key] * factor]));
+  const entries = (Object.entries(overrides) as readonly (readonly [string, number | undefined])[]).flatMap(([key, value]) => {
     if (!(key in MODERATE)) throw new RangeError(`unknown threshold "${key}"`);
-    const value = overrides[key];
-    if (value === undefined) continue;
+    if (value === undefined) return [];
     // A NaN or negative limit would silently switch its rule off.
     if (!Number.isFinite(value) || value < 0) {
       throw new RangeError(`threshold ${key} must be a finite number ≥ 0, got ${value}`);
     }
-    t[key] = value;
-  }
+    return [[key, value] as const];
+  });
+  const t: Thresholds = { ...MODERATE, ...scaled, ...Object.fromEntries(entries) };
   // Seasickness incidence is a share of a crew and is capped at 100, so a limit above that could never be reached.
   const overPct = PERCENT_KEYS.find((key) => t[key] > 100);
   if (overPct !== undefined) throw new RangeError(`threshold ${overPct} is a percentage and must be at most 100, got ${t[overPct]}`);

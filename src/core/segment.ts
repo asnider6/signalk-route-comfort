@@ -41,34 +41,33 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
     const ok = Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
     if (!ok) throw routeError(`waypoint ${i + 1} has an invalid position (${p.lat}, ${p.lon})`);
   });
-  const segments: Segment[] = [];
-  let legIndex = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    if (a === undefined || b === undefined) continue;
-    const legLength = distanceM(a, b);
-    if (legLength < MIN_LEG_M) continue;
-
-    // Haversine is good to fractions of a millimeter, so a leg that is an exact multiple of the cap can
-    // measure a hair over it. Allow 1 cm of slack so it doesn't gain an extra segment.
-    const parts = Math.max(1, Math.ceil((legLength - SPLIT_SLACK_M) / maxLengthM));
-    let start = a;
-    for (let k = 1; k <= parts; k++) {
-      const end = k === parts ? b : intermediatePoint(a, b, k / parts);
-      segments.push({
-        index: segments.length,
-        legIndex,
-        start,
-        end,
-        mid: intermediatePoint(start, end, 0.5),
-        distanceM: distanceM(start, end),
-        bearingRad: initialBearingRad(start, end),
+  const legs = points
+    .slice(0, -1)
+    .flatMap((a, i) => {
+      const b = points[i + 1];
+      return b === undefined ? [] : [{ a, b, legLength: distanceM(a, b) }];
+    })
+    .filter((leg) => leg.legLength >= MIN_LEG_M);
+  const segments = legs
+    .flatMap(({ a, b, legLength }, legIndex) => {
+      // Haversine is good to fractions of a millimeter, so a leg that is an exact multiple of the cap can
+      // measure a hair over it. Allow 1 cm of slack so it doesn't gain an extra segment.
+      const parts = Math.max(1, Math.ceil((legLength - SPLIT_SLACK_M) / maxLengthM));
+      const cut = (k: number): LatLon => (k === parts ? b : intermediatePoint(a, b, k / parts));
+      return Array.from({ length: parts }, (_, n) => {
+        const start = n === 0 ? a : cut(n);
+        const end = cut(n + 1);
+        return {
+          legIndex,
+          start,
+          end,
+          mid: intermediatePoint(start, end, 0.5),
+          distanceM: distanceM(start, end),
+          bearingRad: initialBearingRad(start, end),
+        };
       });
-      start = end;
-    }
-    legIndex++;
-  }
+    })
+    .map((segment, index): Segment => ({ index, ...segment }));
   if (segments.length === 0) throw routeError("route needs at least two distinct points");
   return segments;
 }

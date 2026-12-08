@@ -22,8 +22,8 @@ function detectSeparator(headerLine: string): string {
 
 function splitCells(line: string, sep: string): string[] {
   const cells = line.split(sep).map((c) => c.trim());
-  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
-  return cells;
+  const used = cells.reduce((count, c, i) => (c === "" ? count : i + 1), 0);
+  return cells.slice(0, used);
 }
 
 function parseNumber(cell: string, lineNo: number): number {
@@ -32,12 +32,12 @@ function parseNumber(cell: string, lineNo: number): number {
   return n;
 }
 
-function assertIncreasing(values: number[], what: string, lineNos: number[]): void {
-  for (let i = 1; i < values.length; i++) {
-    if ((values[i] ?? NaN) <= (values[i - 1] ?? NaN)) {
+function assertIncreasing(values: readonly number[], what: string, lineNos: readonly number[]): void {
+  values.forEach((value, i) => {
+    if (i > 0 && value <= (values[i - 1] ?? NaN)) {
       throw new Error(`Polar line ${lineNos[i] ?? "?"}: ${what} must be strictly increasing`);
     }
-  }
+  });
 }
 
 /**
@@ -49,10 +49,9 @@ function fillBlanks(raw: (number | null)[][], twaDeg: number[]): number[][] {
   return raw.map((row, i) =>
     row.map((cell, j) => {
       if (cell !== null) return cell;
-      let lo = i - 1;
-      while (lo >= 0 && known(lo, j) === null) lo--;
-      let hi = i + 1;
-      while (hi < raw.length && known(hi, j) === null) hi++;
+      const knownRows = raw.flatMap((_, k) => (known(k, j) === null ? [] : [k]));
+      const lo = knownRows.filter((k) => k < i).at(-1) ?? -1;
+      const hi = knownRows.find((k) => k > i) ?? raw.length;
       const a = known(lo, j);
       const b = known(hi, j);
       const ta = twaDeg[lo];
@@ -84,22 +83,22 @@ export function parsePolar(text: string): Polar {
   );
   if (rows.length < 2) throw new Error("Polar needs at least 2 angle rows");
 
-  const twaDeg: number[] = [];
-  const raw: (number | null)[][] = [];
-  for (const { line, lineNo } of rows) {
+  const parsedRows = rows.map(({ line, lineNo }) => {
     const [angleCell = "", ...speedCells] = splitCells(line, sep);
     if (speedCells.length > twsKn.length) {
       throw new Error(`Polar line ${lineNo}: more speeds than TWS columns`);
     }
     if (angleCell === "") throw new Error(`Polar line ${lineNo}: missing TWA`);
-    twaDeg.push(parseNumber(angleCell, lineNo));
-    raw.push(
-      twsKn.map((_, j) => {
+    return {
+      twa: parseNumber(angleCell, lineNo),
+      speeds: twsKn.map((_, j) => {
         const cell = speedCells[j] ?? "";
         return cell === "" ? null : knToMps(parseNumber(cell, lineNo));
       }),
-    );
-  }
+    };
+  });
+  const twaDeg = parsedRows.map((r) => r.twa);
+  const raw = parsedRows.map((r) => r.speeds);
   assertIncreasing(
     twaDeg,
     "TWA rows",
@@ -115,12 +114,11 @@ export function parsePolar(text: string): Polar {
 
 /** Index i with xs[i] ≤ x ≤ xs[i+1] and the fraction between them, or undefined outside the range. */
 function bracket(xs: number[], x: number): { i: number; t: number } | undefined {
-  for (let i = 0; i < xs.length - 1; i++) {
-    const lo = xs[i] ?? NaN;
-    const hi = xs[i + 1] ?? NaN;
-    if (x >= lo && x <= hi) return { i, t: (x - lo) / (hi - lo) };
-  }
-  return undefined;
+  const i = xs.slice(0, -1).findIndex((lo, k) => x >= lo && x <= (xs[k + 1] ?? NaN));
+  if (i === -1) return undefined;
+  const lo = xs[i] ?? NaN;
+  const hi = xs[i + 1] ?? NaN;
+  return { i, t: (x - lo) / (hi - lo) };
 }
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -169,12 +167,10 @@ export function bestVmg(polar: Polar, twsMps: number, dir: "up" | "down"): VmgRe
   const [from, to] = dir === "up" ? [minDeg, Math.min(89, maxDeg)] : [Math.max(91, minDeg), maxDeg];
   const sign = dir === "up" ? 1 : -1;
 
-  let best: VmgResult = { angleRad: dir === "up" ? 0 : Math.PI, boatSpeedMps: 0, vmgMps: 0 };
-  for (let deg = from; deg <= to; deg++) {
-    const angleRad = degToRad(deg);
+  const none: VmgResult = { angleRad: dir === "up" ? 0 : Math.PI, boatSpeedMps: 0, vmgMps: 0 };
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, k): VmgResult => {
+    const angleRad = degToRad(from + k);
     const boatSpeedMps = speedAt(polar, twsMps, angleRad);
-    const vmgMps = sign * boatSpeedMps * Math.cos(angleRad);
-    if (vmgMps > best.vmgMps) best = { angleRad, boatSpeedMps, vmgMps };
-  }
-  return best;
+    return { angleRad, boatSpeedMps, vmgMps: sign * boatSpeedMps * Math.cos(angleRad) };
+  }).reduce((best, candidate) => (candidate.vmgMps > best.vmgMps ? candidate : best), none);
 }
