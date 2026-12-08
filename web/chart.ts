@@ -4,9 +4,9 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
 import { HAZARD_LABEL, type HazardSeverity } from '../src/core/hazards';
-import type { Departure } from './view';
 import { isForecastGap, segmentHazards, type SegmentReport } from '../src/core/report';
 import { sentenceCase } from './text';
+import type { Departure } from './view';
 
 export interface LaneCell {
   readonly x: number;
@@ -121,8 +121,13 @@ export interface SailLane {
   readonly steps: readonly { readonly name: string; readonly className: string }[];
 }
 
+/** The strip's drawing width; the lanes scale to fit. */
+export const STRIP_WIDTH = 600;
+
 const DEEPEST_SAIL_CLASS = 3;
-const sailClass = (step: number): string => `sail-${Math.min(step, DEEPEST_SAIL_CLASS)}`;
+/** Steps past the fourth reuse the three marked patterns in turn, so no step looks like the one before it. */
+const sailClass = (step: number): string =>
+  `sail-${step <= DEEPEST_SAIL_CLASS ? step : 1 + ((step - 1) % DEEPEST_SAIL_CLASS)}`;
 
 /** The sail step carried on each segment. Motoring is told apart from unknown wind, which stays hatched. */
 export function sailLane(d: Departure, width: number): SailLane {

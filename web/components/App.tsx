@@ -4,7 +4,6 @@
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Assessment } from '../../src/plugin/store';
-import { sailLane } from '../chart';
 import type { Api, RouteChoice } from '../api';
 import {
   DEFAULT_OFFSETS_HOURS,
@@ -32,9 +31,6 @@ export interface AppProps {
   readonly nowMs: number;
   readonly timeZone: string;
 }
-
-/** The strip's drawing width; the lanes scale to fit. */
-const SAIL_LANE_WIDTH = 600;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -196,7 +192,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
           )}
           {departure !== undefined && (
             <>
-              <DiscomfortStrip segments={departure.segments} sail={sailLane(departure, SAIL_LANE_WIDTH)} />
+              <DiscomfortStrip departure={departure} />
               <SailPlanList {...sailPlanView(departure, timeZone)} />
               <SegmentTable rows={rows} onChooseTack={(index, option) => setTacks((t) => ({ ...t, [index]: option }))} />
             </>

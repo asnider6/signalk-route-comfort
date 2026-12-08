@@ -1,12 +1,11 @@
-import { discomfortLanes, type SailLane } from '../chart';
+import { discomfortLanes, sailLane, STRIP_WIDTH } from '../chart';
 import type { Departure } from '../view';
 
 export interface DiscomfortStripProps {
-  readonly segments: Departure['segments'];
-  readonly sail: SailLane;
+  readonly departure: Departure;
 }
 
-const WIDTH = 600;
+const WIDTH = STRIP_WIDTH;
 const LANE_HEIGHT = 16;
 const LOW_MARK_HEIGHT = 3;
 const SAIL_MARK_HEIGHT = 3;
@@ -31,8 +30,9 @@ const LEGEND = [
  * colour: low a top line, moderate diagonal lines, high dots, unknown a crosshatch. Over a forecast gap the hazard lane
  * is crosshatched too, so it never reads as checked and clear.
  */
-export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
-  const { lanes, hazards, gaps } = discomfortLanes(segments, WIDTH);
+export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
+  const { lanes, hazards, gaps } = discomfortLanes(departure.segments, WIDTH);
+  const sail = sailLane(departure, WIDTH);
   return (
     <figure class="strip" aria-label="Discomfort over time">
       <svg width="0" height="0" aria-hidden="true" focusable="false" class="defs">
@@ -95,7 +95,7 @@ export function DiscomfortStrip({ segments, sail }: DiscomfortStripProps) {
         </svg>
       </div>
       <ul class="legend" aria-label="Sail steps">
-        {/* Keyed by position: steps past the fourth share the deepest class. */}
+        {/* Keyed by position: steps past the fourth reuse a class. */}
         {sail.steps.map((s, i) => (
           <li key={i} class={s.className}>
             <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? 'solid'})

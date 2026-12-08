@@ -6,7 +6,6 @@ import type { Assessment } from '../../src/plugin/store';
 import type { Api, AssessBody, RouteChoice } from '../../web/api';
 import { App } from '../../web/components/App';
 import { DepartureCards } from '../../web/components/DepartureCards';
-import { sailLane } from '../../web/chart';
 import { DiscomfortStrip } from '../../web/components/DiscomfortStrip';
 import type { Departure } from '../../web/view';
 import { hazard } from '../helpers/reports';
@@ -303,8 +302,7 @@ describe('boat figures', () => {
 /** The strip over these segments with the default sail plan's lane. */
 const strip = (segments: Departure['segments']) => {
   const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
-  const sail = sailLane({ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => 0) } }, 600);
-  return <DiscomfortStrip segments={segments} sail={sail} />;
+  return <DiscomfortStrip departure={{ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => 0) } }} />;
 };
 
 describe('DiscomfortStrip', () => {
