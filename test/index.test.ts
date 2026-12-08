@@ -101,6 +101,14 @@ describe("start", () => {
     expect((await request(http).post("/assess").send({ routeId: "nope" })).status).toBe(404);
   });
 
+  it("404s a route the server answers with nothing", async () => {
+    const { plugin, http } = setup({}, { resourcesApi: { getResource: () => Promise.resolve(undefined) } as never });
+    plugin.start(BOAT, () => undefined);
+    const res = await request(http).post("/assess").send({ routeId: "gone" });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'No route "gone"' });
+  });
+
   it("400s a route resource without a usable line", async () => {
     const { plugin, http } = setup({ routes: { bad: { name: "bad", feature: { geometry: {} } } } });
     plugin.start(BOAT, () => undefined);
