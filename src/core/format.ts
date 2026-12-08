@@ -20,7 +20,7 @@ const against = (value: number, limit: number, unit: string): string => {
   const limitWhole = Math.round(limit);
   const oneDecimal = value.toFixed(1);
   const shown =
-    whole !== limitWhole || Math.abs(value - limit) < 1e-6
+    whole !== limitWhole || Math.abs(value - whole) < 1e-6
       ? String(whole)
       : Number(oneDecimal) !== limitWhole
         ? oneDp(value)

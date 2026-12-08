@@ -118,7 +118,7 @@ describe("evaluateHazards: breaking seas", () => {
     expect(ofKind("breakingSeas", { waves: [wave(2.2, 4, 60)] })).toBeUndefined();
   });
 
-  it("treats following seas like the beam (ruling: a broach turns the boat beam-on)", () => {
+  it("treats following seas like the beam", () => {
     expect(ofKind("breakingSeas", { waves: [wave(4, 5.5, 180)] })?.severity).toBe("warning");
   });
 });

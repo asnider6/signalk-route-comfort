@@ -57,6 +57,11 @@ describe("values compared with a limit", () => {
     expect(fmtKnVs(knToMps(25), knToMps(25))).toBe("25 kn");
   });
 
+  it("keeps a whole value whole beside a limit that is not, instead of printing two decimals", () => {
+    expect(fmtKnVs(knToMps(25), knToMps(25.4))).toBe("25 kn");
+    expect(fmtKnVs(knToMps(25.4), knToMps(25))).toBe("25.4 kn");
+  });
+
   it("adds a second decimal when one decimal still rounds onto the limit", () => {
     expect(fmtKnVs(knToMps(24.96), knToMps(25))).toBe("24.96 kn");
   });

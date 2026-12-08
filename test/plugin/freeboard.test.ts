@@ -273,7 +273,7 @@ describe("createFreeboardWriter", () => {
       expect(notes[0]?.value).toMatchObject({ position: { latitude: seg(1, []).mid.lat, longitude: -123.4 } });
       expect(notes[1]?.value).toMatchObject({ position: { latitude: seg(0, []).mid.lat, longitude: -123.4 } });
       expect(String(notes[0]?.value?.description)).toBe(
-        "Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 2. 2026-06-02 01:00 UTC. Apparent wind reaches 19 kn. At night, in a 3.4 m sea (rolling moderate). Suggested earlier, at 2026-06-02 15:00 UTC, before dusk.",
+        "Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 2. 2026-06-02 01:00 UTC. Apparent wind reaches 19 kn. At night; in a 3.4 m sea (rolling moderate). Suggested earlier, at 2026-06-02 15:00 UTC, before dusk.",
       );
       expect(String(notes[1]?.value?.description)).toBe(
         "Shilshole to Neah Bay, departure 2026-06-02 01:00 UTC, segment 1. 2026-06-02 01:00 UTC. Wind eased to 12 kn.",

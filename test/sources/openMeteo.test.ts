@@ -292,7 +292,7 @@ describe("createOpenMeteoSource: ECMWF fallback", () => {
   });
 });
 
-describe("createOpenMeteoSource: a stalled connection (final review)", () => {
+describe("createOpenMeteoSource: a stalled connection", () => {
   it("gives up on a request that never answers, so one stall cannot hold the assessment lock for minutes", async () => {
     // Like real fetch on a link that stalls: no answer, but it honours its abort signal.
     const stalled = ((_url: string | URL | Request, init?: RequestInit): Promise<Response> =>

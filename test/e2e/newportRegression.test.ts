@@ -20,7 +20,7 @@ import { assessment } from "../helpers/assessment";
 import { PS37_CAT_B, PS37_PROFILE } from "../helpers/records";
 import { loadRunFixture } from "../helpers/runFixture";
 
-const FINDINGS_RUN = 3;
+const RECORDED_RUN = 3;
 const fixture = loadRunFixture();
 
 const configFor = (boat: BoatProfile): AssessConfig => ({
@@ -39,11 +39,11 @@ const configFor = (boat: BoatProfile): AssessConfig => ({
 const assessDepartures = (boat: BoatProfile) =>
   fixture.departuresMs.map((ms, i) => assessRoute([...fixture.routePoints], [ms], configFor(boat), fixture.lookupFor(i)).departures[0]);
 
-const findings = (boat: BoatProfile) => assessDepartures(boat)[FINDINGS_RUN];
-const chosen = (s: NonNullable<ReturnType<typeof findings>>["segments"][number]) => s.options[s.recommended];
+const runFor = (boat: BoatProfile) => assessDepartures(boat)[RECORDED_RUN];
+const chosen = (s: NonNullable<ReturnType<typeof runFor>>["segments"][number]) => s.options[s.recommended];
 
 describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
-  const run = findings(PS37_PROFILE);
+  const run = runFor(PS37_PROFILE);
   const segments = run?.segments ?? [];
 
   it("reconstructs the 74 segments of the run", () => {
@@ -173,11 +173,11 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   it("every departure carries a status; category A shows heel and has no hazard", () => {
     const departures = assessDepartures(PS37_PROFILE);
     for (const d of departures) expect(d?.status.safetyLabel.length).toBeGreaterThan(0);
-    const status = departures[FINDINGS_RUN]?.status;
+    const status = departures[RECORDED_RUN]?.status;
     expect(status?.chips.map((c) => c.kind)).toContain("heel");
     // Category A (the test boat): the recorded run has no hazard on either tack of any segment, and says so.
     // The hazard case is asserted unconditionally on the category B copy below.
-    expect(departures[FINDINGS_RUN]?.summary.hazards).toEqual([]);
+    expect(departures[RECORDED_RUN]?.summary.hazards).toEqual([]);
     expect(status?.safety).toBe("none");
     expect(status?.safetyLabel).toBe("No hazards found");
   });
@@ -187,7 +187,7 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
       [...fixture.routePoints],
       [...fixture.departuresMs],
       configFor(PS37_PROFILE),
-      fixture.lookupFor(FINDINGS_RUN),
+      fixture.lookupFor(RECORDED_RUN),
     );
     expect(Object.keys(whole)).toEqual(["departures"]);
     expect(whole.departures).toHaveLength(4);
@@ -195,7 +195,7 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
 });
 
 describe("design category envelope", () => {
-  const downwind = (boat: BoatProfile) => (findings(boat)?.segments ?? []).slice(41);
+  const downwind = (boat: BoatProfile) => (runFor(boat)?.segments ?? []).slice(41);
   const envelope = (boat: BoatProfile) =>
     downwind(boat).filter((s) => (chosen(s)?.hazards ?? []).some((h) => h.kind === "outsideDesignEnvelope" && h.severity === "warning"));
 
@@ -204,7 +204,7 @@ describe("design category envelope", () => {
   });
 
   it("category B reads as a hazard in the departure status, never as no hazards found", () => {
-    const d = assessDepartures(PS37_CAT_B)[FINDINGS_RUN];
+    const d = assessDepartures(PS37_CAT_B)[RECORDED_RUN];
     expect(d?.summary.hazards.some((h) => h.kind === "outsideDesignEnvelope")).toBe(true);
     expect(d?.status.safety).toBe("warning");
     expect(d?.status.safetyLabel).not.toBe("No hazards found");

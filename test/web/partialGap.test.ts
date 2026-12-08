@@ -9,7 +9,7 @@ import { assessmentOf, calm, H, T0, TZ } from "../helpers/web";
 import type { Assessment } from "../../src/plugin/store";
 
 /**
- * Reviews I1 and I2: a segment with wind but no wave data could not run the sea checks, so it must read as a partial
+ * A segment with wind but no wave data could not run the sea checks, so it must read as a partial
  * gap everywhere, by the one shared rule, never as "None" or as a complete forecast.
  */
 const windOnlyRun = () => assessmentOf([{ startMs: T0, specs: [calm(), windOnly(), windOnly(), calm()] }]);

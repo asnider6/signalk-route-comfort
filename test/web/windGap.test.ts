@@ -37,7 +37,7 @@ const westerly: PointConditions = {
 };
 const wavesOnly: ConditionsLookup = () => ({ ...westerly, twsMps: null, twdRad: null, gustMps: null });
 
-/** Review question: is a segment with a wave forecast but no wind read as clear anywhere? */
+/** A segment with a wave forecast but no wind is never read as clear, anywhere in the chain. */
 describe("a forecast with waves but no wind, through the whole chain", () => {
   const routed = assessRoute(loadFixtureRoute("puget-sound"), [T0], config, wavesOnly);
   const a = assessment({ departures: routed.departures });

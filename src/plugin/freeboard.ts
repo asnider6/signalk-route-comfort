@@ -147,7 +147,7 @@ function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule,
     `${a.routeName ?? "Route"}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
     `${utc(change.atIso)}.`,
     asSentence(change.reason),
-    change.flags.length > 0 ? asSentence(capitalized(change.flags.map((f) => f.text).join(", "))) : "",
+    change.flags.length > 0 ? asSentence(capitalized(change.flags.map((f) => f.text).join("; "))) : "",
     change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : "",
   ];
   return {
