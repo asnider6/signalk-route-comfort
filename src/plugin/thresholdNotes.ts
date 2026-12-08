@@ -71,6 +71,16 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof Thresholds, Note>> = {
     meaning: "Rolling resonance counts when the wave encounter period is within this fraction of the roll period (0.2 is ±20%).",
     basis: "Judgement; the resonance itself is from IMO MSC.1/Circ.1228, written for ships",
   },
+  rollModerateWindowFactor: {
+    meaning:
+      "Rolling is moderate when the encounter period is within this many times the roll resonance window of the roll period (2 is twice as wide).",
+    basis: "Judgement",
+  },
+  motionMinHsM: {
+    meaning:
+      "A wave system at least this high is big enough to name in the on-board description's motion words (pitching, corkscrewing, surging). It only chooses words: nothing is rated from it.",
+    basis: "Judgement: a wording filter, not a comfort or safety limit",
+  },
   minSystemHsM: {
     meaning: "Wave systems lower than this are ignored.",
     basis: "A data filter, not a comfort or safety limit",

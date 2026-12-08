@@ -11,16 +11,10 @@ import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
-/**
- * A system this tall is big enough to mention in the motion words. It only chooses words and is
- * not a rating: nothing is flagged or scored from it.
- */
-export const MOTION_MIN_HS_M = 1;
-
 type Sentence = (r: ConditionsRecord, d: DiscomfortSet, t: Thresholds, sail: SailAtSegment) => string | null;
 
 const isHeadOrBow = (w: WaveConditions): boolean => w.angleClass === "head" || w.angleClass === "bow";
-const bigEnough = (w: WaveConditions): boolean => w.heightM >= MOTION_MIN_HS_M;
+const bigEnough = (w: WaveConditions, t: Thresholds): boolean => w.heightM >= t.motionMinHsM;
 
 /** Largest first; a tie keeps the record's order (the sort is stable and works on a copy). */
 const largestFirst = (waves: readonly WaveConditions[]): readonly WaveConditions[] => [...waves].sort((a, b) => b.heightM - a.heightM);
@@ -59,7 +53,7 @@ const seas: Sentence = (r, _d, t) =>
       ? `Only a combined ${fmtM(r.combinedOnly.hsM)} sea is known; its direction and period are not`
       : "No wave forecast here";
 
-const motion: Sentence = (r, d) => {
+const motion: Sentence = (r, d, t) => {
   const waves = r.waves ?? [];
   const largest = largestFirst(waves)[0];
   const entries: readonly (string | null)[] = [
@@ -67,11 +61,11 @@ const motion: Sentence = (r, d) => {
     // The word follows the roll rating: a beam or quarter sea that rates roll none or low is still
     // described in the seas sentence, by size, side and period, but is not called rolling.
     LEVEL_RANK[d.roll.level] >= LEVEL_RANK.moderate ? "rolling" : null,
-    waves.some((w) => w.angleClass === "bow" && bigEnough(w)) && waves.some((w) => w.angleClass === "quarter" && bigEnough(w))
+    waves.some((w) => w.angleClass === "bow" && bigEnough(w, t)) && waves.some((w) => w.angleClass === "quarter" && bigEnough(w, t))
       ? "corkscrewing"
       : null,
     LEVEL_RANK[d.slamming.level] >= LEVEL_RANK.moderate ? "slamming" : null,
-    waves.some((w) => w.angleClass === "following" && bigEnough(w)) ? "surging" : null,
+    waves.some((w) => w.angleClass === "following" && bigEnough(w, t)) ? "surging" : null,
   ];
   const applying = entries.filter((e): e is string => e !== null);
   return applying.length === 0 ? null : `Motion: ${applying.join(", ")}`;

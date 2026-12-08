@@ -236,6 +236,20 @@ describe("roll", () => {
     expect(far.reason).toContain("No beam or quarter seas near the roll period");
   });
 
+  it("takes the moderate band from rollModerateWindowFactor: 3 widens it, 1 leaves no band beyond high", () => {
+    const r = record({ waves: [beam(1.5 * ROLL_S)] });
+    expect(rate(r, resolveThresholds("moderate", { rollModerateWindowFactor: 3 })).roll.level).toBe("moderate");
+    expect(rate(r, MODERATE).roll.level).toBe("none");
+    const edge = record({ waves: [beam(1.3 * ROLL_S)] });
+    expect(rate(edge, resolveThresholds("moderate", { rollModerateWindowFactor: 1 })).roll.level).toBe("none");
+  });
+
+  it("says the moderate window in the reason from the threshold", () => {
+    const r = record({ waves: [beam(1.5 * ROLL_S)] });
+    const d = rate(r, resolveThresholds("moderate", { rollModerateWindowFactor: 3 })).roll;
+    expect(d.reason).toContain("moderate within 60%");
+  });
+
   it("ignores a head sea whose encounter period is the roll period", () => {
     // Head sea at 2.5 m/s: Te = T^2 / (T + 1.603); T = 3.87 s gives Te = the roll period.
     const waves = [wave(1, 3.87, 0)];

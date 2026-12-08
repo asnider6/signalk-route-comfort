@@ -210,6 +210,14 @@ describe("describeOnBoard: motion", () => {
     expect(motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 180)] }))).toBeNull();
   });
 
+  it("takes the size that counts from the motionMinHsM threshold", () => {
+    const r = record({ wind: CALM, waves: [wave(0.6, 8, 180)] });
+    const t = { ...MODERATE, motionMinHsM: 0.5 };
+    const sail = sailFor(r, t);
+    expect(motion(describeOnBoard(r, evaluateDiscomfort(r, t, sail), t, sail))).toBe("surging");
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.6, 8, 180)] }))).toBeNull();
+  });
+
   it("is silent about motion when no wave data is known", () => {
     expect(describeOf({ wind: CALM, waves: null })).not.toContain("Motion");
   });

@@ -18,7 +18,11 @@ export interface Thresholds {
   crossSeaMinAngleRad: number;
   /** Roll resonance when Te is within ±rollWindow (a fraction) of the target period. */
   rollWindow: number;
+  /** Moderate rolling when Te is within this multiple of rollWindow (it is high within rollWindow itself). */
+  rollModerateWindowFactor: number;
   minSystemHsM: number;
+  /** A system this tall is big enough to mention in the motion words. Only chooses words; nothing is rated from it. */
+  motionMinHsM: number;
   ridingWithWavesEpsilon: number;
   /** Knockdown when Hs reaches this fraction of LOA (published limit). */
   knockdownLoaRatio: number;
@@ -75,7 +79,9 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
   crossSeaMinHsM: 1.0,
   crossSeaMinAngleRad: degToRad(60),
   rollWindow: 0.2,
+  rollModerateWindowFactor: 2,
   minSystemHsM: 0.3,
+  motionMinHsM: 1,
   ridingWithWavesEpsilon: 0.1,
   knockdownLoaRatio: 0.3,
   breakingSteepness: 1 / (7 * 1.86),

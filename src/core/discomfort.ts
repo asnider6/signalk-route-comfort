@@ -186,14 +186,19 @@ const roll = withWaves("roll", (waves, r, t) => {
     if (te === null || !isBeamOrQuarter(w)) return [];
     const off = Math.abs(te - rollPeriod.value);
     const pctOff = Math.round((off / rollPeriod.value) * 100);
-    const level: Level = off <= t.rollWindow * rollPeriod.value ? "high" : off <= 2 * t.rollWindow * rollPeriod.value ? "moderate" : "none";
+    const level: Level =
+      off <= t.rollWindow * rollPeriod.value
+        ? "high"
+        : off <= t.rollModerateWindowFactor * t.rollWindow * rollPeriod.value
+          ? "moderate"
+          : "none";
     return level === "none"
       ? []
       : [
           {
             level,
             judgement: false,
-            reason: `${where(w)}: encounter period ${fmtS(te)} is ${pctOff}% from the ${fmtS(rollPeriod.value)} roll period (high within ${Math.round(t.rollWindow * 100)}%, moderate within ${Math.round(2 * t.rollWindow * 100)}%)${estimated}`,
+            reason: `${where(w)}: encounter period ${fmtS(te)} is ${pctOff}% from the ${fmtS(rollPeriod.value)} roll period (high within ${Math.round(t.rollWindow * 100)}%, moderate within ${Math.round(t.rollModerateWindowFactor * t.rollWindow * 100)}%)${estimated}`,
           },
         ];
   });

@@ -21,6 +21,8 @@ describe("MODERATE", () => {
       rollWindow: 0.2,
       minSystemHsM: 0.3,
       ridingWithWavesEpsilon: 0.1,
+      motionMinHsM: 1,
+      rollModerateWindowFactor: 2,
     });
     expect(MODERATE.crossSeaMinAngleRad).toBeCloseTo(degToRad(60), 12);
   });
@@ -167,7 +169,9 @@ describe("resolveThresholds", () => {
           "crossSeaMinAngleRad",
           "surfSpeedRatio",
           "rollWindow",
+          "rollModerateWindowFactor",
           "minSystemHsM",
+          "motionMinHsM",
           "ridingWithWavesEpsilon",
           "knockdownLoaRatio",
           "breakingSteepness",
