@@ -205,7 +205,7 @@ describe("scheduleSegments windHazard", () => {
     expect(g?.windHazard).toBe("gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)");
     expect(g?.flags).toContainEqual({
       kind: "hazard",
-      text: "hazard: strong wind, gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)",
+      text: "safety warning: strong wind, gusts 37 kn are above the 35 kn limit (wind 24 kn) (judgement)",
     });
     const [q] = scheduleSegments([segment(0, { options: [rated({})] })]);
     expect(q?.windHazard).toBeNull();
@@ -223,7 +223,7 @@ describe("scheduleSegments flags", () => {
     expect(s?.flags).toEqual([
       { kind: "night", text: "at night" },
       { kind: "bigSea", text: "in a 3.4 m sea (rolling high, confused sea moderate)" },
-      { kind: "hazard", text: "hazard: broaching (following sea 2.1 m at 6.0 s)" },
+      { kind: "hazard", text: "safety caution: broaching (following sea 2.1 m at 6.0 s)" },
     ]);
   });
 

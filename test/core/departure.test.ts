@@ -356,7 +356,7 @@ describe("departureStatus", () => {
       MODERATE,
     );
     expect(r.safety).toBe("warning");
-    expect(r.safetyLabel).toBe("Hazard: warning");
+    expect(r.safetyLabel).toBe("Safety warning");
     expect(r.safetyReason).toBe("3 warnings on 2 segments: strong wind, breaking seas");
   });
 
@@ -369,7 +369,7 @@ describe("departureStatus", () => {
   it("is a caution with cautions only", () => {
     const r = departureStatus({ ...base, hazards: [hz("caution", "strongWind", 0), hz("caution", "strongWind", 1)] }, MODERATE);
     expect(r.safety).toBe("caution");
-    expect(r.safetyLabel).toBe("Hazard: caution");
+    expect(r.safetyLabel).toBe("Safety caution");
     expect(r.safetyReason).toBe("2 cautions on 2 segments: strong wind");
   });
 
@@ -408,7 +408,7 @@ describe("departureStatus", () => {
       return [r.safetyLabel, r.safetyReason, r.gapsLabel ?? "", ...r.chips.flatMap((c) => [c.text, c.reason])];
     });
     all.forEach((x) => {
-      expect(x).not.toMatch(/safe/i);
+      expect(x).not.toMatch(/\bsafe\b/i);
     });
   });
 

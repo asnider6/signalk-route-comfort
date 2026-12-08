@@ -15,7 +15,7 @@ import {
   type DiscomfortSet,
 } from "./discomfort";
 import { fmtKn, fmtM } from "./format";
-import { byHazardOrder, evaluateHazards, HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "./hazards";
+import { byHazardOrder, evaluateHazards, HAZARD_LABEL, SEVERITY_RANK, SEVERITY_TITLE, type Hazard } from "./hazards";
 import { carriedSail, requiredSail, type SailAtSegment, type SailPlanConfig } from "./sailPlan";
 import type { SailFlag, ScheduleSegment } from "./sailSchedule";
 import type { Thresholds } from "./thresholds";
@@ -251,12 +251,13 @@ const bigSeaFlag = (options: readonly AssessedOption[]): readonly SailFlag[] => 
 const hazardClause = (h: Hazard): string => lowerFirst(h.reason.split("; ")[0] ?? h.reason);
 
 /**
- * `hazard: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason.
+ * `safety caution: broaching (following sea 2.1 m at 6.0 s)`: each kind at its worst across tacks, with its first reason.
  * A reason with brackets of its own follows a comma instead, so the text never nests brackets.
  */
 const hazardText = (h: Hazard): string => {
   const clause = hazardClause(h);
-  return clause.includes("(") ? `hazard: ${HAZARD_LABEL[h.kind]}, ${clause}` : `hazard: ${HAZARD_LABEL[h.kind]} (${clause})`;
+  const title = `${lowerFirst(SEVERITY_TITLE[h.severity])}: ${HAZARD_LABEL[h.kind]}`;
+  return clause.includes("(") ? `${title}, ${clause}` : `${title} (${clause})`;
 };
 
 const hazardFlags = (s: SegmentReport): readonly SailFlag[] =>

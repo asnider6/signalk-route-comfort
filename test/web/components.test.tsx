@@ -109,7 +109,7 @@ describe("App", () => {
     ]);
     expect(cards.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
     expect(cards[0]?.textContent).toContain(a.departures[1]?.summary.headline);
-    expect(cards[0]?.textContent).toContain("Hazard: warning");
+    expect(cards[0]?.textContent).toContain("Safety warning");
     expect(cards[0]?.textContent).toContain("Forecast gaps");
     expect(cards[0]?.textContent).toContain("Heel: 1 h high");
     expect(cards[1]?.textContent).toContain("Quickest of these departures");
@@ -124,7 +124,7 @@ describe("App", () => {
     const items = list.querySelectorAll("li");
     expect(items[0]?.classList.contains("has-hazard")).toBe(true);
     expect(items[1]?.classList.contains("has-hazard")).toBe(false);
-    expect(items[0]?.querySelector(".badge-warning")?.textContent).toBe("Hazard: warning");
+    expect(items[0]?.querySelector(".badge-warning")?.textContent).toBe("Safety warning");
     expect(items[1]?.querySelector(".badge-none")?.textContent).toBe("No hazards found");
   });
 
@@ -137,7 +137,7 @@ describe("App", () => {
         .map((h) => h.textContent),
     ).toEqual(["#", "ETA", "Leg", "Tack", "On board", "Safety", "Discomfort", "Why"]);
     expect(within(table).getByText(STARBOARD_TEXT)).toBeTruthy();
-    expect(within(table).getByText("Warning: broaching")).toBeTruthy();
+    expect(within(table).getByText("Safety warning: broaching")).toBeTruthy();
     expect(within(table).getByText("Heel: high")).toBeTruthy();
   });
 
@@ -171,7 +171,7 @@ describe("App", () => {
     fireEvent.click(within(table).getByRole("button", { name: "Switch tack on segment 2" }));
     expect(within(table).getByText(PORT_TEXT)).toBeTruthy();
     expect(within(table).queryByText(STARBOARD_TEXT)).toBeNull();
-    expect(within(table).queryByText("Warning: broaching")).toBeNull();
+    expect(within(table).queryByText("Safety warning: broaching")).toBeNull();
     expect(within(table).getByText("Rolling: moderate")).toBeTruthy();
     // The boat sails both tacks: the hazard on the tack not shown stays in view, with its reason.
     expect(within(table).getByText("On the other tack: warning: broaching: r")).toBeTruthy();

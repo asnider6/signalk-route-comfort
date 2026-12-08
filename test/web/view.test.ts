@@ -157,9 +157,9 @@ describe("departureCards", () => {
 
   it('takes the safety badge from the status: warning, caution, and no "safe" claim anywhere', () => {
     const warning = departureCards(assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard("warning")] })] }]), TZ)[0];
-    expect(warning?.safetyBadge).toMatchObject({ label: "Hazard: warning", className: "badge-warning" });
+    expect(warning?.safetyBadge).toMatchObject({ label: "Safety warning", className: "badge-warning" });
     const caution = departureCards(assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard("caution")] })] }]), TZ)[0];
-    expect(caution?.safetyBadge).toMatchObject({ label: "Hazard: caution", className: "badge-caution" });
+    expect(caution?.safetyBadge).toMatchObject({ label: "Safety caution", className: "badge-caution" });
     const a = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard("warning")], heel: "high" }), "noForecast"] }]);
     const card = departureCards(a, TZ)[0];
     const labels = [
@@ -274,7 +274,7 @@ describe("segmentRows", () => {
 
   it("rates safety from the hazards: label, class and the hazards themselves", () => {
     const row = segmentRows(d, {}, TZ, PS37_PROFILE)[1];
-    expect(row?.safetyLabel).toBe("Warning: broaching");
+    expect(row?.safetyLabel).toBe("Safety warning: broaching");
     expect(row?.safetyClass).toBe("safety-warning");
     expect(row?.hazards.map((h) => h.kind)).toEqual(["broaching"]);
     expect(segmentRows(d, {}, TZ, PS37_PROFILE)[0]).toMatchObject({ safetyLabel: "None", safetyClass: "safety-none" });
@@ -320,7 +320,7 @@ describe("segmentRows", () => {
   it("does not call a segment with a hazard unknown even when its discomfort is", () => {
     const e = assessmentOf([{ startMs: T0, specs: [{ ...unknownOption(), hazards: [hazard("caution")] }] }]).departures[0];
     expect(segmentRows(e ?? d, {}, TZ, PS37_PROFILE)[0]).toMatchObject({
-      safetyLabel: "Caution: strong wind",
+      safetyLabel: "Safety caution: strong wind",
       safetyClass: "safety-caution",
     });
   });
@@ -350,7 +350,7 @@ describe("segmentRows", () => {
   it("keeps the segment notes and puts hazard and discomfort reasons with their numbers in the notes", () => {
     const noted = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard("warning")], heel: "high" })] }]);
     const row = segmentRows(noted.departures[0] ?? d, {}, TZ, PS37_PROFILE)[0];
-    expect(row?.notes.some((n) => n.startsWith("Hazard (warning): "))).toBe(true);
+    expect(row?.notes.some((n) => n.startsWith("Safety warning: "))).toBe(true);
     expect(row?.notes.some((n) => n.startsWith("Heel (high): "))).toBe(true);
   });
 });

@@ -64,7 +64,7 @@ describe("createService.assess", () => {
     expect(a.boat.draftM.provenance.kind).toBe("estimated");
     expect(a.departures).toHaveLength(4);
     for (const d of a.departures) {
-      expect(["Hazard: warning", "Hazard: caution", "No hazards found", "No forecast to assess", "Nothing to assess"]).toContain(
+      expect(["Safety warning", "Safety caution", "No hazards found", "No forecast to assess", "Nothing to assess"]).toContain(
         d.status.safetyLabel,
       );
     }

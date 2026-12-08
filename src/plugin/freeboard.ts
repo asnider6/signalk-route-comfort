@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { destinationPoint, initialBearingRad } from "../core/geo";
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from "../core/discomfort";
-import { HAZARD_LABEL, SEVERITY_RANK } from "../core/hazards";
+import { HAZARD_LABEL, SEVERITY_RANK, SEVERITY_TITLE } from "../core/hazards";
 import { asSentence, hoursPhrase } from "../core/format";
 import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from "../core/report";
 import type { SailChange, SailSchedule } from "../core/sailSchedule";
@@ -118,7 +118,7 @@ function label(s: SegmentReport): string {
   const worst = hazards.reduce<"caution" | "warning">((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w), "caution");
   const high = DISCOMFORT_KINDS.filter((k) => isHigh(o.discomfort[k].level)).map((k) => DISCOMFORT_LABEL[k]);
   return hazards.length > 0
-    ? `Safety ${worst}: ${hazards.map((h) => HAZARD_LABEL[h.kind]).join(", ")}`
+    ? `${SEVERITY_TITLE[worst]}: ${hazards.map((h) => HAZARD_LABEL[h.kind]).join(", ")}`
     : `Discomfort high: ${high.join(", ")}`;
 }
 

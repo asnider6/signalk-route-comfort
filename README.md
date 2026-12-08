@@ -75,7 +75,7 @@ Running an assessment needs a Signal K user with read/write access. Reading save
 
 ## Reading the results
 
-**Departure cards.** The safety badge reads `Hazard: warning`, `Hazard: caution` or `No hazards found`, never "safe". A chip appears for each kind of discomfort that reaches moderate or worse, with how much of the trip it covers. A departure that runs past the end of the forecast, or through a place or time with no wind forecast or no breakdown of the sea, shows its forecast gaps beside the badge.
+**Departure cards.** The safety badge reads `Safety warning`, `Safety caution` or `No hazards found`, never "safe". A chip appears for each kind of discomfort that reaches moderate or worse, with how much of the trip it covers. A departure that runs past the end of the forecast, or through a place or time with no wind forecast or no breakdown of the sea, shows its forecast gaps beside the badge.
 
 **Conditions over time.** One lane per kind of discomfort, a lane for the sail plan, and ticks for safety hazards. Patterns, not just colours, tell the levels and sail steps apart.
 

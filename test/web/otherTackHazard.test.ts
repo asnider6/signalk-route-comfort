@@ -48,7 +48,7 @@ describe("a hazard on the other tack of a tacking segment", () => {
       otherTackOnly: true,
       segmentIndex: 1,
     });
-    expect(d?.status.safetyLabel).toBe("Hazard: warning");
+    expect(d?.status.safetyLabel).toBe("Safety warning");
     expect(d?.summary.headline).toContain("Safety hazards on 1 segment: heavy rolling");
     expect(d?.summary.headline).not.toContain("No hazards");
   });
@@ -87,7 +87,7 @@ describe("a hazard on the other tack of a tacking segment", () => {
   it("shows the other line from the port side when port is chosen by hand", () => {
     const d = tackingRun().departures[0];
     const row = d === undefined ? undefined : segmentRows(d, { 1: 1 }, TZ, PS37_PROFILE)[1];
-    expect(row?.safetyLabel).toBe("Warning: heavy rolling");
+    expect(row?.safetyLabel).toBe("Safety warning: heavy rolling");
     expect(row?.otherTack).toEqual([]);
   });
 
@@ -96,9 +96,9 @@ describe("a hazard on the other tack of a tacking segment", () => {
     const a = assessmentOf([{ startMs: T0, specs: [[rated({ tack: "starboard", hazards: [mild] }), rollingPort]] }]);
     const d = a.departures[0];
     expect(d?.summary.hazards).toEqual([expect.objectContaining({ severity: "warning", reason: rolling.reason, tack: "port" })]);
-    expect(d?.status.safetyLabel).toBe("Hazard: warning");
+    expect(d?.status.safetyLabel).toBe("Safety warning");
     const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[0];
-    expect(row?.safetyLabel).toBe("Caution: heavy rolling");
+    expect(row?.safetyLabel).toBe("Safety caution: heavy rolling");
     expect(row?.otherTack).toEqual([`On the other tack: warning: heavy rolling: ${rolling.reason}`]);
   });
 
@@ -110,6 +110,6 @@ describe("a hazard on the other tack of a tacking segment", () => {
     ]);
     const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[0];
     expect(row?.otherTack).toEqual([]);
-    expect(row?.safetyLabel).toBe("Warning: heavy rolling");
+    expect(row?.safetyLabel).toBe("Safety warning: heavy rolling");
   });
 });

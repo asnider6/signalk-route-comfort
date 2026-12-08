@@ -7,7 +7,7 @@ import { estimatedFields, type BoatFields, type BoatProfile } from "../src/core/
 import { hasTiming } from "../src/core/departure";
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "../src/core/discomfort";
 import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from "../src/core/format";
-import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "../src/core/hazards";
+import { HAZARD_LABEL, SEVERITY_RANK, SEVERITY_TITLE, type Hazard } from "../src/core/hazards";
 import type { Provenance, Valued } from "../src/core/provenance";
 import {
   FORECAST_GAPS,
@@ -316,8 +316,6 @@ const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
   return pick !== undefined && s.options[pick] !== undefined ? pick : s.recommended;
 };
 
-const SEVERITY_WORD: Readonly<Record<Hazard["severity"], string>> = { caution: "Caution", warning: "Warning" };
-
 const worstSeverity = (hazards: readonly Hazard[]): Hazard["severity"] | null =>
   hazards.reduce<Hazard["severity"] | null>((w, h) => (w === null || SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w), null);
 
@@ -333,7 +331,7 @@ function safetyOf(
   if (hazards.length > 0) {
     const worst = hazards.reduce((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w.severity] ? h : w));
     const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
-    return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(", ")}`, className: `safety-${worst.severity}` };
+    return { label: `${SEVERITY_TITLE[worst.severity]}: ${kinds.join(", ")}`, className: `safety-${worst.severity}` };
   }
   if (coverage === "complete") {
     const other = worstSeverity(otherTack);
@@ -521,7 +519,7 @@ const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
   picked === undefined
     ? []
     : [
-        ...picked.hazards.map((h) => `Hazard (${h.severity}): ${h.reason}`),
+        ...picked.hazards.map((h) => `${SEVERITY_TITLE[h.severity]}: ${h.reason}`),
         ...DISCOMFORT_KINDS.flatMap((k) => {
           const d = picked.discomfort[k];
           return SHOWN_LEVELS.includes(d.level) ? [`${sentenceCase(DISCOMFORT_LABEL[k])} (${d.level}): ${d.reason}`] : [];

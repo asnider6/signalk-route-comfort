@@ -27,6 +27,12 @@ export const HAZARD_LABEL: Readonly<Record<HazardKind, string>> = {
   bigSeaDirectionUnknown: "big sea, direction unknown",
 } as const;
 
+/** A severity as the app names it, so safety never reads like a discomfort level: "Safety warning". */
+export const SEVERITY_TITLE: Readonly<Record<HazardSeverity, string>> = {
+  caution: "Safety caution",
+  warning: "Safety warning",
+} as const;
+
 export const SEVERITY_RANK: Readonly<Record<HazardSeverity, number>> = {
   caution: 1,
   warning: 2,

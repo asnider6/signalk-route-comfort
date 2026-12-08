@@ -50,8 +50,8 @@ describe("a wind-only stretch", () => {
     const windy = { ...windOnly(), hazards: [hazard("caution")] };
     const d = assessmentOf([{ startMs: T0, specs: [windy] }]).departures[0];
     const row = d === undefined ? undefined : segmentRows(d, {}, TZ, PS37_PROFILE)[0];
-    expect(row).toMatchObject({ safetyLabel: "Caution: strong wind", safetyClass: "safety-caution" });
-    expect(d?.status.safetyLabel).toBe("Hazard: caution");
+    expect(row).toMatchObject({ safetyLabel: "Safety caution: strong wind", safetyClass: "safety-caution" });
+    expect(d?.status.safetyLabel).toBe("Safety caution");
   });
 
   it("is hatched on the hazard lane", () => {

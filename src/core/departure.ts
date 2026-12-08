@@ -4,7 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
 import { hoursPhrase } from "./format";
-import { HAZARD_LABEL } from "./hazards";
+import { HAZARD_LABEL, SEVERITY_TITLE } from "./hazards";
 import type { Thresholds } from "./thresholds";
 import {
   FORECAST_GAPS,
@@ -276,8 +276,8 @@ export interface DepartureStatus {
 }
 
 const SAFETY_LABEL: Readonly<Record<SafetyStatus, string>> = {
-  warning: "Hazard: warning",
-  caution: "Hazard: caution",
+  warning: SEVERITY_TITLE.warning,
+  caution: SEVERITY_TITLE.caution,
   none: "No hazards found",
 };
 
