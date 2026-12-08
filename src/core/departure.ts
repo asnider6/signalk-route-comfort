@@ -4,6 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "./discomfort";
 import { hoursPhrase } from "./format";
+import { runsBy } from "./runs";
 import { HAZARD_LABEL, SEVERITY_TITLE } from "./hazards";
 import type { Thresholds } from "./thresholds";
 import {
@@ -119,17 +120,13 @@ const isRough = (s: SegmentReport, kind: DiscomfortKind): boolean => {
  * numbered from 0 without gaps, so a position plus one is the segment number shown elsewhere.
  */
 const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] => {
-  const runs = segments.reduce<readonly (readonly number[])[]>(
-    (acc, s, i) => (!isRough(s, kind) ? [...acc, []] : [...acc.slice(0, -1), [...(acc[acc.length - 1] ?? []), i]]),
-    [[]],
-  );
-  return runs
-    .filter((r) => r.length > 0)
+  return runsBy(segments, (s) => isRough(s, kind))
+    .filter((r) => r.key)
     .map((r) => ({
       kind,
-      startIndex: r[0] as number,
-      hours: sum(r.map((i) => hoursOf(segments[i] as SegmentReport))),
-      worst: r.some((i) => levelOf(segments[i] as SegmentReport, kind) === "high") ? "high" : "moderate",
+      startIndex: r.startIndex,
+      hours: sum(r.items.map((s) => hoursOf(s))),
+      worst: r.items.some((s) => levelOf(s, kind) === "high") ? "high" : "moderate",
     }));
 };
 

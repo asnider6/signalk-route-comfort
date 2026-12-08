@@ -8,6 +8,7 @@ import { destinationPoint, initialBearingRad } from "../core/geo";
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from "../core/discomfort";
 import { HAZARD_LABEL, SEVERITY_RANK, SEVERITY_TITLE } from "../core/hazards";
 import { asSentence, hoursPhrase } from "../core/format";
+import { runsBy } from "../core/runs";
 import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from "../core/report";
 import type { SailChange, SailSchedule } from "../core/sailSchedule";
 import type { LatLon } from "../core/types";
@@ -79,15 +80,7 @@ interface GapRun {
 
 /** Runs of consecutive segments with the same kind of forecast gap (the shared gap rule), in order. */
 const gapRuns = (segments: readonly SegmentReport[]): readonly GapRun[] =>
-  segments.reduce<readonly GapRun[]>((runs, s, i) => {
-    const gap = forecastCoverage(s);
-    if (gap === "complete") return runs;
-    const previous = segments[i - 1];
-    const last = runs[runs.length - 1];
-    return previous !== undefined && forecastCoverage(previous) === gap && last !== undefined
-      ? [...runs.slice(0, -1), { gap, segments: [...last.segments, s] }]
-      : [...runs, { gap, segments: [s] }];
-  }, []);
+  runsBy(segments, forecastCoverage).flatMap((r) => (r.key === "complete" ? [] : [{ gap: r.key, segments: r.items }]));
 
 /** The note's name for each kind of gap. */
 const GAP_NAME: Readonly<Record<ForecastGap, string>> = {

@@ -4,6 +4,7 @@
  */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "../src/core/discomfort";
 import { HAZARD_LABEL, type HazardSeverity } from "../src/core/hazards";
+import { runsBy } from "../src/core/runs";
 import { isForecastGap, segmentHazards, type SegmentReport } from "../src/core/report";
 import { sentenceCase } from "./text";
 import type { Departure } from "./view";
@@ -40,12 +41,11 @@ const oneDp = (n: number): number => Math.round(n * 10) / 10;
 const levelRuns = <L extends string>(
   levels: readonly { readonly number: number; readonly level: L }[],
 ): readonly { readonly from: number; readonly to: number; readonly level: L }[] =>
-  levels.reduce<readonly { readonly from: number; readonly to: number; readonly level: L }[]>((runs, l) => {
-    const last = runs[runs.length - 1];
-    return last !== undefined && last.level === l.level
-      ? [...runs.slice(0, -1), { ...last, to: l.number }]
-      : [...runs, { from: l.number, to: l.number, level: l.level }];
-  }, []);
+  runsBy(levels, (l) => l.level).map((r) => ({
+    from: (r.items[0] as { readonly number: number }).number,
+    to: (r.items[r.items.length - 1] as { readonly number: number }).number,
+    level: r.key,
+  }));
 
 const laneSummary = (label: string, levels: readonly { readonly number: number; readonly level: string }[]): string =>
   `${label} by segment: ${
