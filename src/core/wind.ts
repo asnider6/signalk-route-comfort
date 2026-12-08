@@ -1,6 +1,5 @@
-import { wrapPi } from "./angles";
+import { ANGLE_TOL_RAD, wrapPi } from "./angles";
 import { degToRad } from "./units";
-import { ANGLE_TOL_RAD } from "./waves";
 
 export type PointOfSail = "closeHauled" | "closeReach" | "beamReach" | "broadReach" | "running";
 

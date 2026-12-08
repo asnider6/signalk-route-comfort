@@ -3,13 +3,12 @@
  * level and a reason with the actual numbers. Kept apart from safety (`hazards.ts`). A pure function
  * of the conditions record; thresholds come from `Thresholds`. Missing data is `unknown`, never `none`.
  */
-import { angleDiffRad } from "./angles";
+import { ANGLE_TOL_RAD, angleDiffRad } from "./angles";
 import type { ConditionsRecord, WaveConditions } from "./conditions";
 import { fmtDeg, fmtHz, fmtM, fmtS, sideLabel, waveLabel } from "./format";
 import { SEASICK_SOURCE, seasickPct, verticalAccelRmsMps2, wfWeight } from "./seasickness";
 import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
-import { ANGLE_TOL_RAD } from "./waves";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
 export type DiscomfortKind = "seasickness" | "slamming" | "roll" | "heel" | "confusedSea";

@@ -37,6 +37,7 @@ export interface RecordOverrides {
   readonly waves?: readonly WaveSystem[] | null;
   readonly option?: Partial<SailedOption>;
   readonly combinedHsM?: number | null;
+  readonly combinedHsSource?: string;
   readonly boat?: BoatProfile;
   readonly night?: boolean;
 }
@@ -62,6 +63,7 @@ export const record = (over: RecordOverrides = {}): ConditionsRecord =>
         waves: over.waves === undefined ? [] : over.waves === null ? null : [...over.waves],
         ...over.wind,
         ...(over.combinedHsM === undefined ? {} : { combinedHsM: over.combinedHsM }),
+        ...(over.combinedHsSource === undefined ? {} : { combinedHsSource: over.combinedHsSource }),
       },
       option: option(over.option ?? {}),
       mode: "direct",

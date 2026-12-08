@@ -2,7 +2,7 @@
  * Deep-water wave physics and wave-vs-boat geometry.
  * Conventions: wave direction is where the waves come FROM; μ = 0 is head seas, μ = π following seas.
  */
-import { wrapPi } from "./angles";
+import { ANGLE_TOL_RAD, wrapPi } from "./angles";
 import type { WaveKind, WaveSystem } from "./types";
 import { degToRad } from "./units";
 
@@ -15,13 +15,6 @@ export const steepness = (heightM: number, periodS: number): number => heightM /
 
 export type WaveSide = "port" | "starboard" | "ahead" | "astern";
 export type AngleClass = "head" | "bow" | "beam" | "quarter" | "following";
-
-/**
- * Angles closer than this to a band edge, dead ahead or dead astern count as on it. Headings and
- * directions are built from whole degrees, and subtracting them leaves ~1e-16 rad of noise that
- * would otherwise flip the class on exact edges.
- */
-export const ANGLE_TOL_RAD = 1e-9;
 
 /** Where a wave system meets the boat: μ in [0, π] and the side it comes from. */
 export function relativeWaveAngle(fromRad: number, headingRad: number): { muRad: number; side: WaveSide } {

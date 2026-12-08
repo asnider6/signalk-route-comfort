@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LARGEST_WAVE_FACTOR } from "../../src/core/conditions";
 import { degToRad, knToMps } from "../../src/core/units";
 import type { WaveSystem } from "../../src/core/types";
-import { PS37_CAT_B, record } from "../helpers/records";
+import { PS37_CAT_B, PS37_PROFILE, record } from "../helpers/records";
 
 const swell = (heightM: number, periodS: number, fromDeg: number): WaveSystem => ({
   kind: "primarySwell",
@@ -32,7 +32,7 @@ describe("buildConditions waves", () => {
     expect(w.largestOverLoa).toBeCloseTo(5.078 / 11.25, 3);
     expect(w.surfRidingSpeedMps).toBeNull();
     expect(w.downWaveSpeedMps).toBeCloseTo(-2.5, 6);
-    expect(w.teOverRoll).toBeCloseTo((w.encounterPeriodS ?? NaN) / 2.736, 2);
+    expect(w.teOverRoll).toBeCloseTo((w.encounterPeriodS ?? NaN) / PS37_PROFILE.rollPeriodS.value, 9);
   });
 
   it("gives the surf-riding speed for a stern sea", () => {
@@ -61,6 +61,28 @@ describe("buildConditions waves", () => {
     expect(r.totalHsM).toBe(2.1);
   });
 
+  it("passes the combined height's source through", () => {
+    const r = record({ waves: null, combinedHsM: 2.1, combinedHsSource: "meteofrance_wave" });
+    expect(r.combinedOnly).toEqual({ hsM: 2.1, source: "meteofrance_wave" });
+  });
+
+  it("uses the combined height when the breakdown is empty or every system is invalid", () => {
+    const invalid = { kind: "windSea", heightM: 2, periodS: 0, fromRad: 0 } as const;
+    [[], [invalid]].forEach((waves) => {
+      const r = record({ waves, combinedHsM: 1.8 });
+      expect(r.waves).toBeNull();
+      expect(r.combinedOnly?.hsM).toBe(1.8);
+      expect(r.totalHsM).toBe(1.8);
+    });
+  });
+
+  it("with every system below the minimum has an empty breakdown, not a combined-only height", () => {
+    const r = record({ waves: [swell(0.2, 5, 90), swell(0.1, 4, 0)], combinedHsM: 1.8 });
+    expect(r.waves).toEqual([]);
+    expect(r.combinedOnly).toBeNull();
+    expect(r.totalHsM).toBeCloseTo(Math.sqrt(0.04 + 0.01), 9);
+  });
+
   it("has no wave data at all", () => {
     const r = record({ waves: null, combinedHsM: null });
     expect(r.totalHsM).toBeNull();
@@ -73,7 +95,7 @@ describe("buildConditions waves", () => {
     expect(() => stringifyFinite({ ...r, totalHsM: NaN })).toThrow('non-finite number at "totalHsM"');
   });
 
-  it("has null encounter period and ratio when riding with the wave, and serialises without NaN", () => {
+  it("has null encounter period and ratio when riding with the wave, and no non-finite number in the record", () => {
     const r = record({
       waves: [swell(2, 10.3, 180)],
       option: { boatSpeedMps: (9.80665 * 10.3) / (2 * Math.PI) },
@@ -104,6 +126,19 @@ describe("buildConditions wind", () => {
     const r = record({ wind: { twsMps: null }, boat: PS37_CAT_B });
     expect(r.wind).toBeNull();
     expect(r.envelope.beaufortMargin).toBeNull();
+  });
+
+  it("takes the true wind angle from the heading, port side and across north", () => {
+    // Heading 350°, wind from 10°: 20° off the starboard bow. Heading 10°, wind from 350°: 20° off the port bow.
+    const starboard = record({ wind: { twsMps: 5, twdRad: degToRad(10) }, option: { headingRad: degToRad(350) } });
+    const port = record({ wind: { twsMps: 5, twdRad: degToRad(350) }, option: { headingRad: degToRad(10) } });
+    expect(starboard.wind?.twaRad).toBeCloseTo(degToRad(20), 9);
+    expect(port.wind?.twaRad).toBeCloseTo(degToRad(-20), 9);
+  });
+
+  it("has no wind at all when only the direction is known, and drops a gust with it", () => {
+    const r = record({ wind: { twsMps: null, twdRad: 1, gustMps: 9 } });
+    expect(r.wind).toBeNull();
   });
 
   it("keeps a null gust inside the wind", () => {

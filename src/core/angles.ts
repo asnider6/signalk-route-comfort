@@ -2,6 +2,13 @@
 
 const TWO_PI = 2 * Math.PI;
 
+/**
+ * Angles closer than this to a band edge, dead ahead or dead astern count as on it. Headings and
+ * directions are built from whole degrees, and subtracting them leaves ~1e-16 rad of noise that
+ * would otherwise flip the class on exact edges.
+ */
+export const ANGLE_TOL_RAD = 1e-9;
+
 /** Wraps an angle into [0, 2π). Use for directions and headings. */
 export function wrap2Pi(rad: number): number {
   const r = rad % TWO_PI;

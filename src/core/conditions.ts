@@ -71,6 +71,7 @@ export interface RecordInput {
   readonly night: boolean;
 }
 
+/** Null unless both the speed and the direction are known: a gust alone says nothing about the wind. */
 const windConditions = (c: PointConditions, option: SailedOption): WindConditions | null => {
   const { twsMps, twdRad } = c;
   if (twsMps === null || twdRad === null) return null;

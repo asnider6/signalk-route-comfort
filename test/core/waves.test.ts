@@ -9,7 +9,7 @@ import {
   steepness,
   wavelengthM,
 } from "../../src/core/waves";
-import { wrap2Pi } from "../../src/core/angles";
+import { ANGLE_TOL_RAD, wrap2Pi } from "../../src/core/angles";
 import { degToRad, knToMps } from "../../src/core/units";
 
 const EPS = 0.1;
@@ -143,6 +143,39 @@ describe("band edges with computed headings (float noise)", () => {
     expect(angleClass(relativeWaveAngle(Math.PI, 0).muRad)).toBe("following");
     expect(angleClass(relativeWaveAngle(degToRad(10), degToRad(350)).muRad)).toBe("head");
     expect(angleClass(relativeWaveAngle(0, degToRad(90)).muRad)).toBe("beam");
+  });
+});
+
+describe("band edges and the angle tolerance", () => {
+  const TOL = ANGLE_TOL_RAD;
+
+  it("counts an angle within the tolerance of an edge as on it, and one just beyond as past it", () => {
+    expect(angleClass(degToRad(45) - TOL / 2)).toBe("bow");
+    expect(angleClass(degToRad(45) - 2 * TOL)).toBe("head");
+    expect(angleClass(degToRad(110) + TOL / 2)).toBe("beam");
+    expect(angleClass(degToRad(110) + 2 * TOL)).toBe("quarter");
+    expect(angleClass(degToRad(160) + TOL / 2)).toBe("quarter");
+    expect(angleClass(degToRad(160) + 2 * TOL)).toBe("following");
+  });
+
+  it("is ahead within the tolerance of dead ahead and astern within it of dead astern", () => {
+    expect(relativeWaveAngle(TOL / 2, 0)).toEqual({ muRad: 0, side: "ahead" });
+    expect(relativeWaveAngle(Math.PI - TOL / 2, 0)).toEqual({ muRad: Math.PI, side: "astern" });
+    expect(relativeWaveAngle(2 * TOL, 0).side).toBe("starboard");
+  });
+
+  it("treats +180° and -180° as the same: dead astern", () => {
+    expect(relativeWaveAngle(degToRad(180), 0).side).toBe("astern");
+    expect(relativeWaveAngle(degToRad(-180), 0).side).toBe("astern");
+    expect(relativeWaveAngle(0, degToRad(-180)).side).toBe("astern");
+  });
+
+  it("puts waves from the port side at the same angle as from the starboard side", () => {
+    const port = relativeWaveAngle(degToRad(-60), 0);
+    const starboard = relativeWaveAngle(degToRad(60), 0);
+    expect(port.side).toBe("port");
+    expect(starboard.side).toBe("starboard");
+    expect(port.muRad).toBeCloseTo(starboard.muRad, 12);
   });
 });
 
