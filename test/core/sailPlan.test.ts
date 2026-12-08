@@ -82,6 +82,13 @@ describe("requiredSail", () => {
     expect(carried.reason).not.toContain("about over");
   });
 
+  it("a beat in about 30 kn apparent reaches the third reef or storm jib with the default reef point", () => {
+    const s = requiredSail(closeHauled(30), [], plan, MODERATE);
+    expect(s.stepName).toBe("Third reef or storm jib");
+    expect(s.step).toBe(4);
+    expect(s.heelRad).toBeLessThanOrEqual(degToRad(20));
+  });
+
   it("uses the last step when none is enough", () => {
     const p = {
       ...plan,
@@ -90,7 +97,7 @@ describe("requiredSail", () => {
     const s = requiredSail(closeHauled(30), [], p, MODERATE);
     expect(s.step).toBe(p.steps.length - 1);
     expect(s.reason.startsWith("Even the")).toBe(true);
-    expect(s.reason).toContain("Second reef, headsail reduced");
+    expect(s.reason).toContain("Third reef or storm jib");
   });
 
   it("prints heel over 45° clamped when no step is enough", () => {
@@ -201,7 +208,7 @@ describe("requiredSail", () => {
     });
 
     it("never goes past the last step", () => {
-      expect(requiredSail(running(40, 60), [], plan, MODERATE).step).toBe(3);
+      expect(requiredSail(running(40, 60), [], plan, MODERATE).step).toBe(4);
     });
   });
 

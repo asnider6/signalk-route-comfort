@@ -73,6 +73,7 @@ const TITLES: Record<keyof Thresholds, string> = {
   slamModerateRatio: "Slamming moderate: wave height as a fraction of the draft",
   slamHighRatio: "Slamming high: wave height as a fraction of the draft",
   rollyDownwindHsM: "Rolly downwind: smallest wave height (m)",
+  beamSwellRollHsM: "Rolling in a beam sea: smallest wave height (m)",
   heelToleranceRad: "Heel tolerance: the angle you will carry before reefing",
   heelModerateRad: "Heel moderate: angle",
   gustMarginRad: "Heel in gusts: margin over the tolerance",
@@ -119,7 +120,7 @@ export interface PluginSettings {
       reefPointAwsKn?: number;
       /** Heel you carry at that reef point; 20° if left out. */
       reefPointHeelDeg?: number;
-      /** Your sail inventory, full sail first; the default has four steps: full sail, first reef, second reef, second reef with the headsail reduced. */
+      /** Your sail inventory, full sail first; the default has five steps: full sail, first reef, second reef, second reef with the headsail reduced, third reef or storm jib. */
       steps?: { name: string; areaFraction: number }[];
       /** True wind at which each step after full sail is needed downwind. */
       downwindReefTwsKn?: number[];
@@ -535,7 +536,7 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
               type: "array",
               title: "Sail steps, full sail first",
               description:
-                "Your sail inventory as steps from full sail down, each with its sail area as a fraction of full sail (1 is full sail), strictly decreasing. Leave blank for the default: full sail, first reef, second reef, second reef with a reduced headsail.",
+                "Your sail inventory as steps from full sail down, each with its sail area as a fraction of full sail (1 is full sail), strictly decreasing. Leave blank for the default: full sail, first reef, second reef, second reef with a reduced headsail, third reef or storm jib.",
               minItems: 1,
               items: {
                 type: "object",
@@ -550,7 +551,7 @@ export const settingsSchema = (modelNames: readonly string[]) => ({
               type: "array",
               title: "Downwind reef points: true wind (kn), one per step after full sail",
               description:
-                "Sustained true wind at which each step after full sail is needed on a run or broad reach. Must have one fewer value than the steps, rising. Leave blank for the defaults (25, 32, 38 kn); with your own steps, the defaults are used for as many steps as they cover, then 6 kn more for each extra step.",
+                "Sustained true wind at which each step after full sail is needed on a run or broad reach. Must have one fewer value than the steps, rising. Leave blank for the defaults (25, 32, 38, 44 kn); with your own steps, the defaults are used for as many steps as they cover, then 6 kn more for each extra step.",
               items: { type: "number", exclusiveMinimum: 0 },
             },
             minHoldHours: num("Keep a reef in for at least (h)", {

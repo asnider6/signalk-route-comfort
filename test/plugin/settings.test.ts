@@ -307,7 +307,9 @@ describe("sail plan settings", () => {
     const p = toAssessConfig(WITH_LOA, null, NO_SOURCES).config.sailPlan;
     expect(p.calibration.label).toBe("default reef point (no owner reef point set)");
     expect(p.steps).toEqual(DEFAULT_SAIL_STEPS);
-    expect(p.downwindReefTwsMps).toEqual([25, 32, 38].map(knToMps));
+    expect(p.steps).toHaveLength(5);
+    expect(p.steps.at(-1)).toEqual({ name: "Third reef or storm jib", areaFraction: 0.4 });
+    expect(p.downwindReefTwsMps).toEqual([25, 32, 38, 44].map(knToMps));
   });
 
   it("calibrates from the owner reef point, heel defaulting to 20°", () => {
@@ -337,7 +339,7 @@ describe("sail plan settings", () => {
     ];
     expect(run({ steps: two }).downwindReefTwsMps).toEqual([knToMps(25)]);
     const five = [...DEFAULT_SAIL_STEPS, { name: "Storm jib", areaFraction: 0.2 }];
-    expect(run({ steps: five }).downwindReefTwsMps).toEqual([25, 32, 38, 44].map(knToMps));
+    expect(run({ steps: five }).downwindReefTwsMps).toEqual([25, 32, 38, 44, 50].map(knToMps));
     expect(run({ steps: two, downwindReefTwsKn: [22] }).downwindReefTwsMps).toEqual([knToMps(22)]);
   });
 

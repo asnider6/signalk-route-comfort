@@ -34,10 +34,11 @@ export const DEFAULT_SAIL_STEPS: readonly SailStep[] = [
   { name: "First reef", areaFraction: 0.85 },
   { name: "Second reef", areaFraction: 0.72 },
   { name: "Second reef, headsail reduced", areaFraction: 0.55 },
+  { name: "Third reef or storm jib", areaFraction: 0.4 },
 ] as const;
 
-/** The third value is judgement: published downwind reef points stop at about 32 kn. */
-export const DEFAULT_DOWNWIND_REEF_TWS_KN: readonly number[] = [25, 32, 38] as const;
+/** The last two values are judgement: published downwind reef points stop at about 32 kn; 44 is the usual 6 kn more. */
+export const DEFAULT_DOWNWIND_REEF_TWS_KN: readonly number[] = [25, 32, 38, 44] as const;
 
 export const defaultSailPlanConfig = (): SailPlanConfig => ({
   calibration: calibrate(knToMps(18), degToRad(20), "default"),
