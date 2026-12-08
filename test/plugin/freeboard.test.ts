@@ -253,6 +253,14 @@ describe('createFreeboardWriter', () => {
       expect(f.calls.filter((c) => c.type === 'regions')).toEqual([]);
     });
 
+    it('ends a reason that already ends in a full stop with one', async () => {
+      const f = fakes();
+      await createFreeboardWriter(f.resources, f.state).write(withChanges([change({ reason: 'Wind eased to 12 kn.' })]), D2);
+      const note = f.calls.find((c) => c.type === 'notes');
+      expect(String(note?.value?.description)).toContain('2026-06-02 01:00 UTC. Wind eased to 12 kn.');
+      expect(String(note?.value?.description)).not.toContain('..');
+    });
+
     it('removes them with the other notes on a redraw and on clear', async () => {
       const f = fakes();
       const w = createFreeboardWriter(f.resources, f.state);

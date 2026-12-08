@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDeg, fmtDegVs, fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from '../../src/core/format';
+import { asSentence, fmtDeg, fmtDegVs, fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from '../../src/core/format';
 import { degToRad, knToMps } from '../../src/core/units';
 
 describe('format', () => {
@@ -31,6 +31,13 @@ describe('format', () => {
     expect(sideLabel('port', 'head')).toBe('ahead');
     expect(sideLabel('astern', 'following')).toBe('astern');
     expect(sideLabel('starboard', 'following')).toBe('astern');
+  });
+});
+
+describe('asSentence', () => {
+  it('adds one full stop, never two', () => {
+    expect(asSentence('Wind eased')).toBe('Wind eased.');
+    expect(asSentence('Wind eased.')).toBe('Wind eased.');
   });
 });
 

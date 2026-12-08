@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { destinationPoint, initialBearingRad } from '../core/geo';
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
 import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
-import { hoursPhrase } from '../core/format';
+import { asSentence, hoursPhrase } from '../core/format';
 import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from '../core/report';
 import type { SailChange, SailSchedule } from '../core/sailSchedule';
 import type { LatLon } from '../core/types';
@@ -23,8 +23,29 @@ export interface FreeboardWriter {
 
 type FreeboardType = 'notes' | 'regions';
 
+/** What is written to the server's notes resource. */
+export type FreeboardNote = {
+  readonly title: string;
+  readonly name: string;
+  readonly description: string;
+  readonly position: { readonly latitude: number; readonly longitude: number };
+  /** A link to the region the note belongs to. */
+  readonly href?: string;
+};
+
+/** What is written to the server's regions resource: a corridor around a flagged segment. */
+export type FreeboardRegion = {
+  readonly name: string;
+  readonly description: string;
+  readonly feature: {
+    readonly type: 'Feature';
+    readonly geometry: { readonly type: 'Polygon'; readonly coordinates: readonly (readonly (readonly [number, number])[])[] };
+    readonly properties: Readonly<Record<string, never>>;
+  };
+};
+
 export interface FreeboardResources {
-  set(type: FreeboardType, id: string, value: Record<string, unknown>): Promise<void>;
+  set(type: FreeboardType, id: string, value: FreeboardNote | FreeboardRegion): Promise<void>;
   delete(type: FreeboardType, id: string): Promise<void>;
 }
 
@@ -113,7 +134,7 @@ function describe(a: Assessment, departureIso: string, s: SegmentReport): string
   const parts = [
     `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}, ETA ${utc(s.startTime)}.`,
     o?.onBoard ?? '',
-    hazards.length > 0 ? `Hazards: ${hazards.join('; ')}.` : '',
+    hazards.length > 0 ? asSentence(`Hazards: ${hazards.join('; ')}`) : '',
     discomfort.length > 0 ? `Discomfort: ${discomfort.join(', ')}.` : '',
   ];
   return parts.filter((p) => p !== '').join(' ');
@@ -122,14 +143,14 @@ function describe(a: Assessment, departureIso: string, s: SegmentReport): string
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** One note per sail change: which departure and segment, time (UTC), reason, flags with their numbers, and the earlier time suggested before dusk if any. */
-function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): Record<string, unknown> {
+function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): FreeboardNote {
   const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
   const title = `${change.kind === 'reef' ? 'Reef' : 'Shake out'}: ${stepName}`;
   const parts = [
     `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
     `${utc(change.atIso)}.`,
-    `${change.reason}.`,
-    change.flags.length > 0 ? `${capitalized(change.flags.map((f) => f.text).join(', '))}.` : '',
+    asSentence(change.reason),
+    change.flags.length > 0 ? asSentence(capitalized(change.flags.map((f) => f.text).join(', '))) : '',
     change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : '',
   ];
   return {

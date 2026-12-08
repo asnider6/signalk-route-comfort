@@ -293,7 +293,8 @@ const validateSailPlan = (p: PluginSettings['boat']['sailPlan']): void => {
         fail('steps', 'steps whose area fraction is above 0 and at most 1', st);
       }
       const prev = i === 0 ? undefined : all[i - 1];
-      if (isRecord(prev) && typeof fraction === 'number' && !(fraction < (prev.areaFraction as number))) {
+      const prevFraction = isRecord(prev) ? prev.areaFraction : undefined;
+      if (typeof fraction === 'number' && typeof prevFraction === 'number' && !(fraction < prevFraction)) {
         fail('steps', 'steps listed from full sail down, each with a smaller area fraction than the one before', steps);
       }
     });
