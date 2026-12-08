@@ -94,25 +94,22 @@ export function chooseOption(options: readonly AssessedOption[]): number {
 /**
  * The sail an option carries at the plan's step. To windward and reaching, heel is worked out again at that step;
  * downwind the step changes but heel does not. A deeper step than the option needs says what it needs on its own.
- * An unchanged step keeps the required sail and its reason.
- *
- * Invariant: the schedule never carries a step lighter than the one required (reefs go in the moment they are
- * needed, and a shake-out goes only to the deepest step its hold window requires), so `step < sail.step` does not
- * arise from `sailSchedule`, and nothing here explains a lighter carried step.
+ * An unchanged step keeps the required sail and its reason, and so does a carried step lighter than the one required:
+ * the sail never goes lighter than the segment needs.
  */
 const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p: SailPlanConfig): SailAtSegment => {
-  if (sail.step === step || sail.step === null) return sail;
+  if (sail.step === null || step <= sail.step) return sail;
   const needs = `on its own this segment needs the ${p.steps[sail.step]?.name ?? sail.stepName ?? "a lighter step"}`;
   const carried = p.steps[step]?.name ?? `step ${step + 1}`;
   if (sail.basis === "heel") {
     const at = carriedSail(r, step, p);
-    return step > sail.step ? { ...at, reason: `${at.reason}; ${needs}` } : at;
+    return { ...at, reason: `${at.reason}; ${needs}` };
   }
   return {
     ...sail,
     step,
     stepName: carried,
-    reason: step > sail.step ? `Carrying the ${carried} from the sail plan; ${needs}: ${sail.reason}` : sail.reason,
+    reason: `Carrying the ${carried} from the sail plan; ${needs}: ${sail.reason}`,
   };
 };
 

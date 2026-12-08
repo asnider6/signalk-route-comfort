@@ -119,6 +119,13 @@ describe("withCarriedSail", () => {
     );
   });
 
+  it("falls back to the required step when the carried step is lighter", () => {
+    const o = at(22, Math.PI);
+    const needy = { ...o, sail: { ...o.sail, step: 2, stepName: "Second reef" } };
+    expect(carried(needy, 1)).toBe(needy);
+    expect(carried(needy, 0)).toBe(needy);
+  });
+
   it("leaves the sail alone when the plan carries the step required", () => {
     const o = at(22, Math.PI);
     expect(carried(o, 0)).toBe(o);
