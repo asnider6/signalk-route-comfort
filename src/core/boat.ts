@@ -64,8 +64,17 @@ export interface BoatProfile {
 const M_PER_FT = 0.3048;
 const LB_PER_KG = 2.20462262;
 
+const requirePositive = (name: string, value: number): number => {
+  if (!(Number.isFinite(value) && value > 0)) throw new RangeError(`${name} must be greater than 0 (got ${value})`);
+  return value;
+};
+
 /** IMO A.562(14) roll period (s): T = 2·C·B/√GM, C = 0.373 + 0.023·B/d − 0.043·L/100. */
 export const imoRollPeriodS = (beamM: number, draftM: number, lwlM: number, gmM: number): number => {
+  requirePositive("beamM", beamM);
+  requirePositive("draftM", draftM);
+  requirePositive("lwlM", lwlM);
+  requirePositive("assumedGmM", gmM);
   const c = 0.373 + (0.023 * beamM) / draftM - (0.043 * lwlM) / 100;
   return (2 * c * beamM) / Math.sqrt(gmM);
 };
@@ -80,11 +89,6 @@ export const capsizeScreening = (beamM: number, displacementKg: number): number 
  */
 export const surfRidingSpeedMps = (lwlM: number, muRad: number): number | null =>
   muRad > (3 * Math.PI) / 4 ? knToMps((1.8 * Math.sqrt(lwlM)) / Math.cos(Math.PI - muRad)) : null;
-
-const requirePositive = (name: string, value: number): number => {
-  if (!(value > 0)) throw new RangeError(`${name} must be greater than 0 (got ${value})`);
-  return value;
-};
 
 const LOA_MISSING =
   "Boat length overall (LOA) is not set: enter it in the plugin settings, pick your boat model, or set design.length.overall in Signal K";
@@ -185,7 +189,10 @@ export const resolveBoat = (sources: BoatSources, conflictFraction = 0.05): Boat
   const loaM: Valued<number> = { ...loa, value: requirePositive("loaM", loa.value) };
   const gmM = requirePositive("assumedGmM", sources.assumedGmM);
 
-  const ballastKg = pick(sources, "ballastKg");
+  const positiveFigure = (name: string, v: Valued<number> | null): Valued<number> | null =>
+    v === null ? null : { ...v, value: requirePositive(name, v.value) };
+
+  const ballastKg = positiveFigure("ballastKg", pick(sources, "ballastKg"));
   const designYear = pick(sources, "designYear");
   const keelType = pick(sources, "keelType");
   const sourcedLwl = pick(sources, "lwlM");
@@ -203,10 +210,10 @@ export const resolveBoat = (sources: BoatSources, conflictFraction = 0.05): Boat
   const dimension = (target: DimensionFit["target"], sourced: Valued<number> | null): Valued<number> =>
     sourced ?? estimateDimension(target, known, keelType?.value);
 
-  const lwlM = dimension("lwlM", sourcedLwl);
-  const beamM = dimension("beamM", sourcedBeam);
-  const draftM = dimension("draftM", pick(sources, "draftM"));
-  const displacementKg = dimension("displacementKg", pick(sources, "displacementKg"));
+  const lwlM = dimension("lwlM", positiveFigure("lwlM", sourcedLwl));
+  const beamM = dimension("beamM", positiveFigure("beamM", sourcedBeam));
+  const draftM = dimension("draftM", positiveFigure("draftM", pick(sources, "draftM")));
+  const displacementKg = dimension("displacementKg", positiveFigure("displacementKg", pick(sources, "displacementKg")));
 
   const csf = capsizeScreening(beamM.value, displacementKg.value);
   const csfInputs = [estimatedWord("beam", beamM), estimatedWord("displacement", displacementKg)];
@@ -222,7 +229,7 @@ export const resolveBoat = (sources: BoatSources, conflictFraction = 0.05): Boat
 
   const rollInputs = [estimatedWord("beam", beamM), estimatedWord("draft", draftM), estimatedWord("waterline", lwlM)];
   const rollPeriodS =
-    pick(sources, "rollPeriodS") ??
+    positiveFigure("rollPeriodS", pick(sources, "rollPeriodS")) ??
     estimated(
       imoRollPeriodS(beamM.value, draftM.value, lwlM.value, gmM),
       `estimated with IMO A.562 from ${joinWords(rollInputs)} and an assumed GM of ${gmM} m; yachts vary; time it at the dock`,

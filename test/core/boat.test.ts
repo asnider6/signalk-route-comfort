@@ -120,6 +120,21 @@ describe("resolveBoat from settings only", () => {
     expect(() => resolveBoat(sources({ loaM: 11 }, { assumedGmM: 0 }))).toThrow(/assumedGmM/);
   });
 
+  it.each(["lwlM", "beamM", "draftM", "displacementKg", "ballastKg", "rollPeriodS"] as const)("rejects a zero %s", (field) => {
+    expect(() => resolveBoat(sources({ ...PS37, [field]: 0 }))).toThrow(new RegExp(field));
+  });
+
+  it("rejects a negative or non-finite entered figure", () => {
+    expect(() => resolveBoat(sources({ ...PS37, draftM: -1 }))).toThrow(/draftM/);
+    expect(() => resolveBoat(sources({ ...PS37, beamM: Number.NaN }))).toThrow(/beamM/);
+  });
+
+  it("never gives an infinite or NaN roll period", () => {
+    const b = resolveBoat(sources({ loaM: 11.25 }));
+    expect(Number.isFinite(b.rollPeriodS.value)).toBe(true);
+    expect(() => imoRollPeriodS(3.3, 0, 8.46, 1)).toThrow(/draftM/);
+  });
+
   it("estimates the design category from the capsize screening rule", () => {
     const { designCategory: _omitted, ...noCategory } = PS37;
     const b = resolveBoat(sources(noCategory));
