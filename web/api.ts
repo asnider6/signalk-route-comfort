@@ -2,6 +2,7 @@
  * The web app's only side effects: HTTP calls to the Signal K server and this plugin.
  * fetch is passed in, so the page and the tests share one implementation.
  */
+import { SCHEMA_VERSION } from "../src/plugin/schemaVersion";
 import type { Assessment } from "../src/plugin/store";
 
 export interface RouteChoice {
@@ -40,6 +41,15 @@ const errorText = (body: unknown): string | undefined => {
   return typeof error === "string" && error !== "" ? error : undefined;
 };
 
+const UNREADABLE = "This assessment was saved by an older version of the plugin and can't be shown. Run it again.";
+
+/** The assessment, if it is in the format this page reads; an older one is reported plainly rather than crashing the page. */
+const readable = (doc: unknown): Assessment => {
+  const version = (doc as { schemaVersion?: unknown } | null)?.schemaVersion;
+  if (version !== SCHEMA_VERSION) throw new Error(UNREADABLE);
+  return doc as Assessment;
+};
+
 export function createApi(fetchFn: typeof fetch): Api {
   async function request(url: string, init?: RequestInit): Promise<unknown> {
     const res = await fetchFn(url, { credentials: "same-origin", ...init });
@@ -61,11 +71,11 @@ export function createApi(fetchFn: typeof fetch): Api {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-      })) as { assessment: Assessment };
-      return res.assessment;
+      })) as { assessment: unknown } | null;
+      return readable(res?.assessment);
     },
     async getAssessment(id) {
-      return (await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`)) as Assessment;
+      return readable(await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`));
     },
     async capabilities() {
       const body = (await request(`${PLUGIN}/capabilities`)) as { chartDrawing?: unknown } | null;

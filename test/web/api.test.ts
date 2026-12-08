@@ -59,6 +59,14 @@ describe("createApi", () => {
     await expect(createApi(fetch).getAssessment("x")).rejects.toThrow("The server answered 502");
   });
 
+  it("reports an assessment in an older schema plainly, from either call", async () => {
+    const older = { ...assessment(), schemaVersion: 1, summary: { score: 4 } };
+    const fetched = fakeFetch(200, older);
+    await expect(createApi(fetched.fetch).getAssessment("x")).rejects.toThrow("saved by an older version of the plugin");
+    const ran = fakeFetch(200, { assessmentId: older.id, assessment: older });
+    await expect(createApi(ran.fetch).assess({ routeId: "r1" })).rejects.toThrow("Run it again");
+  });
+
   it("reads what the plugin can do", async () => {
     const { fetch, calls } = fakeFetch(200, { chartDrawing: true });
     await expect(createApi(fetch).capabilities()).resolves.toEqual({ chartDrawing: true });
