@@ -72,8 +72,11 @@ const BEAM_SIDED = ["beam", "quarter"] as const;
 const isBeamOrQuarter = (w: WaveConditions): boolean => (BEAM_SIDED as readonly string[]).includes(w.angleClass);
 
 /** The more severe of two hazards; the first wins a tie. */
-const worse = (a: Hazard | null, b: Hazard | null): Hazard | null =>
-  a === null ? b : b === null ? a : SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity] ? b : a;
+const worse = (a: Hazard | null, b: Hazard | null): Hazard | null => {
+  if (a === null) return b;
+  if (b === null) return a;
+  return SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity] ? b : a;
+};
 
 const worst = (hazards: readonly (Hazard | null)[]): Hazard | null => hazards.reduce<Hazard | null>(worse, null);
 
@@ -100,69 +103,76 @@ const fromParts = (kind: HazardKind, parts: readonly Part[]): Hazard | null => {
       };
 };
 
+type CategoryLimits = (typeof CATEGORY_LIMITS)[keyof typeof CATEGORY_LIMITS];
+
+/** The total sea against the category's wave limit: above it is a warning, above a fraction of it a caution. */
+const hsParts = (r: ConditionsRecord, t: Thresholds, limits: CategoryLimits, label: string): readonly Part[] => {
+  const { hsRatio } = r.envelope;
+  if (hsRatio === null || r.totalHsM === null || limits.hsM === null) return [];
+  if (hsRatio > 1) {
+    return [{ severity: "warning", text: `Total sea ${fmtM(r.totalHsM)} is above the ${fmtM(limits.hsM)} limit for ${label}` }];
+  }
+  if (hsRatio > t.envelopeCautionHsFraction) {
+    return [
+      {
+        severity: "caution",
+        text: `Total sea ${fmtM(r.totalHsM)} is above ${Math.round(t.envelopeCautionHsFraction * 100)}% of the ${fmtM(limits.hsM)} limit for ${label}`,
+      },
+    ];
+  }
+  return [];
+};
+
+/** The wind force against the category's Beaufort limit: above it is a warning, within a margin of it a caution. */
+const windParts = (r: ConditionsRecord, t: Thresholds, limits: CategoryLimits, label: string): readonly Part[] => {
+  const { beaufortMargin } = r.envelope;
+  if (beaufortMargin === null || r.wind === null || limits.beaufort === null) return [];
+  if (beaufortMargin < 0) {
+    return [{ severity: "warning", text: `Wind force ${r.wind.beaufort} is above the force ${limits.beaufort} limit for ${label}` }];
+  }
+  if (beaufortMargin <= t.envelopeCautionBeaufortMargin) {
+    return [
+      {
+        severity: "caution",
+        text: `Wind force ${r.wind.beaufort} is within ${t.envelopeCautionBeaufortMargin} ${t.envelopeCautionBeaufortMargin === 1 ? "force" : "forces"} of the force ${limits.beaufort} limit for ${label}`,
+      },
+    ];
+  }
+  return [];
+};
+
 const outsideEnvelope = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
-  const { category, hsRatio, beaufortMargin } = r.envelope;
+  const { category } = r.envelope;
   const limits = CATEGORY_LIMITS[category];
   const assumed = r.boat.designCategory.provenance.kind === "estimated" ? " (category assumed from the capsize screening rule)" : "";
   const label = `design category ${category}${assumed}`;
-  const hsParts: readonly Part[] =
-    hsRatio === null || r.totalHsM === null || limits.hsM === null
-      ? []
-      : hsRatio > 1
-        ? [
-            {
-              severity: "warning",
-              text: `Total sea ${fmtM(r.totalHsM)} is above the ${fmtM(limits.hsM)} limit for ${label}`,
-            },
-          ]
-        : hsRatio > t.envelopeCautionHsFraction
-          ? [
-              {
-                severity: "caution",
-                text: `Total sea ${fmtM(r.totalHsM)} is above ${Math.round(t.envelopeCautionHsFraction * 100)}% of the ${fmtM(limits.hsM)} limit for ${label}`,
-              },
-            ]
-          : [];
-  const windParts: readonly Part[] =
-    beaufortMargin === null || r.wind === null || limits.beaufort === null
-      ? []
-      : beaufortMargin < 0
-        ? [
-            {
-              severity: "warning",
-              text: `Wind force ${r.wind.beaufort} is above the force ${limits.beaufort} limit for ${label}`,
-            },
-          ]
-        : beaufortMargin <= t.envelopeCautionBeaufortMargin
-          ? [
-              {
-                severity: "caution",
-                text: `Wind force ${r.wind.beaufort} is within ${t.envelopeCautionBeaufortMargin} ${t.envelopeCautionBeaufortMargin === 1 ? "force" : "forces"} of the force ${limits.beaufort} limit for ${label}`,
-              },
-            ]
-          : [];
-  return fromParts("outsideDesignEnvelope", [...hsParts, ...windParts]);
+  return fromParts("outsideDesignEnvelope", [...hsParts(r, t, limits, label), ...windParts(r, t, limits, label)]);
 };
 
 const lower = (s: HazardSeverity): HazardSeverity | null => (s === "warning" ? "caution" : null);
 
+/** A warning when the significant height reaches the knockdown length, a caution when only the largest expected wave does. */
+const breakingSeverity = (w: WaveConditions, limitM: number): HazardSeverity | null => {
+  if (w.heightM >= limitM) return "warning";
+  return w.largestWaveM >= limitM ? "caution" : null;
+};
+
 const breakingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   if (w.steepness < t.breakingSteepness) return null;
   const limitM = t.knockdownLoaRatio * r.boat.loaM.value;
-  const full: HazardSeverity | null = w.heightM >= limitM ? "warning" : w.largestWaveM >= limitM ? "caution" : null;
+  const full = breakingSeverity(w, limitM);
   const bowOrHead = w.angleClass === "head" || w.angleClass === "bow";
-  const severity = full === null ? null : bowOrHead ? lower(full) : full;
+  const severity = full !== null && bowOrHead ? lower(full) : full;
   const pct = Math.round(t.knockdownLoaRatio * 100);
-  return severity === null
-    ? null
-    : {
-        kind: "breakingSeas",
-        severity,
-        reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} is steep (${fmtSteep(w.steepness)}, breaking from ${fmtSteep(t.breakingSteepness)}); ${
-          full === "warning" ? `Hs is` : `the largest expected wave ${fmtM(w.largestWaveM)} is`
-        } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)}), where model tests capsized some yachts${bowOrHead ? "; one level lower from ahead" : ""}`,
-        wave: w.kind,
-      };
+  if (severity === null) return null;
+  return {
+    kind: "breakingSeas",
+    severity,
+    reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} is steep (${fmtSteep(w.steepness)}, breaking from ${fmtSteep(t.breakingSteepness)}); ${
+      full === "warning" ? `Hs is` : `the largest expected wave ${fmtM(w.largestWaveM)} is`
+    } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)}), where model tests capsized some yachts${bowOrHead ? "; one level lower from ahead" : ""}`,
+    wave: w.kind,
+  };
 };
 
 /**
@@ -174,18 +184,17 @@ const broachingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Ha
   const surf = w.surfRidingSpeedMps;
   const v = r.boatSpeedMps;
   const fastEnough = surf !== null && (w.ridingWithWaves || (v >= surf && w.downWaveSpeedMps >= t.surfSpeedRatio * w.celerityMps));
-  return surf === null || !fastEnough || !(w.steepness > t.surfCautionSteepness)
-    ? null
-    : {
-        kind: "broaching",
-        severity: w.heightM > t.followingWarningHsM ? "warning" : "caution",
-        reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} (steepness ${fmtSteep(w.steepness)}); ${
-          w.ridingWithWaves
-            ? `the boat at ${fmtKn(v)} is riding with the waves (wave speed ${fmtKn(w.celerityMps)})`
-            : `boat ${fmtKn(v)} is at or above the surf-riding speed ${fmtKn(surf)}, and ${fmtKn(w.downWaveSpeedMps)} down-wave is at least ${Math.round(t.surfSpeedRatio * 100)}% of the wave speed ${fmtKn(w.celerityMps)}`
-        }`,
-        wave: w.kind,
-      };
+  if (surf === null || !fastEnough || !(w.steepness > t.surfCautionSteepness)) return null;
+  return {
+    kind: "broaching",
+    severity: w.heightM > t.followingWarningHsM ? "warning" : "caution",
+    reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} (steepness ${fmtSteep(w.steepness)}); ${
+      w.ridingWithWaves
+        ? `the boat at ${fmtKn(v)} is riding with the waves (wave speed ${fmtKn(w.celerityMps)})`
+        : `boat ${fmtKn(v)} is at or above the surf-riding speed ${fmtKn(surf)}, and ${fmtKn(w.downWaveSpeedMps)} down-wave is at least ${Math.round(t.surfSpeedRatio * 100)}% of the wave speed ${fmtKn(w.celerityMps)}`
+    }`,
+    wave: w.kind,
+  };
 };
 
 const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
@@ -197,56 +206,59 @@ const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haza
   const parametric = te !== null && Math.abs(te - roll.value / 2) <= (window * roll.value) / 2;
   // Rolling only threatens a knockdown in seas big enough to cause one: the same size floor as breaking seas.
   const bigEnough = w.largestWaveM >= t.knockdownLoaRatio * r.boat.loaM.value;
-  return te === null || w.steepness < t.breakingSteepness || !bigEnough || !(synchronous || parametric)
-    ? null
-    : {
-        kind: "heavyRolling",
-        severity: isEstimated ? "caution" : "warning",
-        reason: `${where(w)}: encounter period ${fmtS(te)} is within ${Math.round(window * 100)}% of ${
-          synchronous
-            ? `the roll period ${fmtS(roll.value)} (synchronous rolling)`
-            : `half the roll period ${fmtS(roll.value / 2)} (parametric rolling)`
-        }, in a steep sea (${fmtSteep(w.steepness)}, largest wave about ${fmtM(w.largestWaveM)}, at least ${Math.round(t.knockdownLoaRatio * 100)}% of the boat's length)${
-          isEstimated ? " (window wider because the roll period is estimated; time it at the dock)" : ""
-        } (adapted from ships)`,
-        wave: w.kind,
-      };
+  if (te === null || w.steepness < t.breakingSteepness || !bigEnough || !(synchronous || parametric)) return null;
+  return {
+    kind: "heavyRolling",
+    severity: isEstimated ? "caution" : "warning",
+    reason: `${where(w)}: encounter period ${fmtS(te)} is within ${Math.round(window * 100)}% of ${
+      synchronous
+        ? `the roll period ${fmtS(roll.value)} (synchronous rolling)`
+        : `half the roll period ${fmtS(roll.value / 2)} (parametric rolling)`
+    }, in a steep sea (${fmtSteep(w.steepness)}, largest wave about ${fmtM(w.largestWaveM)}, at least ${Math.round(t.knockdownLoaRatio * 100)}% of the boat's length)${
+      isEstimated ? " (window wider because the roll period is estimated; time it at the dock)" : ""
+    } (adapted from ships)`,
+    wave: w.kind,
+  };
 };
 
 const strongWind = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const wind = r.wind;
-  return wind === null
-    ? null
-    : wind.gustMps !== null && wind.gustMps > t.gustWarningMps
-      ? {
-          kind: "strongWind",
-          severity: "warning",
-          reason: `Gusts ${fmtKnVs(wind.gustMps, t.gustWarningMps)} are above the ${fmtKn(t.gustWarningMps)} limit (wind ${fmtKn(wind.twsMps)}) (judgement)`,
-        }
-      : wind.twsMps > t.windWarningMps
-        ? {
-            kind: "strongWind",
-            severity: "caution",
-            reason: `Wind ${fmtKnVs(wind.twsMps, t.windWarningMps)} is above the ${fmtKn(t.windWarningMps)} limit (judgement)`,
-          }
-        : null;
+  if (wind === null) return null;
+  if (wind.gustMps !== null && wind.gustMps > t.gustWarningMps) {
+    return {
+      kind: "strongWind",
+      severity: "warning",
+      reason: `Gusts ${fmtKnVs(wind.gustMps, t.gustWarningMps)} are above the ${fmtKn(t.gustWarningMps)} limit (wind ${fmtKn(wind.twsMps)}) (judgement)`,
+    };
+  }
+  return wind.twsMps > t.windWarningMps
+    ? {
+        kind: "strongWind",
+        severity: "caution",
+        reason: `Wind ${fmtKnVs(wind.twsMps, t.windWarningMps)} is above the ${fmtKn(t.windWarningMps)} limit (judgement)`,
+      }
+    : null;
+};
+
+const bigSeaSeverity = (hsM: number, warningHsM: number, cautionHsM: number): HazardSeverity | null => {
+  if (hsM > warningHsM) return "warning";
+  return hsM > cautionHsM ? "caution" : null;
 };
 
 const bigSeaUnknown = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const hs = r.combinedOnly?.hsM;
   const warningHsM = Math.min(t.headWarningHsM, t.beamWarningHsM, t.followingWarningHsM);
   const cautionHsM = Math.min(t.headCautionHsM, t.beamCautionHsM);
-  const severity: HazardSeverity | null = hs === undefined ? null : hs > warningHsM ? "warning" : hs > cautionHsM ? "caution" : null;
+  const severity: HazardSeverity | null = hs === undefined ? null : bigSeaSeverity(hs, warningHsM, cautionHsM);
   const from = r.combinedOnly?.source;
-  return hs === undefined || severity === null
-    ? null
-    : {
-        kind: "bigSeaDirectionUnknown",
-        severity,
-        reason: `Combined sea ${fmtM(hs)}${from === null || from === undefined ? "" : ` (${from})`} with no direction or period is above the ${fmtM(
-          severity === "warning" ? warningHsM : cautionHsM,
-        )} ${severity} height; it could meet the boat on the bow or beam, so it is rated on height alone`,
-      };
+  if (hs === undefined || severity === null) return null;
+  return {
+    kind: "bigSeaDirectionUnknown",
+    severity,
+    reason: `Combined sea ${fmtM(hs)}${from === null || from === undefined ? "" : ` (${from})`} with no direction or period is above the ${fmtM(
+      severity === "warning" ? warningHsM : cautionHsM,
+    )} ${severity} height; it could meet the boat on the bow or beam, so it is rated on height alone`,
+  };
 };
 
 /** Warnings first, then in HazardKind order. */

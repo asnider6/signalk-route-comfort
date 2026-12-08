@@ -75,8 +75,14 @@ const make = (
 });
 
 /** The band a value falls in; a value equal to a threshold takes the higher band. */
-const band = (value: number, low: number, moderate: number, high: number): Level =>
-  value >= high ? "high" : value >= moderate ? "moderate" : value >= low ? "low" : "none";
+const band = (value: number, low: number, moderate: number, high: number): Level => {
+  const ladder: readonly (readonly [number, Level])[] = [
+    [high, "high"],
+    [moderate, "moderate"],
+    [low, "low"],
+  ];
+  return ladder.find(([limit]) => value >= limit)?.[1] ?? "none";
+};
 
 /** The highest level first; the first wins a tie. */
 const maxBy = <T>(items: readonly T[], score: (t: T) => number): T | null =>
@@ -174,6 +180,12 @@ interface RollCandidate {
   readonly judgement: boolean;
 }
 
+/** How far an encounter period is off the roll period, against the two windows (each a fraction of the roll period). */
+const resonanceLevel = (off: number, rollPeriodS: number, windows: ReturnType<typeof rollWindows>): Level => {
+  if (off <= windows.high * rollPeriodS) return "high";
+  return off <= windows.moderate * rollPeriodS ? "moderate" : "none";
+};
+
 const roll = withWaves("roll", (waves, r, t) => {
   const rollPeriod = r.boat.rollPeriodS;
   const isEstimated = rollPeriod.provenance.kind === "estimated";
@@ -187,7 +199,7 @@ const roll = withWaves("roll", (waves, r, t) => {
     if (te === null || !isBeamOrQuarter(w)) return [];
     const off = Math.abs(te - rollPeriod.value);
     const pctOff = Math.round((off / rollPeriod.value) * 100);
-    const level: Level = off <= windows.high * rollPeriod.value ? "high" : off <= windows.moderate * rollPeriod.value ? "moderate" : "none";
+    const level = resonanceLevel(off, rollPeriod.value, windows);
     return level === "none"
       ? []
       : [
@@ -222,16 +234,22 @@ const roll = withWaves("roll", (waves, r, t) => {
           },
         ];
   const worst = maxBy([...resonance, ...beamSwell, ...downwind], (c) => LEVEL_RANK[c.level]);
-  return worst === null && r.wind === null && bigDownwindSea !== null
-    ? make(
-        "roll",
-        "unknown",
-        `${fmtM(bigDownwindSea.heightM)} ${waveLabel(bigDownwindSea.kind)} ${sideLabel(bigDownwindSea.side, bigDownwindSea.angleClass)}; no wind forecast, so point of sail unknown`,
-      )
-    : worst === null
-      ? make("roll", "none", `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`)
-      : make("roll", worst.level, worst.reason, { judgement: worst.judgement });
+  if (worst !== null) return make("roll", worst.level, worst.reason, { judgement: worst.judgement });
+  if (r.wind === null && bigDownwindSea !== null) {
+    return make(
+      "roll",
+      "unknown",
+      `${fmtM(bigDownwindSea.heightM)} ${waveLabel(bigDownwindSea.kind)} ${sideLabel(bigDownwindSea.side, bigDownwindSea.angleClass)}; no wind forecast, so point of sail unknown`,
+    );
+  }
+  return make("roll", "none", `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`);
 });
+
+const heelLevel = (heelRad: number, t: Thresholds): Level => {
+  if (heelRad > t.heelToleranceRad) return "high";
+  if (heelRad >= t.heelModerateRad) return "moderate";
+  return heelRad > 0 ? "low" : "none";
+};
 
 /**
  * Heel in the mean apparent wind for the sail step carried. High only when no step keeps
@@ -250,8 +268,7 @@ export const heelDiscomfort = (r: ConditionsRecord, t: Thresholds, sail: SailAtS
     );
   const heelRad = sail.heelRad;
   if (heelRad === null) return make("heel", "unknown", sail.reason);
-  const level: Level = heelRad > t.heelToleranceRad ? "high" : heelRad >= t.heelModerateRad ? "moderate" : heelRad > 0 ? "low" : "none";
-  return make("heel", level, sail.reason);
+  return make("heel", heelLevel(heelRad, t), sail.reason);
 };
 
 /** Ranks a pair that makes the sea high above any that does not: more than any wave height, so only its own height breaks a tie. */
