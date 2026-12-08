@@ -17,14 +17,14 @@ export const SEASICK_EXPOSURE_S = 7200;
 
 type Complex = { readonly re: number; readonly im: number };
 
-const c = (re: number, im = 0): Complex => ({ re, im });
-const add = (a: Complex, b: Complex): Complex => c(a.re + b.re, a.im + b.im);
-const mul = (a: Complex, b: Complex): Complex => c(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
-const div = (a: Complex, b: Complex): Complex => {
+const complex = (re: number, im = 0): Complex => ({ re, im });
+const addC = (a: Complex, b: Complex): Complex => complex(a.re + b.re, a.im + b.im);
+const mulC = (a: Complex, b: Complex): Complex => complex(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+const divC = (a: Complex, b: Complex): Complex => {
   const d = b.re * b.re + b.im * b.im;
-  return c((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
+  return complex((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
 };
-const scale = (a: Complex, k: number): Complex => c(a.re * k, a.im * k);
+const scaleC = (a: Complex, k: number): Complex => complex(a.re * k, a.im * k);
 const modulus = (a: Complex): number => Math.hypot(a.re, a.im);
 
 /** ISO 2631-1 Table 3, Wf (vertical, motion sickness). f3 is infinite. */
@@ -47,31 +47,31 @@ const omega = (fHz: number): number => 2 * Math.PI * fHz;
  */
 export const wfWeight = (fHz: number): number => {
   if (fHz <= 0) return 0;
-  const s = c(0, omega(fHz));
+  const s = complex(0, omega(fHz));
   const w1 = omega(WF.f1Hz);
   const w2 = omega(WF.f2Hz);
   const w4 = omega(WF.f4Hz);
   const w5 = omega(WF.f5Hz);
   const w6 = omega(WF.f6Hz);
-  const one = c(1);
+  const one = complex(1);
 
   // Hh = 1 / (1 + √2·ω1/s + (ω1/s)²)
-  const w1OverS = div(c(w1), s);
-  const hh = div(one, add(add(one, scale(w1OverS, Math.SQRT2)), mul(w1OverS, w1OverS)));
+  const w1OverS = divC(complex(w1), s);
+  const hh = divC(one, addC(addC(one, scaleC(w1OverS, Math.SQRT2)), mulC(w1OverS, w1OverS)));
 
   // Hl = 1 / (1 + √2·s/ω2 + (s/ω2)²)
-  const sOverW2 = scale(s, 1 / w2);
-  const hl = div(one, add(add(one, scale(sOverW2, Math.SQRT2)), mul(sOverW2, sOverW2)));
+  const sOverW2 = scaleC(s, 1 / w2);
+  const hl = divC(one, addC(addC(one, scaleC(sOverW2, Math.SQRT2)), mulC(sOverW2, sOverW2)));
 
   // Ht = 1 / (1 + s/(Q4·ω4) + s²/ω4²)
-  const ht = div(one, add(add(one, scale(s, 1 / (WF.q4 * w4))), scale(mul(s, s), 1 / (w4 * w4))));
+  const ht = divC(one, addC(addC(one, scaleC(s, 1 / (WF.q4 * w4))), scaleC(mulC(s, s), 1 / (w4 * w4))));
 
   // Hs = (1 + s/(Q5·ω5) + s²/ω5²) / (1 + s/(Q6·ω6) + s²/ω6²) · (ω5/ω6)²
-  const num = add(add(one, scale(s, 1 / (WF.q5 * w5))), scale(mul(s, s), 1 / (w5 * w5)));
-  const den = add(add(one, scale(s, 1 / (WF.q6 * w6))), scale(mul(s, s), 1 / (w6 * w6)));
-  const hs = scale(div(num, den), (w5 / w6) ** 2);
+  const num = addC(addC(one, scaleC(s, 1 / (WF.q5 * w5))), scaleC(mulC(s, s), 1 / (w5 * w5)));
+  const den = addC(addC(one, scaleC(s, 1 / (WF.q6 * w6))), scaleC(mulC(s, s), 1 / (w6 * w6)));
+  const hs = scaleC(divC(num, den), (w5 / w6) ** 2);
 
-  return modulus(mul(mul(hh, hl), mul(ht, hs)));
+  return modulus(mulC(mulC(hh, hl), mulC(ht, hs)));
 };
 
 /** RMS vertical acceleration of a narrow-band sea: (2πf)² · Hs/4. */

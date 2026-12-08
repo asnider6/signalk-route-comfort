@@ -16,6 +16,14 @@ describe("wfWeight (ISO 2631-1 Wf, tabulated factors)", () => {
   });
 });
 
+describe("wfWeight outside the band", () => {
+  it.each([0.005, 0.01, 2, 5])("is small and positive at %f Hz", (fHz) => {
+    const w = wfWeight(fHz);
+    expect(w).toBeGreaterThan(0);
+    expect(w).toBeLessThan(0.1);
+  });
+});
+
 describe("at a frequency of zero or less", () => {
   it.each([0, -0.1])("weights %f Hz as nothing, not NaN", (fHz) => {
     expect(wfWeight(fHz)).toBe(0);
