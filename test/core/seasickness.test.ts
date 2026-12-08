@@ -16,6 +16,16 @@ describe("wfWeight (ISO 2631-1 Wf, tabulated factors)", () => {
   });
 });
 
+describe("at a frequency of zero or less", () => {
+  it.each([0, -0.1])("weights %f Hz as nothing, not NaN", (fHz) => {
+    expect(wfWeight(fHz)).toBe(0);
+  });
+
+  it.each([0, -0.1])("has no vertical acceleration at %f Hz", (fHz) => {
+    expect(verticalAccelRmsMps2(2, fHz)).toBe(0);
+  });
+});
+
 describe("verticalAccelRmsMps2", () => {
   it("computes (2πf)² · Hs/4", () => {
     expect(verticalAccelRmsMps2(2.73, 0.1122)).toBeCloseTo(0.339, 3);
@@ -23,8 +33,18 @@ describe("verticalAccelRmsMps2", () => {
 });
 
 describe("seasickPct", () => {
+  it("takes an explicit exposure: 30 m/s^1.5 over 8 h is 4x the dose of a 0.5 h", () => {
+    const aw = 0.1;
+    expect(seasickPct(aw, 3600 * 8)).toBeCloseTo((aw * Math.sqrt(28800)) / 3, 9);
+  });
+
   it("gives 10% for an MSDV of 30 m/s^1.5 over 2 h", () => {
     expect(seasickPct(30 / Math.sqrt(7200))).toBeCloseTo(10, 6);
+  });
+
+  it("never goes above 100% of a crew", () => {
+    expect(seasickPct(5)).toBe(100);
+    expect(seasickPct(1, 1_000_000)).toBe(100);
   });
 
   it("is 0 when there is no motion", () => {

@@ -104,8 +104,6 @@ const withWaves =
         )
       : rule(r.waves, r, t);
 
-const MAX_PCT = 100;
-
 const isLongEnough = (w: WaveConditions, t: Thresholds): boolean => w.lambdaOverLwl >= t.seasickMinWavelengthLwlRatio;
 
 const systemText = (w: WaveConditions): string => `${fmtM(w.heightM)} ${waveLabel(w.kind)} at ${fmtS(w.periodS)}`;
@@ -139,10 +137,8 @@ const seasickness = withWaves("seasickness", (waves, r, t) => {
   const top = maxBy(contributions, (c) => c.weighted);
   if (top === null) return make("seasickness", "none", noSeasicknessReason(waves, r, t));
   const weighted = Math.sqrt(contributions.reduce((sum, c) => sum + c.weighted * c.weighted, 0));
-  const rawPct = seasickPct(weighted);
-  // The level reads the model's figure; what is shown and stored is a share of a crew, so never above 100%.
-  const pct = Math.min(rawPct, MAX_PCT);
-  const level = band(rawPct, t.seasickLowPct, t.seasickModeratePct, t.seasickHighPct);
+  const pct = seasickPct(weighted);
+  const level = band(pct, t.seasickLowPct, t.seasickModeratePct, t.seasickHighPct);
   const shown = pct < 0.5 ? "Under 1" : `About ${Math.round(pct)}`;
   const extra = contributions.length > 1 ? `; ${contributions.length} systems add together` : "";
   return make(
