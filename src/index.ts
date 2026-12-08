@@ -67,8 +67,19 @@ function fileState(path: string): FreeboardState {
   };
 }
 
+/** The polar file's text, or null with the reason it could not be read; no path set is not a problem. */
+function readPolar(polarPath: string | undefined): { readonly text: string | null; readonly problems: readonly string[] } {
+  if (polarPath === undefined || polarPath === "") return { text: null, problems: [] };
+  try {
+    return { text: readFileSync(polarPath, "utf8"), problems: [] };
+  } catch (e) {
+    return { text: null, problems: [`Polar file ${polarPath} could not be read (${message(e)}). Using the fallback speed.`] };
+  }
+}
+
 export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>): Plugin {
   const now = deps?.now ?? Date.now;
+  // eslint-disable-next-line functional/no-let -- plugin lifetime state
   let running: Running | undefined;
 
   // The model list is read once, at construction. If it can't be, the plugin runs with an empty list and says so at start.
@@ -89,6 +100,15 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
   const current = (): Running => {
     if (running === undefined) throw serviceError(503, "Route Comfort is not running");
     return running;
+  };
+  /** The saved route, or undefined when the server has none by that id. */
+  const fetchRoute = async (id: string): Promise<unknown> => {
+    try {
+      return await app.resourcesApi.getResource("routes", id);
+    } catch (e) {
+      if (isNotFound(e)) return undefined;
+      throw e;
+    }
   };
   // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
   const service: AssessmentService = {
@@ -112,18 +132,8 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
 
     start(options: unknown) {
       const settings: PluginSettings = withDefaults(options);
-      const problems: string[] = [];
-
-      let polarText: string | null = null;
-      const polarPath = settings.boat.polarPath;
-      if (polarPath !== undefined && polarPath !== "") {
-        try {
-          polarText = readFileSync(polarPath, "utf8");
-        } catch (e) {
-          problems.push(`Polar file ${polarPath} could not be read (${message(e)}). Using the fallback speed.`);
-        }
-      }
-      if (loaded.problem !== null) problems.push(loaded.problem);
+      const polar = readPolar(settings.boat.polarPath);
+      const polarText = polar.text;
       // Signal K is read at assessment time only, so this check sees settings and the model alone. When neither
       // has a length, a stand-in Signal K length lets every other problem still surface; the gap is a note.
       const chosen = modelSource(boatModels, settings.boat.model);
@@ -132,11 +142,14 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
         ...chosen,
         signalK: lengthFromSettingsOrModel ? {} : { loaM: { value: 1, path: "design.length" } },
       };
-      try {
-        problems.push(...toAssessConfig(settings, polarText, startSources).warnings);
-      } catch (e) {
-        problems.push(message(e));
-      }
+      const configProblems = ((): readonly string[] => {
+        try {
+          return toAssessConfig(settings, polarText, startSources).warnings;
+        } catch (e) {
+          return [message(e)];
+        }
+      })();
+      const problems = [...polar.problems, ...(loaded.problem === null ? [] : [loaded.problem]), ...configProblems];
       const notes = lengthFromSettingsOrModel ? [] : [LENGTH_NOTE];
 
       const dataDir = app.getDataDirPath();
@@ -162,13 +175,8 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
         settings,
         service: createService({
           async getRoute(id) {
-            let route: unknown;
-            try {
-              route = await app.resourcesApi.getResource("routes", id);
-            } catch (e) {
-              if (isNotFound(e)) return undefined;
-              throw e;
-            }
+            const route = await fetchRoute(id);
+            if (route === undefined) return undefined;
             const name = (route as { name?: unknown }).name;
             return { name: typeof name === "string" ? name : null, points: routePoints(route) };
           },
