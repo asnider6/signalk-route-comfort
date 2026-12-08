@@ -110,13 +110,23 @@ describe("createStore", () => {
 
   it("removes a document of another schema version, but leaves a file that does not parse alone", async () => {
     const dir = tempDir();
-    const future = { ...v1(), schemaVersion: 4 };
+    const future = { ...v1(), schemaVersion: 5 };
     const damaged = randomUUID();
     writeFileSync(join(dir, `${future.id}.json`), JSON.stringify(future));
     writeFileSync(join(dir, `${damaged}.json`), "{ not json");
     await createStore(dir).save(assessment());
     expect(existsSync(join(dir, `${future.id}.json`))).toBe(false);
     expect(existsSync(join(dir, `${damaged}.json`))).toBe(true);
+  });
+
+  it("skips a schema 3 document, which had a source on every rating, and cleans it up on save", async () => {
+    const dir = tempDir();
+    const old = { ...assessment(), schemaVersion: 3 };
+    writeFileSync(join(dir, `${old.id}.json`), JSON.stringify(old));
+    const store = createStore(dir);
+    expect(await store.get(old.id)).toBeUndefined();
+    await store.save(assessment());
+    expect(existsSync(join(dir, `${old.id}.json`))).toBe(false);
   });
 
   it("skips a schema 2 document and cleans it up on save", async () => {
@@ -130,7 +140,7 @@ describe("createStore", () => {
     expect(existsSync(join(dir, `${old.id}.json`))).toBe(false);
   });
 
-  it("keeps a schema 3 document it did not write", async () => {
+  it("keeps a document of the current schema that it did not write", async () => {
     const dir = tempDir();
     const other = assessment({}, 5);
     writeFileSync(join(dir, `${other.id}.json`), JSON.stringify(other));

@@ -46,6 +46,18 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   const run = runFor(PS37_PROFILE);
   const segments = run?.segments ?? [];
 
+  it("stores each rule's source once, not on every rating, and no copy of what the option already holds", () => {
+    const stored = JSON.stringify(run?.segments ?? []);
+    expect(stored).not.toContain("ISO 2631");
+    expect(stored).not.toContain("Heel model calibrated");
+    const a = assessment({ departures: run === undefined ? [] : [run] });
+    expect(a.sources.discomfort.seasickness).toContain("ISO 2631");
+    expect(JSON.stringify(a).split("ISO 2631").length - 1).toBe(1);
+    const conditions = segments[30]?.options[0]?.conditions ?? {};
+    expect(Object.keys(conditions)).not.toEqual(expect.arrayContaining(["headingRad"]));
+    expect(conditions).not.toHaveProperty("boatSpeedMps");
+  });
+
   it("reconstructs the 74 segments of the run", () => {
     expect(segments).toHaveLength(74);
   });
@@ -77,7 +89,7 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
         const wind = o.conditions.wind;
         if (s.mode === "motoring" || wind === null || !isHeelSailing(wind.pointOfSail)) return false;
         if (wind.gustMps === null || wind.gustMps <= wind.twsMps) return false;
-        const gustAwsMps = apparentWind(wind.gustMps, wind.twaRad, o.conditions.boatSpeedMps).awsMps;
+        const gustAwsMps = apparentWind(wind.gustMps, wind.twaRad, o.option.boatSpeedMps).awsMps;
         return heelRad(calibration, 1, gustAwsMps) > limit;
       }),
     );

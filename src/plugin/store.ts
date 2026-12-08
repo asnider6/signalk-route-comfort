@@ -6,6 +6,8 @@ import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import type { RouteAssessment } from "../core/assess";
 import type { BoatProfile } from "../core/boat";
+import type { DiscomfortKind } from "../core/discomfort";
+import type { HazardKind } from "../core/hazards";
 import type { Preset, Thresholds } from "../core/thresholds";
 import type { ForecastMeta } from "../sources/SeaStateSource";
 import { SCHEMA_VERSION } from "./schemaVersion";
@@ -31,6 +33,11 @@ export interface Assessment {
   warnings: string[];
   /** The boat as resolved for this assessment: every figure with where it came from. */
   boat: BoatProfile;
+  /** Where each hazard and discomfort rule comes from, once for the whole assessment rather than on every rating. */
+  sources: {
+    hazards: Record<HazardKind, string>;
+    discomfort: Record<DiscomfortKind, string>;
+  };
   departures: RouteAssessment["departures"];
 }
 

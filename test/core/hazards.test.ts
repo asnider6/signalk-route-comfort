@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { HAZARD_LABEL, SEVERITY_RANK, evaluateHazards, type Hazard, type HazardKind } from "../../src/core/hazards";
+import {
+  HAZARD_LABEL,
+  HAZARD_ORDER,
+  HAZARD_SOURCE,
+  SEVERITY_RANK,
+  evaluateHazards,
+  type Hazard,
+  type HazardKind,
+} from "../../src/core/hazards";
 import { celerityMps } from "../../src/core/waves";
 import { entered, estimated } from "../../src/core/provenance";
 import { MODERATE } from "../../src/core/thresholds";
@@ -28,7 +36,7 @@ describe("evaluateHazards: design envelope", () => {
     expect(h?.severity).toBe("warning");
     expect(h?.reason).toContain("design category B");
     expect(h?.reason).toContain("4.4 m");
-    expect(h?.source).toBe("ISO 12217-2 design categories");
+    expect(HAZARD_SOURCE.outsideDesignEnvelope).toBe("ISO 12217-2 design categories");
   });
 
   it("cautions above 75% of the limit, and is silent below it", () => {
@@ -97,8 +105,8 @@ describe("evaluateHazards: breaking seas", () => {
     expect(h?.severity).toBe("warning");
     expect(h?.wave).toBe("primarySwell");
     expect(h?.reason).toContain("3.4 m");
-    expect(h?.source).toContain("Fastnet");
-    expect(h?.source).toContain("30% of LOA");
+    expect(HAZARD_SOURCE.breakingSeas).toContain("Fastnet");
+    expect(HAZARD_SOURCE.breakingSeas).toContain("30% of LOA");
     expect(h?.reason).toContain("capsized some yachts");
   });
 
@@ -137,7 +145,7 @@ describe("evaluateHazards: broaching", () => {
     const h = ofKind("broaching", stern(1.5, 4, 4));
     expect(h?.severity).toBe("caution");
     expect(h?.reason).toContain("8 kn");
-    expect(h?.source).toContain("Circ.1228");
+    expect(HAZARD_SOURCE.broaching).toContain("Circ.1228");
   });
 
   it("cautions when riding with the waves, even below the surf-riding speed", () => {
@@ -248,7 +256,7 @@ describe("evaluateHazards: big sea, direction unknown", () => {
   it("has a reason with the height and its source", () => {
     const h = ofKind("bigSeaDirectionUnknown", combined(2.6));
     expect(h?.reason).toContain("2.6 m");
-    expect(h?.source).toBe("Judgement: without wave directions, the angle to the boat cannot be checked");
+    expect(HAZARD_SOURCE.bigSeaDirectionUnknown).toBe("Judgement: without wave directions, the angle to the boat cannot be checked");
   });
 });
 
@@ -301,7 +309,7 @@ describe("evaluateHazards: output", () => {
     expect(out.length).toBeGreaterThan(2);
     out.forEach((h) => {
       expect(h.reason).toMatch(/\d/);
-      expect(h.source.length).toBeGreaterThan(0);
+      expect(HAZARD_SOURCE[h.kind].length).toBeGreaterThan(0);
     });
   });
 
@@ -309,5 +317,14 @@ describe("evaluateHazards: output", () => {
     expect(HAZARD_LABEL.bigSeaDirectionUnknown).toBe("big sea, direction unknown");
     expect(HAZARD_LABEL.outsideDesignEnvelope).toBe("outside the design envelope");
     expect(SEVERITY_RANK).toEqual({ caution: 1, warning: 2 });
+  });
+});
+
+describe("HAZARD_SOURCE", () => {
+  it("names a source for every kind", () => {
+    HAZARD_ORDER.forEach((kind) => {
+      expect(HAZARD_SOURCE[kind].length).toBeGreaterThan(0);
+    });
+    expect(Object.keys(HAZARD_SOURCE).sort()).toEqual([...HAZARD_ORDER].sort());
   });
 });

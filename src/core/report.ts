@@ -23,10 +23,20 @@ import type { SailedOption, SegmentMode } from "./timeline";
 import type { LatLon } from "./types";
 
 /**
- * The record as stored and returned: everything but the boat, which the assessment holds once (`assessment.boat`).
- * A copy per option tripled the stored documents.
+ * The record as stored and returned: what is not held elsewhere. The boat is held once (`assessment.boat`), and the
+ * mode, tack, heading and boat speed are on the segment and its option. Copies of them tripled the stored documents.
  */
-export type StoredConditions = Omit<ConditionsRecord, "boat">;
+export type StoredConditions = Omit<ConditionsRecord, "boat" | "mode" | "tack" | "headingRad" | "boatSpeedMps">;
+
+/** The full record for one option of a segment, put back together from what is stored. */
+export const recordFor = (s: Pick<SegmentReport, "mode">, o: AssessedOption, boat: BoatProfile): ConditionsRecord => ({
+  ...o.conditions,
+  mode: s.mode,
+  tack: o.option.tack,
+  headingRad: o.option.headingRad,
+  boatSpeedMps: o.option.boatSpeedMps,
+  boat,
+});
 
 export interface AssessedOption {
   readonly option: SailedOption;
@@ -68,7 +78,7 @@ export function assessOption(input: RecordInput, t: Thresholds, p: SailPlanConfi
     t,
   );
   const discomfort = evaluateDiscomfort(record, t, sail);
-  const { boat: _boat, ...conditions } = record;
+  const { boat: _boat, mode: _mode, tack: _tack, headingRad: _heading, boatSpeedMps: _speed, ...conditions } = record;
   return {
     option: input.option,
     conditions,
@@ -128,7 +138,7 @@ const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p
 export function withCarriedSail(s: SegmentReport, step: number | null, boat: BoatProfile, p: SailPlanConfig, t: Thresholds): SegmentReport {
   if (step === null) return s;
   const options = s.options.map((o): AssessedOption => {
-    const record: ConditionsRecord = { ...o.conditions, boat };
+    const record = recordFor(s, o, boat);
     const sail = atCarriedStep(record, o.sail, step, p);
     if (sail === o.sail) return o;
     const discomfort: DiscomfortSet = { ...o.discomfort, heel: heelDiscomfort(record, t, sail) };

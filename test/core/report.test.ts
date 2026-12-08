@@ -15,7 +15,7 @@ describe("assessOption", () => {
     // The boat is stored once, at assessment.boat, not copied into every option's record.
     expect("boat" in a.conditions).toBe(false);
     expect(a.hazards).toEqual([]);
-    expect(DISCOMFORT_KINDS.map((k) => a.discomfort[k].kind)).toEqual(DISCOMFORT_KINDS);
+    expect(Object.keys(a.discomfort)).toEqual([...DISCOMFORT_KINDS]);
     expect(a.onBoard.length).toBeGreaterThan(0);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DISCOMFORT_KINDS,
   DISCOMFORT_LABEL,
+  DISCOMFORT_SOURCE,
   LEVEL_RANK,
   evaluateDiscomfort,
   heelDiscomfort,
@@ -32,6 +33,15 @@ const of = (kind: DiscomfortKind, over: RecordOverrides = {}): Discomfort => rat
 const ROLL_S = PS37_PROFILE.rollPeriodS.value;
 const RUNNING: RecordOverrides["wind"] = { twsMps: 8, twdRad: Math.PI };
 
+describe("DISCOMFORT_SOURCE", () => {
+  it("names a source for every kind", () => {
+    expect(Object.keys(DISCOMFORT_SOURCE)).toEqual([...DISCOMFORT_KINDS]);
+    DISCOMFORT_KINDS.forEach((kind) => {
+      expect(DISCOMFORT_SOURCE[kind].length).toBeGreaterThan(0);
+    });
+  });
+});
+
 describe("evaluateDiscomfort: shape", () => {
   it("has the five kinds in order, with labels and level ranks", () => {
     expect(DISCOMFORT_KINDS).toEqual(["seasickness", "slamming", "roll", "heel", "confusedSea"]);
@@ -45,7 +55,7 @@ describe("evaluateDiscomfort: shape", () => {
       high: 3,
     });
     const set = rate(record(), MODERATE);
-    expect(DISCOMFORT_KINDS.map((k) => set[k].kind)).toEqual([...DISCOMFORT_KINDS]);
+    expect(Object.keys(set)).toEqual([...DISCOMFORT_KINDS]);
   });
 
   it("gives every rated level a reason with numbers", () => {
@@ -75,7 +85,7 @@ describe("seasickness", () => {
     expect(mod.level).toBe("moderate");
     expect(high.pct).toBeCloseTo(34.902, 2);
     expect(high.level).toBe("high");
-    expect(low.source).toBe(SEASICK_SOURCE);
+    expect(DISCOMFORT_SOURCE.seasickness).toBe(SEASICK_SOURCE);
     expect(low.judgement).toBe(false);
   });
 

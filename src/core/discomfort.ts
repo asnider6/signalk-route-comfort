@@ -27,11 +27,9 @@ export const LEVEL_RANK: Readonly<Record<Level, number>> = {
 } as const;
 
 export interface Discomfort {
-  readonly kind: DiscomfortKind;
   readonly level: Level;
   /** With the numbers; for none, a short "why not". */
   readonly reason: string;
-  readonly source: string;
   readonly judgement: boolean;
   /** seasickness only: the predicted percentage. */
   readonly pct?: number;
@@ -47,7 +45,8 @@ export const DISCOMFORT_LABEL: Readonly<Record<DiscomfortKind, string>> = {
   confusedSea: "confused sea",
 } as const;
 
-const SOURCE: Readonly<Record<DiscomfortKind, string>> = {
+/** Where each kind's rule comes from. Stored once with an assessment, not on every rating. */
+export const DISCOMFORT_SOURCE: Readonly<Record<DiscomfortKind, string>> = {
   seasickness: SEASICK_SOURCE,
   slamming: "Ochi's slamming conditions (bow emergence); NORDFORSK 1987 uses 3% slam probability for ships; estimate, no hull model",
   roll: "IMO MSC.1/Circ.1228 (resonance, adapted from ships); judgement for rolly downwind",
@@ -70,10 +69,8 @@ const make = (
   reason: string,
   extra: Partial<Pick<Discomfort, "judgement" | "pct">> = {},
 ): Discomfort => ({
-  kind,
   level,
   reason,
-  source: SOURCE[kind],
   judgement: extra.judgement ?? JUDGEMENT[kind],
   ...(extra.pct === undefined ? {} : { pct: extra.pct }),
 });

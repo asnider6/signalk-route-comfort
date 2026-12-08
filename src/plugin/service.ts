@@ -4,7 +4,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { assessRoute } from "../core/assess";
+import { DISCOMFORT_SOURCE } from "../core/discomfort";
 import { distanceM } from "../core/geo";
+import { HAZARD_SOURCE } from "../core/hazards";
 import { RouteError, segmentRoute } from "../core/segment";
 import { resolveThresholds, type Preset } from "../core/thresholds";
 import type { LatLon } from "../core/types";
@@ -228,6 +230,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
       advisory: advisoryText(grid.meta),
       warnings: [...base.warnings, ...retiredWarnings],
       boat: config.boat,
+      sources: { hazards: { ...HAZARD_SOURCE }, discomfort: { ...DISCOMFORT_SOURCE } },
       departures: result.departures,
     };
 

@@ -40,7 +40,6 @@ export const hazard = (severity: Hazard["severity"], kind: Hazard["kind"] = "str
   kind,
   severity,
   reason: "r",
-  source: "s",
 });
 
 /** An option with hand-set hazards and heel level, so the test does not depend on thresholds. */

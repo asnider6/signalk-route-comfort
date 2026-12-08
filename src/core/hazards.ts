@@ -1,7 +1,7 @@
 /**
  * Safety hazards by kind. A pure function from the conditions record to a list of
  * hazards, at most one per kind (the worst across wave systems). Every hazard carries a reason with
- * the actual numbers and a source. Thresholds come from `Thresholds`; none are hard-coded here.
+ * the actual numbers; its source is the one for its kind (`HAZARD_SOURCE`). Thresholds come from `Thresholds`; none are hard-coded here.
  */
 import { CATEGORY_LIMITS } from "./boat";
 import type { ConditionsRecord, WaveConditions } from "./conditions";
@@ -17,7 +17,6 @@ export interface Hazard {
   readonly kind: HazardKind;
   readonly severity: HazardSeverity;
   readonly reason: string;
-  readonly source: string;
   readonly wave?: WaveKind;
 }
 
@@ -52,6 +51,16 @@ const SOURCE_ROLLING = "IMO MSC.1/Circ.1228 §3.2–3.3, §4.2.3";
 const SOURCE_WIND = "Beaufort scale; thresholds are judgement";
 const SOURCE_BIG_SEA = "Judgement: without wave directions, the angle to the boat cannot be checked";
 
+/** Where each kind's rule comes from. Stored once with an assessment, not on every hazard. */
+export const HAZARD_SOURCE: Readonly<Record<HazardKind, string>> = {
+  outsideDesignEnvelope: SOURCE_ENVELOPE,
+  breakingSeas: SOURCE_BREAKING,
+  broaching: SOURCE_BROACHING,
+  heavyRolling: SOURCE_ROLLING,
+  strongWind: SOURCE_WIND,
+  bigSeaDirectionUnknown: SOURCE_BIG_SEA,
+};
+
 const BEAM_SIDED = ["beam", "quarter"] as const;
 const isBeamOrQuarter = (w: WaveConditions): boolean => (BEAM_SIDED as readonly string[]).includes(w.angleClass);
 
@@ -69,7 +78,7 @@ interface Part {
 }
 
 /** One hazard from the parts that apply: the highest severity, with the reasons of that severity. */
-const fromParts = (kind: HazardKind, source: string, parts: readonly Part[]): Hazard | null => {
+const fromParts = (kind: HazardKind, parts: readonly Part[]): Hazard | null => {
   const top = Math.max(0, ...parts.map((p) => SEVERITY_RANK[p.severity]));
   const severity: HazardSeverity = top === SEVERITY_RANK.warning ? "warning" : "caution";
   return top === 0
@@ -81,7 +90,6 @@ const fromParts = (kind: HazardKind, source: string, parts: readonly Part[]): Ha
           .filter((p) => p.severity === severity)
           .map((p) => p.text)
           .join("; "),
-        source,
       };
 };
 
@@ -126,7 +134,7 @@ const outsideEnvelope = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
               },
             ]
           : [];
-  return fromParts("outsideDesignEnvelope", SOURCE_ENVELOPE, [...hsParts, ...windParts]);
+  return fromParts("outsideDesignEnvelope", [...hsParts, ...windParts]);
 };
 
 const lower = (s: HazardSeverity): HazardSeverity | null => (s === "warning" ? "caution" : null);
@@ -146,7 +154,6 @@ const breakingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haz
         reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} is steep (${fmtSteep(w.steepness)}, breaking from ${fmtSteep(t.breakingSteepness)}); ${
           full === "warning" ? `Hs is` : `the largest expected wave ${fmtM(w.largestWaveM)} is`
         } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)}), where model tests capsized some yachts${bowOrHead ? "; one level lower from ahead" : ""}`,
-        source: SOURCE_BREAKING,
         wave: w.kind,
       };
 };
@@ -165,7 +172,6 @@ const broachingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Ha
             ? `the boat at ${fmtKn(v)} is riding with the waves (wave speed ${fmtKn(w.celerityMps)})`
             : `boat ${fmtKn(v)} is at or above the surf-riding speed ${fmtKn(surf)}, and ${fmtKn(w.downWaveSpeedMps)} down-wave is at least ${Math.round(t.surfSpeedRatio * 100)}% of the wave speed ${fmtKn(w.celerityMps)}`
         }`,
-        source: SOURCE_BROACHING,
         wave: w.kind,
       };
 };
@@ -188,7 +194,6 @@ const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Haza
         }, in a steep sea (${fmtSteep(w.steepness)})${
           isEstimated ? " (roll period estimated; time it at the dock)" : ""
         } (adapted from ships)`,
-        source: SOURCE_ROLLING,
         wave: w.kind,
       };
 };
@@ -202,14 +207,12 @@ const strongWind = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
           kind: "strongWind",
           severity: "warning",
           reason: `Gusts ${fmtKnVs(wind.gustMps, t.gustWarningMps)} are above the ${fmtKn(t.gustWarningMps)} limit (wind ${fmtKn(wind.twsMps)}) (judgement)`,
-          source: SOURCE_WIND,
         }
       : wind.twsMps > t.windWarningMps
         ? {
             kind: "strongWind",
             severity: "caution",
             reason: `Wind ${fmtKnVs(wind.twsMps, t.windWarningMps)} is above the ${fmtKn(t.windWarningMps)} limit (judgement)`,
-            source: SOURCE_WIND,
           }
         : null;
 };
@@ -230,7 +233,6 @@ const bigSeaUnknown = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
         kind: "bigSeaDirectionUnknown",
         severity,
         reason: `Combined sea ${fmtM(hs)} with no direction or period; it could meet the boat on the bow or beam, so it is rated on height alone`,
-        source: SOURCE_BIG_SEA,
       };
 };
 

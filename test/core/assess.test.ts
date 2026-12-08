@@ -5,7 +5,7 @@ import { assessRoute, type AssessConfig } from "../../src/core/assess";
 import { parsePolar } from "../../src/core/polar";
 import { segmentMaxLengthM } from "../../src/core/segment";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
-import { scheduleSegments, withCarriedSail } from "../../src/core/report";
+import { recordFor, scheduleSegments, withCarriedSail } from "../../src/core/report";
 import { sailSchedule } from "../../src/core/sailSchedule";
 import { defaultSailPlanConfig, requiredSail, type SailAtSegment } from "../../src/core/sailPlan";
 import { resolveThresholds } from "../../src/core/thresholds";
@@ -171,11 +171,12 @@ describe("assessRoute: the sail plan", () => {
   const segments = run?.segments ?? [];
   const carried = run?.sailPlan.carried ?? [];
   const passOne = (i: number): SailAtSegment | undefined => {
-    const o = segments[i]?.options[0];
-    return o === undefined
+    const s = segments[i];
+    const o = s?.options[0];
+    return s === undefined || o === undefined
       ? undefined
       : requiredSail(
-          { ...o.conditions, boat: PS37_PROFILE },
+          recordFor(s, o, PS37_PROFILE),
           o.hazards.map((h) => h.kind),
           config.sailPlan,
           config.thresholds,

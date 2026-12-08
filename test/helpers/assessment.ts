@@ -2,6 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { departureStatus, summarizeDeparture } from "../../src/core/departure";
 import { scheduleSegments, type SegmentReport } from "../../src/core/report";
+import { DISCOMFORT_SOURCE } from "../../src/core/discomfort";
+import { HAZARD_SOURCE } from "../../src/core/hazards";
 import { defaultSailPlanConfig } from "../../src/core/sailPlan";
 import { sailSchedule } from "../../src/core/sailSchedule";
 import { MODERATE } from "../../src/core/thresholds";
@@ -50,6 +52,7 @@ export function assessment(over: Partial<Assessment> = {}, minute = 0): Assessme
     advisory: "Advisory only.",
     warnings: [],
     boat: PS37_PROFILE,
+    sources: { hazards: { ...HAZARD_SOURCE }, discomfort: { ...DISCOMFORT_SOURCE } },
     departures: [],
     ...over,
   };

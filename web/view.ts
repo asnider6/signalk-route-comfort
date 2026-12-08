@@ -453,9 +453,9 @@ const waveLines = (c: StoredConditions): readonly WorkingLine[] => {
 };
 
 /** The boat's figures come from the assessment's one copy of the profile. */
-const boatLines = (c: StoredConditions, boat: BoatProfile): readonly WorkingLine[] => [
-  line("Boat", "Heading", `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, "computed"),
-  line("Boat", "Boat speed", `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, "computed"),
+const boatLines = (option: AssessedOption["option"], boat: BoatProfile): readonly WorkingLine[] => [
+  line("Boat", "Heading", `${((toDeg(option.headingRad) % 360) + 360) % 360}°`, "computed"),
+  line("Boat", "Boat speed", `${trimmed(mpsToKn(option.boatSpeedMps), 1)} kn`, "computed"),
   ...boatFigures(boat).map((f) => line("Boat", f.label, f.value, provenanceText(f.provenance))),
 ];
 
@@ -490,7 +490,7 @@ const workingLines = (picked: AssessedOption | undefined, boat: BoatProfile): re
     : [
         ...windLines(picked.conditions),
         ...waveLines(picked.conditions),
-        ...boatLines(picked.conditions, boat),
+        ...boatLines(picked.option, boat),
         ...sailLines(picked),
         ...envelopeLines(picked.conditions),
       ];
