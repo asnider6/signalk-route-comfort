@@ -4,6 +4,7 @@ import {
   DISCOMFORT_LABEL,
   LEVEL_RANK,
   evaluateDiscomfort,
+  heelDiscomfort,
   type Discomfort,
   type DiscomfortKind,
 } from "../../src/core/discomfort";
@@ -359,6 +360,16 @@ describe("heel", () => {
     expect(heelOf(heelSail(15)).level).toBe("moderate");
     expect(heelOf(heelSail(18), closeHauled(20), resolveThresholds("conservative")).level).toBe("high");
     expect(heelOf(heelSail(18)).level).toBe("moderate");
+  });
+
+  it("is none when motoring in a known wind, and unknown when motoring with no wind forecast", () => {
+    const motoring = { mode: "motoring" as const };
+    const sail = heelSail(0, { basis: "motoring", heelRad: null, reason: "Motoring: no sails up" });
+    expect(heelDiscomfort({ ...record(closeHauled(20)), ...motoring }, MODERATE, sail)).toMatchObject({ level: "none" });
+    expect(heelDiscomfort({ ...record(closeHauled(20)), ...motoring, wind: null }, MODERATE, sail)).toMatchObject({
+      level: "unknown",
+      reason: "No wind forecast here",
+    });
   });
 
   it("is none downwind, naming the point of sail", () => {

@@ -330,10 +330,10 @@ export const heelDiscomfort = (
   t: Thresholds,
   sail: SailAtSegment,
 ): Discomfort => {
-  if (r.mode === "motoring" || sail.basis === "motoring")
-    return make("heel", "none", "Motoring: no sails up");
   const wind = r.wind;
   if (wind === null) return make("heel", "unknown", "No wind forecast here");
+  if (r.mode === "motoring" || sail.basis === "motoring")
+    return make("heel", "none", "Motoring: no sails up");
   if (sail.basis === "unknown") return make("heel", "unknown", sail.reason);
   if (sail.basis === "downwind")
     return make(
