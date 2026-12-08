@@ -252,6 +252,28 @@ describe("chart buttons", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Mon, Jun 1, 18:00");
   });
 
+  it("keeps saying what is on the chart through a new run, and that it is from an earlier one", async () => {
+    const first = fakeApi({}, true);
+    let runs = 0;
+    const { api } = fakeApi(
+      {
+        assess: () => {
+          runs += 1;
+          return Promise.resolve(runs === 1 ? first.a : { ...first.a, id: "another-run" });
+        },
+      },
+      true,
+    );
+    await runAssessment(api);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Show on chart/ }))[0] as HTMLElement);
+    expect((await screen.findByRole("status")).textContent).toBe("On the chart: departure Mon, Jun 1, 12:00.");
+    fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
+    await waitFor(() => expect(runs).toBe(2));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("On the chart: departure Mon, Jun 1, 12:00 (from an earlier run)."),
+    );
+  });
+
   it("clears the route from the chart", async () => {
     const { api, calls } = fakeApi({}, true);
     await runAssessment(api);

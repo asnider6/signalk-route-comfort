@@ -32,6 +32,12 @@ export interface AppProps {
   readonly timeZone: string;
 }
 
+interface OnChart {
+  readonly label: string;
+  readonly assessmentId: string;
+  readonly routeId: string;
+}
+
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function App({ api, nowMs, timeZone }: AppProps) {
@@ -44,8 +50,11 @@ export function App({ api, nowMs, timeZone }: AppProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [tacks, setTacks] = useState<TackSelection>({});
   const [chartDrawing, setChartDrawing] = useState(false);
-  /** Which departure is on the chart, as the card's label; null when none was drawn this run. */
-  const [onChart, setOnChart] = useState<string | null>(null);
+  /**
+   * What was last drawn on the chart: the departure's label, and which assessment and route it came from. A new run
+   * does not undraw it, so it is kept until the chart is cleared.
+   */
+  const [onChart, setOnChart] = useState<OnChart | null>(null);
 
   // What the plugin allows: asked once. A failed call just means no chart buttons.
   useEffect(() => {
@@ -85,7 +94,6 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     setResult(null);
     setSelected(null);
     setTacks({});
-    setOnChart(null);
   };
 
   const chooseRoute = (id: string): void => {
@@ -113,12 +121,18 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     setTacks({});
   };
 
+  const cards = useMemo(() => (result === null ? [] : departureCards(result, timeZone)), [result, timeZone]);
+
   const showOnChart = async (departureIso: string): Promise<void> => {
     if (result === null) return;
     setError(null);
     try {
       await api.showOnChart(result.id, departureIso);
-      setOnChart(cards.find((c) => c.departureIso === departureIso)?.departure ?? departureIso);
+      setOnChart({
+        label: cards.find((c) => c.departureIso === departureIso)?.departure ?? departureIso,
+        assessmentId: result.id,
+        routeId: result.routeId,
+      });
     } catch (e) {
       setError(message(e));
     }
@@ -128,14 +142,14 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     if (result === null) return;
     setError(null);
     try {
-      await api.clearChart(result.routeId);
+      // What is on the chart may be from another route than the one now shown.
+      await api.clearChart(onChart?.routeId ?? result.routeId);
       setOnChart(null);
     } catch (e) {
       setError(message(e));
     }
   };
 
-  const cards = useMemo(() => (result === null ? [] : departureCards(result, timeZone)), [result, timeZone]);
   const departure = result?.departures.find((d) => d.summary.departure === selected);
   const boat = result?.boat;
   const rows = useMemo(
@@ -185,7 +199,8 @@ export function App({ api, nowMs, timeZone }: AppProps) {
               </button>
               {onChart !== null && (
                 <p role="status" class="chart-status">
-                  On the chart: departure {onChart}.
+                  On the chart: departure {onChart.label}
+                  {onChart.assessmentId === result.id ? "." : " (from an earlier run)."}
                 </p>
               )}
             </div>
