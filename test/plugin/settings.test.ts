@@ -296,6 +296,12 @@ describe('sail plan settings', () => {
     expect(run({ reefPointAwsKn: 20, reefPointHeelDeg: 25 }).calibration.heelRad).toBeCloseTo(degToRad(25), 9);
   });
 
+  it('ignores a reef point heel given without a reef point wind', () => {
+    const c = run({ reefPointHeelDeg: 30 }).calibration;
+    expect(c.source).toBe('default');
+    expect(c.heelRad).toBeCloseTo(degToRad(20), 9);
+  });
+
   it('treats null optionals as absent', () => {
     const p = run({ reefPointAwsKn: null, reefPointHeelDeg: null, steps: null, downwindReefTwsKn: null });
     expect(p.calibration.source).toBe('default');

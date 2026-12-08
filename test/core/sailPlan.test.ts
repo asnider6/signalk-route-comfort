@@ -157,6 +157,7 @@ describe("requiredSail", () => {
     });
 
     it("deepens a step chosen by the mean wind", () => {
+      expect(requiredSail(running(24), [], plan, MODERATE).step).toBe(0);
       const s = requiredSail(running(24, 28), [], plan, MODERATE);
       expect(s.step).toBe(1);
       expect(s.reason).toContain("gusts of 28 kn true reach the 25 kn reef point, so the First reef");
@@ -173,6 +174,27 @@ describe("requiredSail", () => {
       const same = requiredSail(running(20, 20), [], plan, MODERATE);
       expect(same.step).toBe(0);
       expect(same.reason).toContain("; no gust above the mean wind");
+    });
+
+    it("jumps more than one step when the gust passes several reef points, from a step above 0", () => {
+      const mean = requiredSail(running(26), [], plan, MODERATE);
+      expect(mean.step).toBe(1);
+      expect(requiredSail(running(26, 33), [], plan, MODERATE).step).toBe(2);
+      const jump = requiredSail(running(26, 40), [], plan, MODERATE);
+      expect(jump.step).toBe(3);
+      expect(jump.reason).toContain("gusts of 40 kn true reach the 38 kn reef point, so the Second reef, headsail reduced");
+    });
+
+    it("stands on the broaching floor, and a gust past the floor's reef point still deepens it", () => {
+      const floor = requiredSail(running(15), ["broaching"], plan, MODERATE);
+      expect(floor.step).toBe(1);
+      expect(floor.reason).toContain("with a broaching risk: at least the First reef");
+      const steady = requiredSail(running(15, 28), ["broaching"], plan, MODERATE);
+      expect(steady.step).toBe(1);
+      expect(steady.reason).toContain("gusts of 28 kn true stay below the 32 kn reef point");
+      const gusty = requiredSail(running(15, 33), ["broaching"], plan, MODERATE);
+      expect(gusty.step).toBe(2);
+      expect(gusty.reason).toContain("gusts of 33 kn true reach the 32 kn reef point, so the Second reef");
     });
 
     it("shows a decimal when rounding would make the gust equal the reef point", () => {

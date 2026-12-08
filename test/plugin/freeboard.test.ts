@@ -253,6 +253,13 @@ describe('createFreeboardWriter', () => {
       expect(f.calls.filter((c) => c.type === 'regions')).toEqual([]);
     });
 
+    it('skips a change whose segment is not in the departure, and still writes the others', async () => {
+      const f = fakes();
+      await createFreeboardWriter(f.resources, f.state).write(withChanges([change({ segmentIndex: 99 }), ...changes]), D2);
+      const notes = f.calls.filter((c) => c.type === 'notes');
+      expect(notes.map((n) => n.value?.title)).toEqual(['Reef: First reef', 'Shake out: Full sail']);
+    });
+
     it('ends a reason that already ends in a full stop with one', async () => {
       const f = fakes();
       await createFreeboardWriter(f.resources, f.state).write(withChanges([change({ reason: 'Wind eased to 12 kn.' })]), D2);

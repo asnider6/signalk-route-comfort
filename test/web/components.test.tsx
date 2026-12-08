@@ -300,9 +300,9 @@ describe('boat figures', () => {
 });
 
 /** The strip over these segments with the default sail plan's lane. */
-const strip = (segments: Departure['segments']) => {
+const strip = (segments: Departure['segments'], step = 0) => {
   const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
-  return <DiscomfortStrip departure={{ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => 0) } }} />;
+  return <DiscomfortStrip departure={{ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => step) } }} />;
 };
 
 describe('DiscomfortStrip', () => {
@@ -360,6 +360,15 @@ describe('DiscomfortStrip sail lane', () => {
     const patterns = items.map((t) => /\(([^)]*)\)$/.exec(t)?.[1]);
     expect(new Set(patterns).size).toBe(items.length);
     expect(container.querySelector('.sail-lane .cell-sail-grid')).toBeNull();
+  });
+});
+
+describe('DiscomfortStrip deepest sail step', () => {
+  it('draws the grid pattern on a cell carrying the fourth step, with its title', () => {
+    const { container } = render(strip(run(T0, [calm()]), 3));
+    const cell = container.querySelector('.sail-lane .sail-3');
+    expect(cell?.querySelector('title')?.textContent).toBe('Sail plan: Second reef, headsail reduced');
+    expect(cell?.querySelector('rect.cell-sail-grid')).not.toBeNull();
   });
 });
 

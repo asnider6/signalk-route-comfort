@@ -164,6 +164,33 @@ describe("sailSchedule", () => {
     expect(s.holds[0]?.reason).toBe("kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light");
   });
 
+  it("starts the plan afresh after an unknown stretch between two sailing runs", () => {
+    const s = sailSchedule(segs([1, "gap", "gap", 0, 0, 0]), plan);
+    expect(s.carried).toEqual([1, null, null, 0, 0, 0]);
+    expect(s.unknown).toMatchObject([{ firstSegment: 1, lastSegment: 2 }]);
+    expect(s.starts.map((t) => [t.segmentIndex, t.step, t.text])).toEqual([
+      [0, 1, "Leave with the First reef"],
+      [3, 0, "Set sail with the Full sail"],
+    ]);
+    expect(s.changes).toEqual([]);
+  });
+
+  it("puts in a reef that arrives during a night hold, and drops the wait for light", () => {
+    const s = sailSchedule(segs([1, 0, 0, 2, 2, 2], { night: (i) => i >= 1 && i <= 3 }), plan);
+    expect(s.carried).toEqual([1, 1, 1, 2, 2, 2]);
+    expect(s.changes).toHaveLength(1);
+    expect(s.changes[0]).toMatchObject({ kind: "reef", segmentIndex: 3, fromStep: 1, toStep: 2 });
+    expect(s.holds.map((h) => [h.segmentIndex, h.reason])).toEqual([
+      [0, "kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light"],
+    ]);
+  });
+
+  it("says the forecast ends within the hold when the last segment is too close to the end", () => {
+    const s = sailSchedule(segs([1, 0]), plan);
+    expect(s.carried).toEqual([1, 1]);
+    expect(s.holds[0]?.reason).toBe("kept: forecast ends within 2 h");
+  });
+
   it("shakes out at night when holding until daylight is off", () => {
     const s = sailSchedule(
       segs([1, 0, 0, 0], { night: () => true }),

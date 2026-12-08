@@ -5,7 +5,8 @@ import { assessRoute, type AssessConfig } from '../../src/core/assess';
 import { parsePolar } from '../../src/core/polar';
 import { segmentMaxLengthM } from '../../src/core/segment';
 import { DISCOMFORT_KINDS } from '../../src/core/discomfort';
-import { scheduleSegments } from '../../src/core/report';
+import { scheduleSegments, withCarriedSail } from '../../src/core/report';
+import { sailSchedule } from '../../src/core/sailSchedule';
 import { defaultSailPlanConfig, requiredSail, type SailAtSegment } from '../../src/core/sailPlan';
 import { resolveThresholds } from '../../src/core/thresholds';
 import type { ConditionsLookup, LatLon, PointConditions } from '../../src/core/types';
@@ -199,6 +200,23 @@ describe('assessRoute: the sail plan', () => {
     const [s] = scheduleSegments([segment(0, { mode: 'tacking', options: [withStep(1, 'starboard'), withStep(2, 'port')] })]);
     expect(s?.required).toBe(2);
     expect(s?.requiredReason).toBe('needs step 2');
+  });
+
+  it('plans for the deeper tack when the tacks need different steps, and both tacks carry it', () => {
+    const north: LatLon[] = [0, 30].map((nm) => ({ lat: start.lat + nmToM(nm) / 111195.08, lon: start.lon }));
+    const headwind: PointConditions = { ...beam(16), twdRad: 0, waves: [{ kind: 'windSea', heightM: 1, periodS: 5, fromRad: 0 }] };
+    const d = assessRoute(north, [T0], config, () => headwind).departures[0];
+    const tacking = d?.segments.find((s) => s.mode === 'tacking');
+    expect(tacking?.options.map((o) => o.sail.step)).toEqual([2, 2]);
+    // Real tacks agree: put one tack's own requirement a step lighter, as it would be with a different wave hazard.
+    const lighter = (tacking?.options ?? []).map((o, i) => (i === 1 ? { ...o, sail: { ...o.sail, step: 1, stepName: 'First reef' } } : o));
+    const differing = { ...(tacking as NonNullable<typeof tacking>), options: lighter };
+    const schedule = sailSchedule(scheduleSegments([differing]), config.sailPlan);
+    expect(schedule.carried).toEqual([2]);
+    const planned = withCarriedSail(differing, schedule.carried[0] ?? null, PS37_PROFILE, config.sailPlan, config.thresholds);
+    expect(planned.options.map((o) => o.sail.step)).toEqual([2, 2]);
+    expect(planned.options[1]?.sail.reason).toContain('on its own this segment needs the First reef');
+    expect(planned.options[0]?.sail.reason).not.toContain('on its own');
   });
 
   it('marks a forecast gap as unknown wind, and motoring as not sailing', () => {
