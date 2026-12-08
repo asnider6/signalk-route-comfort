@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { MODERATE, RETIRED_THRESHOLDS, resolveThresholds, SCALED_KEYS, type Thresholds } from '../../src/core/thresholds';
-import { degToRad, knToMps } from '../../src/core/units';
+import { describe, expect, it } from "vitest";
+import { MODERATE, RETIRED_THRESHOLDS, resolveThresholds, SCALED_KEYS, type Thresholds } from "../../src/core/thresholds";
+import { degToRad, knToMps } from "../../src/core/units";
 
-describe('MODERATE', () => {
-  it('uses the wind and gust limits in m/s', () => {
+describe("MODERATE", () => {
+  it("uses the wind and gust limits in m/s", () => {
     expect(MODERATE.windWarningMps).toBeCloseTo(knToMps(30), 9);
     expect(MODERATE.gustWarningMps).toBeCloseTo(knToMps(35), 9);
   });
 
-  it('uses the sea limits', () => {
+  it("uses the sea limits", () => {
     expect(MODERATE).toMatchObject({
       headCautionHsM: 1.5,
       headWarningHsM: 2.5,
@@ -26,26 +26,26 @@ describe('MODERATE', () => {
   });
 });
 
-describe('resolveThresholds', () => {
-  it('returns moderate unchanged for the moderate preset', () => {
-    expect(resolveThresholds('moderate')).toEqual(MODERATE);
+describe("resolveThresholds", () => {
+  it("returns moderate unchanged for the moderate preset", () => {
+    expect(resolveThresholds("moderate")).toEqual(MODERATE);
   });
 
-  it('scales Hs limits by 0.75 (conservative) and 1.25 (bold)', () => {
-    expect(resolveThresholds('conservative').headWarningHsM).toBeCloseTo(1.875, 12);
-    expect(resolveThresholds('bold').headWarningHsM).toBeCloseTo(3.125, 12);
+  it("scales Hs limits by 0.75 (conservative) and 1.25 (bold)", () => {
+    expect(resolveThresholds("conservative").headWarningHsM).toBeCloseTo(1.875, 12);
+    expect(resolveThresholds("bold").headWarningHsM).toBeCloseTo(3.125, 12);
   });
 
-  it('scales wind, gust and steepness limits too', () => {
-    const c = resolveThresholds('conservative');
+  it("scales wind, gust and steepness limits too", () => {
+    const c = resolveThresholds("conservative");
     expect(c.windWarningMps).toBeCloseTo(0.75 * knToMps(30), 9);
     expect(c.gustWarningMps).toBeCloseTo(0.75 * knToMps(35), 9);
     expect(c.surfCautionSteepness).toBeCloseTo(0.0375, 12);
     expect(c.crossSeaMinHsM).toBeCloseTo(0.75, 12);
   });
 
-  it('keeps angles, the surf ratio, the roll window, minSystemHs and epsilon fixed', () => {
-    for (const preset of ['conservative', 'bold'] as const) {
+  it("keeps angles, the surf ratio, the roll window, minSystemHs and epsilon fixed", () => {
+    for (const preset of ["conservative", "bold"] as const) {
       const t = resolveThresholds(preset);
       expect(t.crossSeaMinAngleRad).toBe(MODERATE.crossSeaMinAngleRad);
       expect(t.surfSpeedRatio).toBe(MODERATE.surfSpeedRatio);
@@ -55,76 +55,76 @@ describe('resolveThresholds', () => {
     }
   });
 
-  it('scales exactly the wind, gust, Hs and steepness fields', () => {
+  it("scales exactly the wind, gust, Hs and steepness fields", () => {
     const scaled = new Set<keyof Thresholds>(SCALED_KEYS);
-    const c = resolveThresholds('conservative');
+    const c = resolveThresholds("conservative");
     for (const key of Object.keys(MODERATE) as (keyof Thresholds)[]) {
       const ratio = Math.round((c[key] / MODERATE[key]) * 1e9) / 1e9;
       expect([key, ratio]).toEqual([key, scaled.has(key) ? 0.75 : 1]);
     }
   });
 
-  it('lets an override win over the preset value', () => {
-    const t = resolveThresholds('conservative', { headWarningHsM: 4, windWarningMps: 10 });
+  it("lets an override win over the preset value", () => {
+    const t = resolveThresholds("conservative", { headWarningHsM: 4, windWarningMps: 10 });
     expect(t.headWarningHsM).toBe(4);
     expect(t.windWarningMps).toBe(10);
     expect(t.headCautionHsM).toBeCloseTo(1.125, 12);
   });
 
-  it('does not mutate MODERATE', () => {
-    resolveThresholds('bold', { surfCautionSteepness: 1 });
+  it("does not mutate MODERATE", () => {
+    resolveThresholds("bold", { surfCautionSteepness: 1 });
     expect(MODERATE.surfCautionSteepness).toBe(0.05);
     expect(MODERATE.headWarningHsM).toBe(2.5);
   });
 
-  it.each([0, -0.1, NaN, Infinity])('rejects ridingWithWavesEpsilon override %s', (eps) => {
-    expect(() => resolveThresholds('moderate', { ridingWithWavesEpsilon: eps })).toThrow(RangeError);
+  it.each([0, -0.1, NaN, Infinity])("rejects ridingWithWavesEpsilon override %s", (eps) => {
+    expect(() => resolveThresholds("moderate", { ridingWithWavesEpsilon: eps })).toThrow(RangeError);
   });
 
-  it.each([NaN, -1, Infinity])('rejects a %s override of any threshold', (v) => {
-    expect(() => resolveThresholds('moderate', { windWarningMps: v })).toThrow(RangeError);
-    expect(() => resolveThresholds('moderate', { minSystemHsM: v })).toThrow(RangeError);
+  it.each([NaN, -1, Infinity])("rejects a %s override of any threshold", (v) => {
+    expect(() => resolveThresholds("moderate", { windWarningMps: v })).toThrow(RangeError);
+    expect(() => resolveThresholds("moderate", { minSystemHsM: v })).toThrow(RangeError);
   });
 
-  it('lists the retired v1 threshold names, and rejects each as an override', () => {
+  it("lists the retired v1 threshold names, and rejects each as an override", () => {
     expect(RETIRED_THRESHOLDS).toEqual([
-      'windCautionMps',
-      'headCautionSteepness',
-      'beamWarningSteepness',
-      'followingWarningSteepness',
-      'steepCaution',
-      'steepWarning',
-      'seasickMinHz',
-      'seasickMaxHz',
-      'seasickMinHsM',
-      'heelModerateAwsMps',
-      'heelHighAwsMps',
+      "windCautionMps",
+      "headCautionSteepness",
+      "beamWarningSteepness",
+      "followingWarningSteepness",
+      "steepCaution",
+      "steepWarning",
+      "seasickMinHz",
+      "seasickMaxHz",
+      "seasickMinHsM",
+      "heelModerateAwsMps",
+      "heelHighAwsMps",
     ]);
     for (const name of RETIRED_THRESHOLDS) {
       expect(name in MODERATE).toBe(false);
-      expect(() => resolveThresholds('moderate', { [name]: 1 })).toThrow(name);
+      expect(() => resolveThresholds("moderate", { [name]: 1 })).toThrow(name);
     }
   });
 
-  it('rejects an override of the retired apparent-wind heel limits', () => {
-    expect(RETIRED_THRESHOLDS).toContain('heelHighAwsMps');
-    expect(() => resolveThresholds('moderate', { heelHighAwsMps: 10 } as unknown as Partial<Thresholds>)).toThrow(
+  it("rejects an override of the retired apparent-wind heel limits", () => {
+    expect(RETIRED_THRESHOLDS).toContain("heelHighAwsMps");
+    expect(() => resolveThresholds("moderate", { heelHighAwsMps: 10 } as unknown as Partial<Thresholds>)).toThrow(
       /unknown threshold "heelHighAwsMps"/,
     );
   });
 
-  it('rejects an unknown threshold name', () => {
+  it("rejects an unknown threshold name", () => {
     const typo = { windCuationMps: 5 } as unknown as Partial<Thresholds>;
-    expect(() => resolveThresholds('moderate', typo)).toThrow(/windCuationMps/);
+    expect(() => resolveThresholds("moderate", typo)).toThrow(/windCuationMps/);
   });
 
-  it('ignores an override explicitly set to undefined', () => {
+  it("ignores an override explicitly set to undefined", () => {
     const overrides: Partial<Record<keyof Thresholds, number | undefined>> = { windWarningMps: undefined };
-    expect(resolveThresholds('moderate', overrides as Partial<Thresholds>).windWarningMps).toBe(MODERATE.windWarningMps);
+    expect(resolveThresholds("moderate", overrides as Partial<Thresholds>).windWarningMps).toBe(MODERATE.windWarningMps);
   });
 
-  describe('hazard and discomfort thresholds', () => {
-    it('has the moderate values from the brief', () => {
+  describe("hazard and discomfort thresholds", () => {
+    it("has the moderate values from the brief", () => {
       expect(MODERATE).toMatchObject({
         knockdownLoaRatio: 0.3,
         envelopeCautionHsFraction: 0.75,
@@ -146,8 +146,8 @@ describe('resolveThresholds', () => {
       expect(MODERATE.wetAwsMps).toBeCloseTo(knToMps(15), 12);
     });
 
-    it('keeps published limits fixed and scales the tolerance ones (conservative)', () => {
-      const c = resolveThresholds('conservative');
+    it("keeps published limits fixed and scales the tolerance ones (conservative)", () => {
+      const c = resolveThresholds("conservative");
       expect(c.breakingSteepness).toBe(MODERATE.breakingSteepness);
       expect(c.knockdownLoaRatio).toBe(MODERATE.knockdownLoaRatio);
       expect(c.heelToleranceRad).toBeCloseTo(degToRad(15), 9);
@@ -155,47 +155,47 @@ describe('resolveThresholds', () => {
       expect(c.seasickHighPct).toBeCloseTo(22.5, 12);
     });
 
-    it('lets an override win', () => {
-      expect(resolveThresholds('moderate', { knockdownLoaRatio: 0.35 }).knockdownLoaRatio).toBe(0.35);
+    it("lets an override win", () => {
+      expect(resolveThresholds("moderate", { knockdownLoaRatio: 0.35 }).knockdownLoaRatio).toBe(0.35);
     });
 
-    it('lists every key that a preset does not scale, so scaling is a deliberate choice', () => {
+    it("lists every key that a preset does not scale, so scaling is a deliberate choice", () => {
       const scaled = new Set<keyof Thresholds>(SCALED_KEYS);
       const fixed = (Object.keys(MODERATE) as (keyof Thresholds)[]).filter((k) => !scaled.has(k)).sort();
       expect(fixed).toEqual(
         [
-          'crossSeaMinAngleRad',
-          'surfSpeedRatio',
-          'rollWindow',
-          'minSystemHsM',
-          'ridingWithWavesEpsilon',
-          'knockdownLoaRatio',
-          'breakingSteepness',
-          'envelopeCautionHsFraction',
-          'envelopeCautionBeaufortMargin',
-          'seasickMinWavelengthLwlRatio',
-          'slamMinWavelengthLwlRatio',
-          'slamMaxWavelengthLwlRatio',
-          'confusedHighFactor',
-          'discomfortBrieflyShare',
-          'discomfortMostShare',
-          'heelModerateRad',
-          'gustMarginRad',
+          "crossSeaMinAngleRad",
+          "surfSpeedRatio",
+          "rollWindow",
+          "minSystemHsM",
+          "ridingWithWavesEpsilon",
+          "knockdownLoaRatio",
+          "breakingSteepness",
+          "envelopeCautionHsFraction",
+          "envelopeCautionBeaufortMargin",
+          "seasickMinWavelengthLwlRatio",
+          "slamMinWavelengthLwlRatio",
+          "slamMaxWavelengthLwlRatio",
+          "confusedHighFactor",
+          "discomfortBrieflyShare",
+          "discomfortMostShare",
+          "heelModerateRad",
+          "gustMarginRad",
         ].sort(),
       );
     });
   });
 });
 
-describe('sail plan heel thresholds', () => {
-  it('scales heelToleranceRad by preset: 15°, 20°, 25°', () => {
-    expect(resolveThresholds('conservative').heelToleranceRad).toBeCloseTo(degToRad(15), 12);
-    expect(resolveThresholds('moderate').heelToleranceRad).toBeCloseTo(degToRad(20), 12);
-    expect(resolveThresholds('bold').heelToleranceRad).toBeCloseTo(degToRad(25), 12);
+describe("sail plan heel thresholds", () => {
+  it("scales heelToleranceRad by preset: 15°, 20°, 25°", () => {
+    expect(resolveThresholds("conservative").heelToleranceRad).toBeCloseTo(degToRad(15), 12);
+    expect(resolveThresholds("moderate").heelToleranceRad).toBeCloseTo(degToRad(20), 12);
+    expect(resolveThresholds("bold").heelToleranceRad).toBeCloseTo(degToRad(25), 12);
   });
 
-  it('keeps heelModerateRad (15°) and gustMarginRad (5°) the same in every preset', () => {
-    for (const preset of ['conservative', 'moderate', 'bold'] as const) {
+  it("keeps heelModerateRad (15°) and gustMarginRad (5°) the same in every preset", () => {
+    for (const preset of ["conservative", "moderate", "bold"] as const) {
       const t = resolveThresholds(preset);
       expect(t.heelModerateRad).toBeCloseTo(degToRad(15), 12);
       expect(t.gustMarginRad).toBeCloseTo(degToRad(5), 12);

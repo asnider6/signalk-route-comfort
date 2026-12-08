@@ -2,8 +2,8 @@
  * Boat polars in the ORC/OpenCPN CSV layout shared with signalk-weather-routing:
  * a header row of TWS values (kn), then one row per TWA (degrees) with boat speeds (kn).
  */
-import { wrapPi } from './angles';
-import { degToRad, knToMps, radToDeg } from './units';
+import { wrapPi } from "./angles";
+import { degToRad, knToMps, radToDeg } from "./units";
 
 export interface Polar {
   /** Strictly increasing. */
@@ -15,14 +15,14 @@ export interface Polar {
 }
 
 function detectSeparator(headerLine: string): string {
-  if (headerLine.includes(';')) return ';';
-  if (headerLine.includes('\t')) return '\t';
-  return ',';
+  if (headerLine.includes(";")) return ";";
+  if (headerLine.includes("\t")) return "\t";
+  return ",";
 }
 
 function splitCells(line: string, sep: string): string[] {
   const cells = line.split(sep).map((c) => c.trim());
-  while (cells.length > 0 && cells[cells.length - 1] === '') cells.pop();
+  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
   return cells;
 }
 
@@ -35,7 +35,7 @@ function parseNumber(cell: string, lineNo: number): number {
 function assertIncreasing(values: number[], what: string, lineNos: number[]): void {
   for (let i = 1; i < values.length; i++) {
     if ((values[i] ?? NaN) <= (values[i - 1] ?? NaN)) {
-      throw new Error(`Polar line ${lineNos[i] ?? '?'}: ${what} must be strictly increasing`);
+      throw new Error(`Polar line ${lineNos[i] ?? "?"}: ${what} must be strictly increasing`);
     }
   }
 }
@@ -68,37 +68,45 @@ export function parsePolar(text: string): Polar {
   const lines = text
     .split(/\r?\n/)
     .map((line, i) => ({ line: line.trim(), lineNo: i + 1 }))
-    .filter((l) => l.line !== '');
+    .filter((l) => l.line !== "");
   const [header, ...rows] = lines;
-  if (header === undefined) throw new Error('Polar is empty');
+  if (header === undefined) throw new Error("Polar is empty");
 
   const sep = detectSeparator(header.line);
   const twsKn = splitCells(header.line, sep)
     .slice(1)
     .map((c) => parseNumber(c, header.lineNo));
   if (twsKn.length < 2) throw new Error(`Polar line ${header.lineNo}: needs at least 2 TWS columns`);
-  assertIncreasing(twsKn, 'TWS columns', twsKn.map(() => header.lineNo));
-  if (rows.length < 2) throw new Error('Polar needs at least 2 angle rows');
+  assertIncreasing(
+    twsKn,
+    "TWS columns",
+    twsKn.map(() => header.lineNo),
+  );
+  if (rows.length < 2) throw new Error("Polar needs at least 2 angle rows");
 
   const twaDeg: number[] = [];
   const raw: (number | null)[][] = [];
   for (const { line, lineNo } of rows) {
-    const [angleCell = '', ...speedCells] = splitCells(line, sep);
+    const [angleCell = "", ...speedCells] = splitCells(line, sep);
     if (speedCells.length > twsKn.length) {
       throw new Error(`Polar line ${lineNo}: more speeds than TWS columns`);
     }
-    if (angleCell === '') throw new Error(`Polar line ${lineNo}: missing TWA`);
+    if (angleCell === "") throw new Error(`Polar line ${lineNo}: missing TWA`);
     twaDeg.push(parseNumber(angleCell, lineNo));
     raw.push(
       twsKn.map((_, j) => {
-        const cell = speedCells[j] ?? '';
-        return cell === '' ? null : knToMps(parseNumber(cell, lineNo));
+        const cell = speedCells[j] ?? "";
+        return cell === "" ? null : knToMps(parseNumber(cell, lineNo));
       }),
     );
   }
-  assertIncreasing(twaDeg, 'TWA rows', rows.map((r) => r.lineNo));
+  assertIncreasing(
+    twaDeg,
+    "TWA rows",
+    rows.map((r) => r.lineNo),
+  );
   if ((twaDeg[0] ?? -1) < 0 || (twaDeg[twaDeg.length - 1] ?? 181) > 180) {
-    throw new Error('Polar TWA rows must lie between 0 and 180 degrees');
+    throw new Error("Polar TWA rows must lie between 0 and 180 degrees");
   }
   const speedMps = fillBlanks(raw, twaDeg);
 
@@ -155,13 +163,13 @@ export interface VmgResult {
  * downwind above). If the polar has no usable angles in that half, returns 0 (upwind) or π
  * (downwind) with zero speed, so callers never split into tacks or gybes.
  */
-export function bestVmg(polar: Polar, twsMps: number, dir: 'up' | 'down'): VmgResult {
+export function bestVmg(polar: Polar, twsMps: number, dir: "up" | "down"): VmgResult {
   const minDeg = Math.ceil(radToDeg(polar.twaRad[0] ?? 0) - 1e-9);
   const maxDeg = Math.floor(radToDeg(polar.twaRad[polar.twaRad.length - 1] ?? 0) + 1e-9);
-  const [from, to] = dir === 'up' ? [minDeg, Math.min(89, maxDeg)] : [Math.max(91, minDeg), maxDeg];
-  const sign = dir === 'up' ? 1 : -1;
+  const [from, to] = dir === "up" ? [minDeg, Math.min(89, maxDeg)] : [Math.max(91, minDeg), maxDeg];
+  const sign = dir === "up" ? 1 : -1;
 
-  let best: VmgResult = { angleRad: dir === 'up' ? 0 : Math.PI, boatSpeedMps: 0, vmgMps: 0 };
+  let best: VmgResult = { angleRad: dir === "up" ? 0 : Math.PI, boatSpeedMps: 0, vmgMps: 0 };
   for (let deg = from; deg <= to; deg++) {
     const angleRad = degToRad(deg);
     const boatSpeedMps = speedAt(polar, twsMps, angleRad);

@@ -9,13 +9,7 @@ import { fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "./fo
 import type { Thresholds } from "./thresholds";
 import type { WaveKind } from "./types";
 
-export type HazardKind =
-  | "outsideDesignEnvelope"
-  | "breakingSeas"
-  | "broaching"
-  | "heavyRolling"
-  | "strongWind"
-  | "bigSeaDirectionUnknown";
+export type HazardKind = "outsideDesignEnvelope" | "breakingSeas" | "broaching" | "heavyRolling" | "strongWind" | "bigSeaDirectionUnknown";
 
 export type HazardSeverity = "caution" | "warning";
 
@@ -53,31 +47,21 @@ export const HAZARD_ORDER: readonly HazardKind[] = [
 const SOURCE_ENVELOPE = "ISO 12217-2 design categories";
 const SOURCE_BREAKING =
   "Model tests after the 1979 Fastnet (Wolfson Unit, Southampton; USYRU/SNAME): breaking beam seas 30% of LOA capsized some yachts, 60% all; largest wave by the Rayleigh distribution (secondary sources)";
-const SOURCE_BROACHING =
-  "IMO MSC.1/Circ.1228 §4.2.1, with a wave-speed test";
+const SOURCE_BROACHING = "IMO MSC.1/Circ.1228 §4.2.1, with a wave-speed test";
 const SOURCE_ROLLING = "IMO MSC.1/Circ.1228 §3.2–3.3, §4.2.3";
 const SOURCE_WIND = "Beaufort scale; thresholds are judgement";
 const SOURCE_BIG_SEA = "Judgement: without wave directions, the angle to the boat cannot be checked";
 
 const BEAM_SIDED = ["beam", "quarter"] as const;
-const isBeamOrQuarter = (w: WaveConditions): boolean =>
-  (BEAM_SIDED as readonly string[]).includes(w.angleClass);
+const isBeamOrQuarter = (w: WaveConditions): boolean => (BEAM_SIDED as readonly string[]).includes(w.angleClass);
 
 /** The more severe of two hazards; the first wins a tie. */
 const worse = (a: Hazard | null, b: Hazard | null): Hazard | null =>
-  a === null
-    ? b
-    : b === null
-      ? a
-      : SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity]
-        ? b
-        : a;
+  a === null ? b : b === null ? a : SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity] ? b : a;
 
-const worst = (hazards: readonly (Hazard | null)[]): Hazard | null =>
-  hazards.reduce<Hazard | null>(worse, null);
+const worst = (hazards: readonly (Hazard | null)[]): Hazard | null => hazards.reduce<Hazard | null>(worse, null);
 
-const where = (w: WaveConditions): string =>
-  `${waveLabel(w.kind)} ${sideLabel(w.side, w.angleClass)}`;
+const where = (w: WaveConditions): string => `${waveLabel(w.kind)} ${sideLabel(w.side, w.angleClass)}`;
 
 interface Part {
   readonly severity: HazardSeverity;
@@ -85,11 +69,7 @@ interface Part {
 }
 
 /** One hazard from the parts that apply: the highest severity, with the reasons of that severity. */
-const fromParts = (
-  kind: HazardKind,
-  source: string,
-  parts: readonly Part[],
-): Hazard | null => {
+const fromParts = (kind: HazardKind, source: string, parts: readonly Part[]): Hazard | null => {
   const top = Math.max(0, ...parts.map((p) => SEVERITY_RANK[p.severity]));
   const severity: HazardSeverity = top === SEVERITY_RANK.warning ? "warning" : "caution";
   return top === 0
@@ -108,10 +88,7 @@ const fromParts = (
 const outsideEnvelope = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const { category, hsRatio, beaufortMargin } = r.envelope;
   const limits = CATEGORY_LIMITS[category];
-  const assumed =
-    r.boat.designCategory.provenance.kind === "estimated"
-      ? " (category assumed from the capsize screening rule)"
-      : "";
+  const assumed = r.boat.designCategory.provenance.kind === "estimated" ? " (category assumed from the capsize screening rule)" : "";
   const label = `design category ${category}${assumed}`;
   const hsParts: readonly Part[] =
     hsRatio === null || r.totalHsM === null || limits.hsM === null
@@ -149,24 +126,15 @@ const outsideEnvelope = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
               },
             ]
           : [];
-  return fromParts("outsideDesignEnvelope", SOURCE_ENVELOPE, [
-    ...hsParts,
-    ...windParts,
-  ]);
+  return fromParts("outsideDesignEnvelope", SOURCE_ENVELOPE, [...hsParts, ...windParts]);
 };
 
-const lower = (s: HazardSeverity): HazardSeverity | null =>
-  s === "warning" ? "caution" : null;
+const lower = (s: HazardSeverity): HazardSeverity | null => (s === "warning" ? "caution" : null);
 
-const breakingOne = (
-  w: WaveConditions,
-  r: ConditionsRecord,
-  t: Thresholds,
-): Hazard | null => {
+const breakingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   if (w.steepness < t.breakingSteepness) return null;
   const limitM = t.knockdownLoaRatio * r.boat.loaM.value;
-  const full: HazardSeverity | null =
-    w.heightM >= limitM ? "warning" : w.largestWaveM >= limitM ? "caution" : null;
+  const full: HazardSeverity | null = w.heightM >= limitM ? "warning" : w.largestWaveM >= limitM ? "caution" : null;
   const bowOrHead = w.angleClass === "head" || w.angleClass === "bow";
   const severity = full === null ? null : bowOrHead ? lower(full) : full;
   const pct = Math.round(t.knockdownLoaRatio * 100);
@@ -176,26 +144,17 @@ const breakingOne = (
         kind: "breakingSeas",
         severity,
         reason: `${where(w)}: ${fmtM(w.heightM)} at ${fmtS(w.periodS)} is steep (${fmtSteep(w.steepness)}, breaking from ${fmtSteep(t.breakingSteepness)}); ${
-          full === "warning"
-            ? `Hs is`
-            : `the largest expected wave ${fmtM(w.largestWaveM)} is`
+          full === "warning" ? `Hs is` : `the largest expected wave ${fmtM(w.largestWaveM)} is`
         } at least ${pct}% of the boat's ${fmtM(r.boat.loaM.value)} length (${fmtM(limitM)}), where model tests capsized some yachts${bowOrHead ? "; one level lower from ahead" : ""}`,
         source: SOURCE_BREAKING,
         wave: w.kind,
       };
 };
 
-const broachingOne = (
-  w: WaveConditions,
-  r: ConditionsRecord,
-  t: Thresholds,
-): Hazard | null => {
+const broachingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const surf = w.surfRidingSpeedMps;
   const v = r.boatSpeedMps;
-  const fastEnough =
-    surf !== null &&
-    (w.ridingWithWaves ||
-      (v >= surf && w.downWaveSpeedMps >= t.surfSpeedRatio * w.celerityMps));
+  const fastEnough = surf !== null && (w.ridingWithWaves || (v >= surf && w.downWaveSpeedMps >= t.surfSpeedRatio * w.celerityMps));
   return surf === null || !fastEnough || !(w.steepness > t.surfCautionSteepness)
     ? null
     : {
@@ -211,24 +170,13 @@ const broachingOne = (
       };
 };
 
-const rollingOne = (
-  w: WaveConditions,
-  r: ConditionsRecord,
-  t: Thresholds,
-): Hazard | null => {
+const rollingOne = (w: WaveConditions, r: ConditionsRecord, t: Thresholds): Hazard | null => {
   const te = w.encounterPeriodS;
   const roll = r.boat.rollPeriodS;
-  const synchronous =
-    te !== null &&
-    isBeamOrQuarter(w) &&
-    Math.abs(te - roll.value) <= t.rollWindow * roll.value;
-  const parametric =
-    te !== null &&
-    Math.abs(te - roll.value / 2) <= (t.rollWindow * roll.value) / 2;
+  const synchronous = te !== null && isBeamOrQuarter(w) && Math.abs(te - roll.value) <= t.rollWindow * roll.value;
+  const parametric = te !== null && Math.abs(te - roll.value / 2) <= (t.rollWindow * roll.value) / 2;
   const isEstimated = roll.provenance.kind === "estimated";
-  return te === null ||
-    w.steepness < t.breakingSteepness ||
-    !(synchronous || parametric)
+  return te === null || w.steepness < t.breakingSteepness || !(synchronous || parametric)
     ? null
     : {
         kind: "heavyRolling",
@@ -288,14 +236,10 @@ const bigSeaUnknown = (r: ConditionsRecord, t: Thresholds): Hazard | null => {
 
 /** Warnings first, then in HazardKind order. */
 export const byHazardOrder = (a: Hazard, b: Hazard): number =>
-  SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
-  HAZARD_ORDER.indexOf(a.kind) - HAZARD_ORDER.indexOf(b.kind);
+  SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || HAZARD_ORDER.indexOf(a.kind) - HAZARD_ORDER.indexOf(b.kind);
 
 /** At most one hazard per kind (the worst across systems), warnings first, then in HazardKind order. */
-export function evaluateHazards(
-  r: ConditionsRecord,
-  t: Thresholds,
-): readonly Hazard[] {
+export function evaluateHazards(r: ConditionsRecord, t: Thresholds): readonly Hazard[] {
   const waves = r.waves ?? [];
   const all: readonly (Hazard | null)[] = [
     outsideEnvelope(r, t),

@@ -1,23 +1,19 @@
-import { wrapPi } from './angles';
-import { degToRad } from './units';
-import { ANGLE_TOL_RAD } from './waves';
+import { wrapPi } from "./angles";
+import { degToRad } from "./units";
+import { ANGLE_TOL_RAD } from "./waves";
 
-export type PointOfSail = 'closeHauled' | 'closeReach' | 'beamReach' | 'broadReach' | 'running';
+export type PointOfSail = "closeHauled" | "closeReach" | "beamReach" | "broadReach" | "running";
 
 export const POINT_OF_SAIL_LABEL: Readonly<Record<PointOfSail, string>> = {
-  closeHauled: 'Close-hauled',
-  closeReach: 'Close reach',
-  beamReach: 'Beam reach',
-  broadReach: 'Broad reach',
-  running: 'Running',
+  closeHauled: "Close-hauled",
+  closeReach: "Close reach",
+  beamReach: "Beam reach",
+  broadReach: "Broad reach",
+  running: "Running",
 } as const;
 
 /** Apparent wind from true wind and boat speed. TWA and AWA are positive with wind on starboard. */
-export function apparentWind(
-  twsMps: number,
-  twaRad: number,
-  boatSpeedMps: number,
-): { readonly awsMps: number; readonly awaRad: number } {
+export function apparentWind(twsMps: number, twaRad: number, boatSpeedMps: number): { readonly awsMps: number; readonly awaRad: number } {
   const along = twsMps * Math.cos(twaRad) + boatSpeedMps;
   const across = twsMps * Math.sin(twaRad);
   return {
@@ -34,9 +30,9 @@ const BROAD_REACH_MAX = degToRad(150);
 /** Bands on |TWA|: < 60° close-hauled, < 80° close reach, ≤ 110° beam reach, ≤ 150° broad reach, else running. */
 export function pointOfSail(twaRad: number): PointOfSail {
   const a = Math.abs(wrapPi(twaRad));
-  if (a < CLOSE_HAULED_MAX - ANGLE_TOL_RAD) return 'closeHauled';
-  if (a < CLOSE_REACH_MAX - ANGLE_TOL_RAD) return 'closeReach';
-  if (a <= BEAM_REACH_MAX + ANGLE_TOL_RAD) return 'beamReach';
-  if (a <= BROAD_REACH_MAX + ANGLE_TOL_RAD) return 'broadReach';
-  return 'running';
+  if (a < CLOSE_HAULED_MAX - ANGLE_TOL_RAD) return "closeHauled";
+  if (a < CLOSE_REACH_MAX - ANGLE_TOL_RAD) return "closeReach";
+  if (a <= BEAM_REACH_MAX + ANGLE_TOL_RAD) return "beamReach";
+  if (a <= BROAD_REACH_MAX + ANGLE_TOL_RAD) return "broadReach";
+  return "running";
 }

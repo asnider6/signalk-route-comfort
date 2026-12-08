@@ -1,5 +1,5 @@
-import type { SegmentRow as Row } from '../view';
-import { SegmentRow } from './SegmentRow';
+import type { SegmentRow as Row } from "../view";
+import { SegmentRow } from "./SegmentRow";
 
 export interface SegmentTableProps {
   readonly rows: readonly Row[];

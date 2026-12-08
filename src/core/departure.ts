@@ -64,8 +64,7 @@ export interface DepartureSummary {
 const hoursOf = (s: SegmentReport): number => (Date.parse(s.endTime) - Date.parse(s.startTime)) / HOUR_MS;
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 const chosen = (s: SegmentReport): AssessedOption | undefined => s.options[s.recommended];
-const levelOf = (s: SegmentReport, kind: DiscomfortKind): Level | undefined =>
-  chosen(s)?.discomfort[kind].level;
+const levelOf = (s: SegmentReport, kind: DiscomfortKind): Level | undefined => chosen(s)?.discomfort[kind].level;
 
 interface TackDistance {
   readonly port: number;
@@ -99,9 +98,9 @@ const discomfortHoursFor = (segments: readonly SegmentReport[], kind: Discomfort
 });
 
 const gapHoursOf = (segments: readonly SegmentReport[]): Readonly<Record<ForecastGap, number>> =>
-  Object.fromEntries(
-    FORECAST_GAPS.map((g) => [g, hoursWhere(segments, (s) => forecastCoverage(s) === g)]),
-  ) as Readonly<Record<ForecastGap, number>>;
+  Object.fromEntries(FORECAST_GAPS.map((g) => [g, hoursWhere(segments, (s) => forecastCoverage(s) === g)])) as Readonly<
+    Record<ForecastGap, number>
+  >;
 
 interface Stretch {
   readonly kind: DiscomfortKind;
@@ -118,10 +117,7 @@ const isRough = (s: SegmentReport, kind: DiscomfortKind): boolean => {
 /** Consecutive segments (by position) at moderate or worse for one kind; a noForecast segment breaks a run. */
 const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] => {
   const runs = segments.reduce<readonly (readonly number[])[]>(
-    (acc, s, i) =>
-      !isRough(s, kind)
-        ? [...acc, []]
-        : [...acc.slice(0, -1), [...(acc[acc.length - 1] ?? []), i]],
+    (acc, s, i) => (!isRough(s, kind) ? [...acc, []] : [...acc.slice(0, -1), [...(acc[acc.length - 1] ?? []), i]]),
     [[]],
   );
   return runs
@@ -145,10 +141,7 @@ const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] =>
     );
     return longest !== undefined && Math.round(longest.hours) >= 1 ? [longest] : [];
   })
-    .sort(
-      (a, b) =>
-        Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind),
-    )
+    .sort((a, b) => Math.round(b.hours) - Math.round(a.hours) || a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind))
     .slice(0, 3)
     .sort((a, b) => a.startIndex - b.startIndex || kindOrder(a.kind) - kindOrder(b.kind));
 
@@ -185,11 +178,7 @@ const gapSentence = (gapHours: Readonly<Record<ForecastGap, number>>): readonly 
 };
 
 /** The discomfort sentence, never calm over unknown or short data. null when every hour is unknown. */
-const discomfortSentence = (
-  segments: readonly SegmentReport[],
-  stretches: readonly Stretch[],
-  unknownHours: number,
-): string | null => {
+const discomfortSentence = (segments: readonly SegmentReport[], stretches: readonly Stretch[], unknownHours: number): string | null => {
   if (stretches.length > 0) return `${stretches.map((x, i) => stretchText(x, i === 0)).join("; ")}.`;
   const anyRough = DISCOMFORT_KINDS.some((k) => segments.some((s) => isRough(s, k)));
   if (anyRough) return "Moderate or worse discomfort, but never for an hour at a stretch.";
@@ -198,10 +187,7 @@ const discomfortSentence = (
   return allUnknown(unknownHours, totalHours) ? null : "No moderate or worse discomfort where the forecast is complete.";
 };
 
-export function headline(
-  segments: readonly SegmentReport[],
-  s: Pick<DepartureSummary, "hazards" | "unknownHours" | "gapHours">,
-): string {
+export function headline(segments: readonly SegmentReport[], s: Pick<DepartureSummary, "hazards" | "unknownHours" | "gapHours">): string {
   if (segments.length === 0) return "No segments to assess.";
   const totalHours = sum(segments.map(hoursOf));
   // A wholly missing forecast has nothing to report: no sentence about hazards, not even a vacuous one.
@@ -218,9 +204,7 @@ export function headline(
 export function summarizeDeparture(departureMs: number, segments: readonly SegmentReport[]): DepartureSummary {
   const last = segments[segments.length - 1];
   const arrivalMs = last === undefined ? departureMs : Date.parse(last.endTime);
-  const hazards = segments.flatMap((s) =>
-    segmentHazards(s).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })),
-  );
+  const hazards = segments.flatMap((s) => segmentHazards(s).map((h) => ({ ...h, segmentIndex: s.index, startTime: s.startTime })));
   const gapHours = gapHoursOf(segments);
   const unknownHours = sum(FORECAST_GAPS.map((g) => gapHours[g]));
   return {
@@ -230,9 +214,9 @@ export function summarizeDeparture(departureMs: number, segments: readonly Segme
     complete: segments.length > 0 && !segments.some((s) => isForecastGap(s)),
     slowerThanFastestHours: null,
     hazards,
-    discomfortHours: Object.fromEntries(
-      DISCOMFORT_KINDS.map((k) => [k, discomfortHoursFor(segments, k)]),
-    ) as Readonly<Record<DiscomfortKind, DiscomfortHours>>,
+    discomfortHours: Object.fromEntries(DISCOMFORT_KINDS.map((k) => [k, discomfortHoursFor(segments, k)])) as Readonly<
+      Record<DiscomfortKind, DiscomfortHours>
+    >,
     nightHours: hoursWhere(segments, (s) => chosen(s)?.conditions.night === true),
     unknownHours,
     gapHours,
@@ -249,7 +233,6 @@ export function withTimeDifferences(summaries: readonly DepartureSummary[]): rea
     slowerThanFastestHours: s.complete && Number.isFinite(fastest) ? s.totalHours - fastest : null,
   }));
 }
-
 
 export type SafetyStatus = "warning" | "caution" | "none";
 export type DiscomfortExtent = "briefly" | "part" | "most";

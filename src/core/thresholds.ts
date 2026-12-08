@@ -1,7 +1,7 @@
 /**
  * Rule thresholds. All SI. These are untested starting points, meant to be tuned.
  */
-import { degToRad, knToMps } from './units';
+import { degToRad, knToMps } from "./units";
 
 export interface Thresholds {
   windWarningMps: number;
@@ -60,7 +60,7 @@ export interface Thresholds {
   discomfortMostShare: number;
 }
 
-export type Preset = 'conservative' | 'moderate' | 'bold';
+export type Preset = "conservative" | "moderate" | "bold";
 
 export const MODERATE: Readonly<Thresholds> = Object.freeze({
   windWarningMps: knToMps(30),
@@ -106,41 +106,41 @@ export const MODERATE: Readonly<Thresholds> = Object.freeze({
  * An override with one of these names is no longer accepted; the settings layer can say so.
  */
 export const RETIRED_THRESHOLDS: readonly string[] = Object.freeze([
-  'windCautionMps',
-  'headCautionSteepness',
-  'beamWarningSteepness',
-  'followingWarningSteepness',
-  'steepCaution',
-  'steepWarning',
-  'seasickMinHz',
-  'seasickMaxHz',
-  'seasickMinHsM',
+  "windCautionMps",
+  "headCautionSteepness",
+  "beamWarningSteepness",
+  "followingWarningSteepness",
+  "steepCaution",
+  "steepWarning",
+  "seasickMinHz",
+  "seasickMaxHz",
+  "seasickMinHsM",
   // Heel now comes from the sail plan's heel model.
-  'heelModerateAwsMps',
-  'heelHighAwsMps',
+  "heelModerateAwsMps",
+  "heelHighAwsMps",
 ]);
 
 /** The fields a preset scales: wind, gust, Hs and steepness limits. minSystemHsM is a data filter, not a limit. */
 export const SCALED_KEYS: readonly (keyof Thresholds)[] = Object.freeze([
-  'windWarningMps',
-  'gustWarningMps',
-  'headCautionHsM',
-  'headWarningHsM',
-  'beamCautionHsM',
-  'beamWarningHsM',
-  'surfCautionSteepness',
-  'followingWarningHsM',
-  'crossSeaMinHsM',
-  'seasickLowPct',
-  'seasickModeratePct',
-  'seasickHighPct',
-  'slamLowRatio',
-  'slamModerateRatio',
-  'slamHighRatio',
-  'rollyDownwindHsM',
-  'heelToleranceRad',
-  'wetAwsMps',
-  'wetMinHsM',
+  "windWarningMps",
+  "gustWarningMps",
+  "headCautionHsM",
+  "headWarningHsM",
+  "beamCautionHsM",
+  "beamWarningHsM",
+  "surfCautionSteepness",
+  "followingWarningHsM",
+  "crossSeaMinHsM",
+  "seasickLowPct",
+  "seasickModeratePct",
+  "seasickHighPct",
+  "slamLowRatio",
+  "slamModerateRatio",
+  "slamHighRatio",
+  "rollyDownwindHsM",
+  "heelToleranceRad",
+  "wetAwsMps",
+  "wetMinHsM",
 ] as const);
 
 const PRESET_FACTOR: Record<Preset, number> = { conservative: 0.75, moderate: 1, bold: 1.25 };

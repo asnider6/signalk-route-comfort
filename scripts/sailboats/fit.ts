@@ -1,10 +1,10 @@
 // Fits the dimension estimators from data/sailboats.json and prints src/core/boatFits.ts.
 // Run: npm run fit:boats   (node --experimental-strip-types scripts/sailboats/fit.ts > src/core/boatFits.ts)
-import { readFileSync } from 'node:fs';
-import { fitLogLinear, typicalErrorPct } from '../../src/core/fitLogLinear.ts';
+import { readFileSync } from "node:fs";
+import { fitLogLinear, typicalErrorPct } from "../../src/core/fitLogLinear.ts";
 
-export type Predictor = 'loaM' | 'lwlM' | 'beamM' | 'ballastKg' | 'designYear' | 'keelType';
-export type Target = 'lwlM' | 'beamM' | 'draftM' | 'displacementKg';
+export type Predictor = "loaM" | "lwlM" | "beamM" | "ballastKg" | "designYear" | "keelType";
+export type Target = "lwlM" | "beamM" | "draftM" | "displacementKg";
 export interface DimensionFit {
   readonly target: Target;
   readonly inputs: readonly Predictor[];
@@ -30,26 +30,21 @@ export interface FitResult {
 }
 
 /** Keel dummies, in coefficient order; fin is the baseline. */
-const KEEL_DUMMIES = ['bulb', 'wing', 'long', 'lifting'] as const;
+const KEEL_DUMMIES = ["bulb", "wing", "long", "lifting"] as const;
 
 /** Each target's formulas, best first. */
 const SPECS: readonly { readonly target: Target; readonly variants: readonly (readonly Predictor[])[] }[] = [
-  { target: 'lwlM', variants: [['loaM', 'designYear'], ['loaM']] },
-  { target: 'beamM', variants: [['loaM', 'lwlM'], ['loaM', 'designYear'], ['loaM']] },
-  { target: 'draftM', variants: [['loaM', 'beamM', 'keelType'], ['loaM', 'keelType'], ['loaM']] },
+  { target: "lwlM", variants: [["loaM", "designYear"], ["loaM"]] },
+  { target: "beamM", variants: [["loaM", "lwlM"], ["loaM", "designYear"], ["loaM"]] },
+  { target: "draftM", variants: [["loaM", "beamM", "keelType"], ["loaM", "keelType"], ["loaM"]] },
   {
-    target: 'displacementKg',
-    variants: [
-      ['loaM', 'ballastKg', 'designYear', 'keelType'],
-      ['loaM', 'designYear', 'keelType'],
-      ['loaM', 'designYear'],
-      ['loaM'],
-    ],
+    target: "displacementKg",
+    variants: [["loaM", "ballastKg", "designYear", "keelType"], ["loaM", "designYear", "keelType"], ["loaM", "designYear"], ["loaM"]],
   },
 ];
 
 const isSample = (b: SailboatRow): boolean =>
-  (b.role ?? '').toLowerCase().includes('cruiser') &&
+  (b.role ?? "").toLowerCase().includes("cruiser") &&
   b.loaM !== null &&
   b.loaM >= 7 &&
   b.loaM <= 16 &&
@@ -63,9 +58,9 @@ const positive = (v: number | null): number | null => (v !== null && v > 0 ? v :
 /** The predictor's column(s) for a boat, or null when the boat doesn't know it. */
 const columns = (b: SailboatRow, p: Predictor): readonly number[] | null => {
   switch (p) {
-    case 'designYear':
+    case "designYear":
       return b.designYear === null ? null : [(b.designYear - 1980) / 10];
-    case 'keelType':
+    case "keelType":
       return b.keelType === null ? null : KEEL_DUMMIES.map((k) => (b.keelType === k ? 1 : 0));
     default: {
       const v = positive(b[p]);
@@ -79,13 +74,9 @@ const rowFor = (b: SailboatRow, inputs: readonly Predictor[]): readonly number[]
   return parts.every((c): c is readonly number[] => c !== null) ? [1, ...parts.flat()] : null;
 };
 
-const fitVariant = (
-  sample: readonly SailboatRow[],
-  target: Target,
-  inputs: readonly Predictor[],
-): DimensionFit => {
+const fitVariant = (sample: readonly SailboatRow[], target: Target, inputs: readonly Predictor[]): DimensionFit => {
   const usable = sample
-    .filter((b) => target !== 'draftM' || b.keelType !== 'lifting')
+    .filter((b) => target !== "draftM" || b.keelType !== "lifting")
     .flatMap((b) => {
       const row = rowFor(b, inputs);
       const y = positive(b[target]);
@@ -93,17 +84,14 @@ const fitVariant = (
     });
   // Column of the first keel dummy: the intercept, then one column per predictor before keelType,
   // which is always last when present.
-  const dummyStart = inputs.includes('keelType') ? inputs.length : -1;
-  const keptDummies = KEEL_DUMMIES.map((_, k) => k).filter(
-    (k) => dummyStart < 0 || usable.some((u) => u.row[dummyStart + k] === 1),
-  );
-  const keepColumn = (j: number): boolean =>
-    dummyStart < 0 || j < dummyStart || keptDummies.includes(j - dummyStart);
+  const dummyStart = inputs.includes("keelType") ? inputs.length : -1;
+  const keptDummies = KEEL_DUMMIES.map((_, k) => k).filter((k) => dummyStart < 0 || usable.some((u) => u.row[dummyStart + k] === 1));
+  const keepColumn = (j: number): boolean => dummyStart < 0 || j < dummyStart || keptDummies.includes(j - dummyStart);
   const fitted = fitLogLinear(
     usable.map((u) => u.row.filter((_, j) => keepColumn(j))),
     usable.map((u) => u.y),
   );
-  const kept = Array.from({ length: (usable[0]?.row.length ?? 0) }, (_, j) => j).filter(keepColumn);
+  const kept = Array.from({ length: usable[0]?.row.length ?? 0 }, (_, j) => j).filter(keepColumn);
   const coef = Array.from({ length: usable[0]?.row.length ?? 0 }, (_, j) => fitted.coef[kept.indexOf(j)] ?? 0);
   return { target, inputs, coef, typicalErrorPct: typicalErrorPct(fitted.sdLog), n: fitted.n };
 };
@@ -117,36 +105,36 @@ export const fitAll = (boats: readonly SailboatRow[]): FitResult => {
 };
 
 const fitLine = (f: DimensionFit): string =>
-  `  { target: '${f.target}', inputs: [${f.inputs.map((i) => `'${i}'`).join(', ')}], coef: [${f.coef.join(', ')}], typicalErrorPct: ${f.typicalErrorPct}, n: ${f.n} },`;
+  `  { target: '${f.target}', inputs: [${f.inputs.map((i) => `'${i}'`).join(", ")}], coef: [${f.coef.join(", ")}], typicalErrorPct: ${f.typicalErrorPct}, n: ${f.n} },`;
 
 export const renderModule = (r: FitResult): string =>
   [
-    '// GENERATED by scripts/sailboats/fit.ts from data/sailboats.json. Do not edit.',
-    '// Regenerate: npm run fit:boats',
-    '',
+    "// GENERATED by scripts/sailboats/fit.ts from data/sailboats.json. Do not edit.",
+    "// Regenerate: npm run fit:boats",
+    "",
     "export type Predictor = 'loaM' | 'lwlM' | 'beamM' | 'ballastKg' | 'designYear' | 'keelType';",
-    '',
-    'export interface DimensionFit {',
+    "",
+    "export interface DimensionFit {",
     "  readonly target: 'lwlM' | 'beamM' | 'draftM' | 'displacementKg';",
-    '  readonly inputs: readonly Predictor[];',
-    '  /** ln y = c0 + Σ cᵢ·ln xᵢ (+ c·(year − 1980)/10) (+ keel dummies bulb, wing, long, lifting, last). */',
-    '  readonly coef: readonly number[];',
-    '  readonly typicalErrorPct: number;',
-    '  readonly n: number;',
-    '}',
-    '',
+    "  readonly inputs: readonly Predictor[];",
+    "  /** ln y = c0 + Σ cᵢ·ln xᵢ (+ c·(year − 1980)/10) (+ keel dummies bulb, wing, long, lifting, last). */",
+    "  readonly coef: readonly number[];",
+    "  readonly typicalErrorPct: number;",
+    "  readonly n: number;",
+    "}",
+    "",
     `export const SAMPLE_SIZE = ${r.sampleSize};`,
-    '',
-    'export const DIMENSION_FITS: readonly DimensionFit[] = [',
+    "",
+    "export const DIMENSION_FITS: readonly DimensionFit[] = [",
     ...r.fits.map(fitLine),
-    '];',
-    '',
-  ].join('\n');
+    "];",
+    "",
+  ].join("\n");
 
 // Run from the repository root (the npm script does).
-const isMain = (process.argv[1] ?? '').endsWith('sailboats/fit.ts');
+const isMain = (process.argv[1] ?? "").endsWith("sailboats/fit.ts");
 if (isMain) {
-  const data = JSON.parse(readFileSync('data/sailboats.json', 'utf8')) as {
+  const data = JSON.parse(readFileSync("data/sailboats.json", "utf8")) as {
     readonly boats: readonly SailboatRow[];
   };
   process.stdout.write(renderModule(fitAll(data.boats)));

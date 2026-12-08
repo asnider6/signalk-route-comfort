@@ -1,7 +1,7 @@
 /** Splits a route into short great-circle segments. */
-import { distanceM, initialBearingRad, intermediatePoint } from './geo';
-import type { LatLon } from './types';
-import { nmToM } from './units';
+import { distanceM, initialBearingRad, intermediatePoint } from "./geo";
+import type { LatLon } from "./types";
+import { nmToM } from "./units";
 
 export interface Segment {
   index: number;
@@ -15,7 +15,7 @@ export interface Segment {
 
 /** A route that can't be assessed as given. The message is safe to show to the user. */
 export class RouteError extends Error {
-  override name = 'RouteError';
+  override name = "RouteError";
 }
 
 /** Legs shorter than this are duplicate waypoints and are skipped. */
@@ -36,8 +36,7 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
     throw new RangeError(`segment length must be a positive number of meters, got ${maxLengthM}`);
   }
   points.forEach((p, i) => {
-    const ok =
-      Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+    const ok = Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
     if (!ok) throw new RouteError(`waypoint ${i + 1} has an invalid position (${p.lat}, ${p.lon})`);
   });
   const segments: Segment[] = [];
@@ -68,6 +67,6 @@ export function segmentRoute(points: LatLon[], maxLengthM: number): Segment[] {
     }
     legIndex++;
   }
-  if (segments.length === 0) throw new RouteError('route needs at least two distinct points');
+  if (segments.length === 0) throw new RouteError("route needs at least two distinct points");
   return segments;
 }

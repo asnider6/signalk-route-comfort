@@ -1,5 +1,5 @@
-import { discomfortLanes, sailLane, STRIP_WIDTH } from '../chart';
-import type { Departure } from '../view';
+import { discomfortLanes, sailLane, STRIP_WIDTH } from "../chart";
+import type { Departure } from "../view";
 
 export interface DiscomfortStripProps {
   readonly departure: Departure;
@@ -11,18 +11,18 @@ const LOW_MARK_HEIGHT = 3;
 const SAIL_MARK_HEIGHT = 3;
 /** The sail lane's patterns in words: depth is shown by pattern as well as colour. */
 const SAIL_PATTERN: Readonly<Record<string, string>> = {
-  'sail-0': 'plain',
-  'sail-1': 'bottom line',
-  'sail-2': 'stripes',
-  'sail-3': 'grid',
+  "sail-0": "plain",
+  "sail-1": "bottom line",
+  "sail-2": "stripes",
+  "sail-3": "grid",
 };
 /** Each level and its pattern in words: colour is never the only difference. */
 const LEGEND = [
-  ['none', 'none'],
-  ['low', 'low (top line)'],
-  ['moderate', 'moderate (diagonal lines)'],
-  ['high', 'high (dots)'],
-  ['unknown', 'unknown (crosshatch)'],
+  ["none", "none"],
+  ["low", "low (top line)"],
+  ["moderate", "moderate (diagonal lines)"],
+  ["high", "high (dots)"],
+  ["unknown", "unknown (crosshatch)"],
 ] as const;
 
 /**
@@ -71,9 +71,9 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
             {lane.cells.map((c, i) => (
               <g key={i} class={`level-${c.level}`}>
                 <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
-                {c.level === 'low' && <rect class="cell-low" x={c.x} y={0} width={c.width} height={LOW_MARK_HEIGHT} />}
-                {c.level === 'moderate' && <rect class="cell-moderate" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
-                {c.level === 'high' && <rect class="cell-high" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+                {c.level === "low" && <rect class="cell-low" x={c.x} y={0} width={c.width} height={LOW_MARK_HEIGHT} />}
+                {c.level === "moderate" && <rect class="cell-moderate" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+                {c.level === "high" && <rect class="cell-high" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
                 <title>{`${lane.label}: ${c.level}`}</title>
               </g>
             ))}
@@ -86,9 +86,11 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
           {sail.cells.map((c, i) => (
             <g key={i} class={c.className}>
               <rect class="cell" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />
-              {c.className === 'sail-1' && <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />}
-              {c.className === 'sail-2' && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
-              {c.className === 'sail-3' && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === "sail-1" && (
+                <rect class="cell-sail-1" x={c.x} y={LANE_HEIGHT - SAIL_MARK_HEIGHT} width={c.width} height={SAIL_MARK_HEIGHT} />
+              )}
+              {c.className === "sail-2" && <rect class="cell-sail-stripes" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
+              {c.className === "sail-3" && <rect class="cell-sail-grid" x={c.x} y={0} width={c.width} height={LANE_HEIGHT} />}
               <title>{`${sail.label}: ${c.label}`}</title>
             </g>
           ))}
@@ -98,7 +100,7 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
         {/* Keyed by position: steps past the fourth reuse a class. */}
         {sail.steps.map((s, i) => (
           <li key={i} class={s.className}>
-            <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? 'solid'})
+            <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? "solid"})
           </li>
         ))}
         <li class="sail-motoring">
@@ -107,7 +109,13 @@ export function DiscomfortStrip({ departure }: DiscomfortStripProps) {
       </ul>
       <div class="lane-row">
         <span class="lane-label">Hazards</span>
-        <svg class="hazard-lane" role="img" aria-label="Hazards by segment" viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`} preserveAspectRatio="none">
+        <svg
+          class="hazard-lane"
+          role="img"
+          aria-label="Hazards by segment"
+          viewBox={`0 0 ${WIDTH} ${LANE_HEIGHT}`}
+          preserveAspectRatio="none"
+        >
           {gaps.map((g, i) => (
             <g key={`gap-${i}`} class="hazard-gap level-unknown">
               <rect class="cell" x={g.x} y={0} width={g.width} height={LANE_HEIGHT} />

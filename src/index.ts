@@ -2,25 +2,24 @@
  * The Signal K plugin: settings → Open-Meteo source, assessment store, routeAssessments provider, REST routes
  * and optional Freeboard notes. Nothing runs in the background: work happens only when an assessment is asked for.
  */
-import { readFileSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { Plugin, PluginRouter, ServerAPI } from '@signalk/server-api';
-import type { LatLon } from './core/types';
-import { loadBoatModels, modelSource, type BoatModels } from './plugin/boatModels';
-import { createFreeboardWriter, type FreeboardState } from './plugin/freeboard';
-import { createAssessmentProvider } from './plugin/resourceProvider';
-import { registerRoutes } from './plugin/router';
-import { readSignalKBoat } from './plugin/signalKBoat';
-import { createService, ServiceError, type AssessmentService } from './plugin/service';
-import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } from './plugin/settings';
-import { createStore, type AssessmentStore } from './plugin/store';
-import { createOpenMeteoSource } from './sources/openMeteo';
+import { readFileSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Plugin, PluginRouter, ServerAPI } from "@signalk/server-api";
+import type { LatLon } from "./core/types";
+import { loadBoatModels, modelSource, type BoatModels } from "./plugin/boatModels";
+import { createFreeboardWriter, type FreeboardState } from "./plugin/freeboard";
+import { createAssessmentProvider } from "./plugin/resourceProvider";
+import { registerRoutes } from "./plugin/router";
+import { readSignalKBoat } from "./plugin/signalKBoat";
+import { createService, ServiceError, type AssessmentService } from "./plugin/service";
+import { settingsSchema, toAssessConfig, withDefaults, type PluginSettings } from "./plugin/settings";
+import { createStore, type AssessmentStore } from "./plugin/store";
+import { createOpenMeteoSource } from "./sources/openMeteo";
 
-const LENGTH_NOTE =
-  'Boat length is not in the settings or the model; Signal K design.length is read when you assess.';
+const LENGTH_NOTE = "Boat length is not in the settings or the model; Signal K design.length is read when you assess.";
 
-export const PLUGIN_ID = 'signalk-route-comfort';
+export const PLUGIN_ID = "signalk-route-comfort";
 
 /** Seams for tests; the server only ever passes app. */
 export interface PluginDeps {
@@ -39,15 +38,14 @@ interface Running {
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const isNotFound = (e: unknown): boolean =>
-  (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT') || /not found/i.test(message(e));
+  (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT") || /not found/i.test(message(e));
 
 /** A Signal K route's line as LatLon[]: GeoJSON is [lon, lat]. Anything unusable is dropped; the core rejects a short route. */
 export function routePoints(route: unknown): LatLon[] {
-  const coords: unknown = (route as { feature?: { geometry?: { coordinates?: unknown } } } | null)?.feature?.geometry
-    ?.coordinates;
+  const coords: unknown = (route as { feature?: { geometry?: { coordinates?: unknown } } } | null)?.feature?.geometry?.coordinates;
   if (!Array.isArray(coords)) return [];
   return coords.flatMap((c: unknown) =>
-    Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [{ lat: c[1], lon: c[0] }] : [],
+    Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number" ? [{ lat: c[1], lon: c[0] }] : [],
   );
 }
 
@@ -56,7 +54,7 @@ function fileState(path: string): FreeboardState {
   return {
     async load() {
       try {
-        return JSON.parse(await readFile(path, 'utf8')) as Record<string, string[]>;
+        return JSON.parse(await readFile(path, "utf8")) as Record<string, string[]>;
       } catch {
         return {};
       }
@@ -75,10 +73,10 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
 
   // The model list is read once, at construction. If it can't be, the plugin runs with an empty list and says so at start.
   const noModels: BoatModels = loadBoatModels({ boats: [] });
-  const modelsPath = deps?.boatModelsPath ?? join(__dirname, '..', 'data', 'sailboats.json');
+  const modelsPath = deps?.boatModelsPath ?? join(__dirname, "..", "data", "sailboats.json");
   const loaded = ((): { models: BoatModels; problem: string | null } => {
     try {
-      return { models: loadBoatModels(JSON.parse(readFileSync(modelsPath, 'utf8'))), problem: null };
+      return { models: loadBoatModels(JSON.parse(readFileSync(modelsPath, "utf8"))), problem: null };
     } catch (e) {
       return {
         models: noModels,
@@ -89,7 +87,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
   const boatModels = loaded.models;
 
   const current = (): Running => {
-    if (running === undefined) throw new ServiceError(503, 'Route Comfort is not running');
+    if (running === undefined) throw new ServiceError(503, "Route Comfort is not running");
     return running;
   };
   // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
@@ -107,9 +105,9 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
 
   return {
     id: PLUGIN_ID,
-    name: 'Route Comfort',
+    name: "Route Comfort",
     description:
-      'Says what conditions on board will be like on each segment of a route, from wind and wave forecasts, with safety hazards kept apart from discomfort, each by kind, and the reasons. Advisory only.',
+      "Says what conditions on board will be like on each segment of a route, from wind and wave forecasts, with safety hazards kept apart from discomfort, each by kind, and the reasons. Advisory only.",
     schema: settingsSchema(boatModels.names),
 
     start(options: unknown) {
@@ -118,9 +116,9 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
 
       let polarText: string | null = null;
       const polarPath = settings.boat.polarPath;
-      if (polarPath !== undefined && polarPath !== '') {
+      if (polarPath !== undefined && polarPath !== "") {
         try {
-          polarText = readFileSync(polarPath, 'utf8');
+          polarText = readFileSync(polarPath, "utf8");
         } catch (e) {
           problems.push(`Polar file ${polarPath} could not be read (${message(e)}). Using the fallback speed.`);
         }
@@ -132,7 +130,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       const lengthFromSettingsOrModel = settings.boat.loaM !== undefined || chosen.model?.fields.loaM !== undefined;
       const startSources = {
         ...chosen,
-        signalK: lengthFromSettingsOrModel ? {} : { loaM: { value: 1, path: 'design.length' } },
+        signalK: lengthFromSettingsOrModel ? {} : { loaM: { value: 1, path: "design.length" } },
       };
       try {
         problems.push(...toAssessConfig(settings, polarText, startSources).warnings);
@@ -142,7 +140,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       const notes = lengthFromSettingsOrModel ? [] : [LENGTH_NOTE];
 
       const dataDir = app.getDataDirPath();
-      const assessments = createStore(join(dataDir, 'assessments'));
+      const assessments = createStore(join(dataDir, "assessments"));
       const source = createOpenMeteoSource({
         fetch: deps?.fetch ?? globalThis.fetch,
         now,
@@ -154,7 +152,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
           set: (type, id, value) => app.resourcesApi.setResource(type, id, value),
           delete: (type, id) => app.resourcesApi.deleteResource(type, id),
         },
-        fileState(join(dataDir, 'freeboard.json')),
+        fileState(join(dataDir, "freeboard.json")),
       );
 
       running = {
@@ -164,13 +162,13 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
           async getRoute(id) {
             let route: unknown;
             try {
-              route = await app.resourcesApi.getResource('routes', id);
+              route = await app.resourcesApi.getResource("routes", id);
             } catch (e) {
               if (isNotFound(e)) return undefined;
               throw e;
             }
             const name = (route as { name?: unknown }).name;
-            return { name: typeof name === 'string' ? name : null, points: routePoints(route) };
+            return { name: typeof name === "string" ? name : null, points: routePoints(route) };
           },
           source,
           store: assessments,
@@ -187,9 +185,10 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
       };
       app.registerResourceProvider(createAssessmentProvider(store));
 
-      if (problems.length > 0) app.setPluginError(problems.join(' '));
-      else app.setPluginStatus(
-          `Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).${notes.map((n) => ` ${n}`).join('')}`,
+      if (problems.length > 0) app.setPluginError(problems.join(" "));
+      else
+        app.setPluginStatus(
+          `Ready. Forecasts from Open-Meteo (${settings.windModel} wind, MeteoFrance waves).${notes.map((n) => ` ${n}`).join("")}`,
         );
     },
 

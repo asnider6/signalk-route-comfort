@@ -1,5 +1,5 @@
-import type { PluginRouter } from '@signalk/server-api';
-import express from 'express';
+import type { PluginRouter } from "@signalk/server-api";
+import express from "express";
 
 /** An express router standing in for Signal K's PluginRouter; records the access level of each route. */
 export function pluginRouter(levels: string[] = []): PluginRouter {
@@ -11,7 +11,11 @@ export function pluginRouter(levels: string[] = []): PluginRouter {
         post: (path: string, ...h: express.RequestHandler[]) => (levels.push(`POST ${path} ${level}`), router.post(path, ...h), scoped),
         put: () => scoped,
         patch: () => scoped,
-        delete: (path: string, ...h: express.RequestHandler[]) => (levels.push(`DELETE ${path} ${level}`), router.delete(path, ...h), scoped),
+        delete: (path: string, ...h: express.RequestHandler[]) => (
+          levels.push(`DELETE ${path} ${level}`),
+          router.delete(path, ...h),
+          scoped
+        ),
       };
       return scoped;
     },

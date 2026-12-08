@@ -1,4 +1,4 @@
-import type { ServerAPI } from '@signalk/server-api';
+import type { ServerAPI } from "@signalk/server-api";
 
 /**
  * A ServerAPI stand-in for tests. Only the members a test supplies exist;
@@ -16,7 +16,7 @@ export function fakeApp(overrides: Partial<ServerAPI> = {}): ServerAPI {
   };
   return new Proxy(base, {
     get(target, prop, receiver) {
-      if (prop in target || typeof prop === 'symbol' || prop === 'then') {
+      if (prop in target || typeof prop === "symbol" || prop === "then") {
         return Reflect.get(target, prop, receiver) as unknown;
       }
       throw new Error(`fakeApp: plugin used app.${prop}, which this test did not provide`);

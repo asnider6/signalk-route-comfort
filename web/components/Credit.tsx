@@ -1,4 +1,4 @@
-import { creditParts } from '../view';
+import { creditParts } from "../view";
 
 export interface CreditProps {
   /** The forecast models the assessment used. */

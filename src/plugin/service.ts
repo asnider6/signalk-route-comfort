@@ -2,14 +2,14 @@
  * Runs one assessment end to end: route → segments → forecast for every midpoint over
  * [earliest departure, latest departure + maxPassageHours] → assessRoute → stored document.
  */
-import { randomUUID } from 'node:crypto';
-import { assessRoute } from '../core/assess';
-import { distanceM } from '../core/geo';
-import { RouteError, segmentRoute } from '../core/segment';
-import { resolveThresholds, type Preset } from '../core/thresholds';
-import type { LatLon } from '../core/types';
-import type { ForecastMeta, SeaStateSource } from '../sources/SeaStateSource';
-import type { FreeboardWriter } from './freeboard';
+import { randomUUID } from "node:crypto";
+import { assessRoute } from "../core/assess";
+import { distanceM } from "../core/geo";
+import { RouteError, segmentRoute } from "../core/segment";
+import { resolveThresholds, type Preset } from "../core/thresholds";
+import type { LatLon } from "../core/types";
+import type { ForecastMeta, SeaStateSource } from "../sources/SeaStateSource";
+import type { FreeboardWriter } from "./freeboard";
 import {
   MAX_DEPARTURES,
   overridesToSi,
@@ -18,17 +18,17 @@ import {
   type BoatSourcesRead,
   type PluginSettings,
   type UserThresholds,
-} from './settings';
-import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from './store';
+} from "./settings";
+import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from "./store";
 
 const HOUR_MS = 3_600_000;
 /** Segments per route: about 1000 nm at the default 5 nm segments, and a fair day's work for a Pi. */
 export const MAX_SEGMENTS = 1000;
-const PRESETS: readonly string[] = ['conservative', 'moderate', 'bold'];
+const PRESETS: readonly string[] = ["conservative", "moderate", "bold"];
 
 /** An error with the HTTP status the REST layer should answer with. */
 export class ServiceError extends Error {
-  override name = 'ServiceError';
+  override name = "ServiceError";
   constructor(
     readonly status: 400 | 404 | 429 | 500 | 502 | 503,
     message: string,
@@ -77,25 +77,22 @@ const fmtRun = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)
 export function advisoryText(meta: ForecastMeta): string {
   const runs = meta.runs.map((r) => {
     if (r.runTime === null) return `${r.model} (run time unknown)`;
-    return `${r.model} run ${r.approximate ? 'about ' : ''}${fmtRun(r.runTime)}`;
+    return `${r.model} run ${r.approximate ? "about " : ""}${fmtRun(r.runTime)}`;
   });
-  return (
-    `Advisory only. Based on the ${meta.provider} forecast: ${runs.join(', ')}. ` +
-    'Thresholds are provisional rules of thumb.'
-  );
+  return `Advisory only. Based on the ${meta.provider} forecast: ${runs.join(", ")}. ` + "Thresholds are provisional rules of thumb.";
 }
 
 function departureTimes(req: AssessRequest, settings: PluginSettings, nowMs: number): number[] {
   const given: unknown = req.departures;
   if (given === undefined) return settings.departureOffsetsHours.map((h) => nowMs + h * HOUR_MS);
   if (!Array.isArray(given) || given.length === 0) {
-    throw new ServiceError(400, 'departures must be a non-empty list of ISO 8601 times');
+    throw new ServiceError(400, "departures must be a non-empty list of ISO 8601 times");
   }
   if (given.length > MAX_DEPARTURES) {
     throw new ServiceError(400, `at most ${MAX_DEPARTURES} departures at a time, got ${given.length}`);
   }
   return given.map((d: unknown) => {
-    const ms = typeof d === 'string' ? Date.parse(d) : Number.NaN;
+    const ms = typeof d === "string" ? Date.parse(d) : Number.NaN;
     if (!Number.isFinite(ms)) throw new ServiceError(400, `departure ${JSON.stringify(d)} is not an ISO 8601 time`);
     return ms;
   });
@@ -119,7 +116,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
   return {
     async assess(req) {
-      if (busy) throw new ServiceError(429, 'An assessment is already running; try again when it finishes');
+      if (busy) throw new ServiceError(429, "An assessment is already running; try again when it finishes");
       busy = true;
       try {
         return await assessOne(req);
@@ -130,7 +127,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     async showOnChart(assessmentId, departureIso) {
       if (!deps.settings().writeFreeboard) {
-        throw new ServiceError(400, 'Drawing on the chart is turned off in the plugin settings');
+        throw new ServiceError(400, "Drawing on the chart is turned off in the plugin settings");
       }
       const assessment = await deps.store.get(assessmentId);
       if (assessment === undefined) throw new ServiceError(404, `No assessment "${assessmentId}"`);
@@ -149,7 +146,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
   async function assessOne(req: AssessRequest): Promise<Assessment> {
     const routeId: unknown = (req as Partial<AssessRequest> | null)?.routeId;
-    if (typeof routeId !== 'string' || routeId === '') throw new ServiceError(400, 'routeId is required');
+    if (typeof routeId !== "string" || routeId === "") throw new ServiceError(400, "routeId is required");
 
     // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
@@ -161,14 +158,11 @@ export function createService(deps: ServiceDeps): AssessmentService {
     }
 
     const preset: unknown = req.tolerance?.preset ?? settings.tolerance.preset;
-    if (typeof preset !== 'string' || !PRESETS.includes(preset)) {
-      throw new ServiceError(
-        400,
-        `tolerance.preset must be one of ${PRESETS.join(', ')}, got ${JSON.stringify(preset)}`,
-      );
+    if (typeof preset !== "string" || !PRESETS.includes(preset)) {
+      throw new ServiceError(400, `tolerance.preset must be one of ${PRESETS.join(", ")}, got ${JSON.stringify(preset)}`);
     }
     const requested: unknown = req.tolerance?.overrides;
-    if (requested !== undefined && (typeof requested !== 'object' || requested === null || Array.isArray(requested))) {
+    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested))) {
       throw new ServiceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
     }
     let overrides: ReturnType<typeof overridesToSi>;
@@ -195,8 +189,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
       const nm = Number((config.segmentMaxLengthM / 1852).toFixed(2));
       throw new ServiceError(
         400,
-        `Route needs ${count} segments at ${nm} nm; at most ${MAX_SEGMENTS}. ` +
-          'Split the route, or use longer segments (segmentMaxNm).',
+        `Route needs ${count} segments at ${nm} nm; at most ${MAX_SEGMENTS}. ` + "Split the route, or use longer segments (segmentMaxNm).",
       );
     }
 
@@ -208,7 +201,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
       throw e;
     }
 
-    let grid: Awaited<ReturnType<SeaStateSource['prepare']>>;
+    let grid: Awaited<ReturnType<SeaStateSource["prepare"]>>;
     try {
       grid = await deps.source.prepare(mids, {
         startMs: Math.min(...departuresMs),

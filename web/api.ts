@@ -2,7 +2,7 @@
  * The web app's only side effects: HTTP calls to the Signal K server and this plugin.
  * fetch is passed in, so the page and the tests share one implementation.
  */
-import type { Assessment } from '../src/plugin/store';
+import type { Assessment } from "../src/plugin/store";
 
 export interface RouteChoice {
   readonly id: string;
@@ -31,18 +31,18 @@ export interface Api {
   clearChart(routeId: string): Promise<void>;
 }
 
-const PLUGIN = '/plugins/signalk-route-comfort';
-const ROUTES = '/signalk/v2/api/resources/routes';
-const SIGN_IN = 'Sign in to the Signal K server with read/write access to run an assessment.';
+const PLUGIN = "/plugins/signalk-route-comfort";
+const ROUTES = "/signalk/v2/api/resources/routes";
+const SIGN_IN = "Sign in to the Signal K server with read/write access to run an assessment.";
 
 const errorText = (body: unknown): string | undefined => {
   const error = (body as { error?: unknown } | null)?.error;
-  return typeof error === 'string' && error !== '' ? error : undefined;
+  return typeof error === "string" && error !== "" ? error : undefined;
 };
 
 export function createApi(fetchFn: typeof fetch): Api {
   async function request(url: string, init?: RequestInit): Promise<unknown> {
-    const res = await fetchFn(url, { credentials: 'same-origin', ...init });
+    const res = await fetchFn(url, { credentials: "same-origin", ...init });
     const body: unknown = await res.json().catch(() => undefined);
     if (res.ok) return body;
     if (res.status === 401 || res.status === 403) throw new Error(SIGN_IN);
@@ -53,13 +53,13 @@ export function createApi(fetchFn: typeof fetch): Api {
     async listRoutes() {
       const routes = (await request(ROUTES)) as Record<string, { name?: unknown }> | null;
       return Object.entries(routes ?? {})
-        .map(([id, r]) => ({ id, name: typeof r.name === 'string' && r.name !== '' ? r.name : id }))
+        .map(([id, r]) => ({ id, name: typeof r.name === "string" && r.name !== "" ? r.name : id }))
         .sort((x, y) => x.name.localeCompare(y.name));
     },
     async assess(body) {
       const res = (await request(`${PLUGIN}/assess`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       })) as { assessment: Assessment };
       return res.assessment;
@@ -73,13 +73,13 @@ export function createApi(fetchFn: typeof fetch): Api {
     },
     async showOnChart(assessmentId, departureIso) {
       await request(`${PLUGIN}/assessments/${encodeURIComponent(assessmentId)}/chart`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ departure: departureIso }),
       });
     },
     async clearChart(routeId) {
-      await request(`${PLUGIN}/chart/${encodeURIComponent(routeId)}`, { method: 'DELETE' });
+      await request(`${PLUGIN}/chart/${encodeURIComponent(routeId)}`, { method: "DELETE" });
     },
   };
 }

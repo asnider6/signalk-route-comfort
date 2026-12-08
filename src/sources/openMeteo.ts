@@ -2,21 +2,21 @@
  * Open-Meteo sea-state source.
  * Fetches per 0.25° cell, converts to SI and radians, and answers lookups by linear interpolation in time.
  */
-import { interpolateAngleRad, wrap2Pi } from '../core/angles';
-import type { ConditionsLookup, LatLon, PointConditions, WaveKind, WaveSystem } from '../core/types';
-import { degToRad } from '../core/units';
-import { isValidWaveSystem } from '../core/waves';
-import { TtlCache } from './cache';
-import type { ForecastGrid, ModelRun, SeaStateSource } from './SeaStateSource';
+import { interpolateAngleRad, wrap2Pi } from "../core/angles";
+import type { ConditionsLookup, LatLon, PointConditions, WaveKind, WaveSystem } from "../core/types";
+import { degToRad } from "../core/units";
+import { isValidWaveSystem } from "../core/waves";
+import { TtlCache } from "./cache";
+import type { ForecastGrid, ModelRun, SeaStateSource } from "./SeaStateSource";
 
-const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
-const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const MARINE_URL = "https://marine-api.open-meteo.com/v1/marine";
+const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const metaUrl = (model: string): string => `https://api.open-meteo.com/data/${model}/static/meta.json`;
 
-export const WAVE_MODEL = 'meteofrance_wave';
-export const DEFAULT_WIND_MODEL = 'gfs_seamless';
+export const WAVE_MODEL = "meteofrance_wave";
+export const DEFAULT_WIND_MODEL = "gfs_seamless";
 /** Blends have no meta.json of their own; report their main component's run, marked approximate. */
-const WIND_META: Record<string, string> = { gfs_seamless: 'ncep_gfs013' };
+const WIND_META: Record<string, string> = { gfs_seamless: "ncep_gfs013" };
 
 const CELL_DEG = 0.25;
 const DAY_MS = 86_400_000;
@@ -25,13 +25,13 @@ const MARINE_MAX_DAYS = 8;
 const BATCH = 50;
 
 const PARTITIONS: readonly [WaveKind, string][] = [
-  ['windSea', 'wind_wave'],
-  ['primarySwell', 'swell_wave'],
-  ['secondarySwell', 'secondary_swell_wave'],
-  ['tertiarySwell', 'tertiary_swell_wave'],
+  ["windSea", "wind_wave"],
+  ["primarySwell", "swell_wave"],
+  ["secondarySwell", "secondary_swell_wave"],
+  ["tertiarySwell", "tertiary_swell_wave"],
 ];
-const MARINE_VARS = ['wave_height', ...PARTITIONS.flatMap(([, p]) => [`${p}_height`, `${p}_period`, `${p}_direction`])];
-const WIND_VARS = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'];
+const MARINE_VARS = ["wave_height", ...PARTITIONS.flatMap(([, p]) => [`${p}_height`, `${p}_period`, `${p}_direction`])];
+const WIND_VARS = ["wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"];
 
 interface Hour {
   twsMps: number | null;
@@ -68,8 +68,8 @@ export function cellKey(pos: LatLon): string {
 type Hourly = Record<string, unknown>;
 
 function hourlyOf(loc: unknown, label: string): Hourly {
-  const hourly = typeof loc === 'object' && loc !== null ? (loc as { hourly?: unknown }).hourly : undefined;
-  if (typeof hourly !== 'object' || hourly === null) throw new Error(`Open-Meteo ${label}: response has no hourly data`);
+  const hourly = typeof loc === "object" && loc !== null ? (loc as { hourly?: unknown }).hourly : undefined;
+  if (typeof hourly !== "object" || hourly === null) throw new Error(`Open-Meteo ${label}: response has no hourly data`);
   return hourly as Hourly;
 }
 
@@ -79,27 +79,27 @@ function column(h: Hourly, name: string, n: number): (number | null)[] {
   const values: unknown[] = Array.isArray(raw) ? raw : [];
   return Array.from({ length: n }, (_, i) => {
     const v = values[i];
-    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
   });
 }
 
 function times(h: Hourly, label: string): number[] {
-  const t = column(h, 'time', Array.isArray(h.time) ? h.time.length : 0);
+  const t = column(h, "time", Array.isArray(h.time) ? h.time.length : 0);
   if (t.length === 0 || t.some((x) => x === null)) throw new Error(`Open-Meteo ${label}: missing or bad time column`);
   return t.map((x) => (x ?? 0) * 1000);
 }
 
-function parseMarine(h: Hourly): Map<number, Pick<Hour, 'combinedHsM' | 'waves'>> {
-  const t = times(h, 'marine');
+function parseMarine(h: Hourly): Map<number, Pick<Hour, "combinedHsM" | "waves">> {
+  const t = times(h, "marine");
   const n = t.length;
-  const combined = column(h, 'wave_height', n);
+  const combined = column(h, "wave_height", n);
   const cols = PARTITIONS.map(([kind, p]) => ({
     kind,
     height: column(h, `${p}_height`, n),
     period: column(h, `${p}_period`, n),
     dir: column(h, `${p}_direction`, n),
   }));
-  const out = new Map<number, Pick<Hour, 'combinedHsM' | 'waves'>>();
+  const out = new Map<number, Pick<Hour, "combinedHsM" | "waves">>();
   t.forEach((ms, i) => {
     const any = cols.some((c) => c.height[i] !== null || c.period[i] !== null || c.dir[i] !== null);
     let waves: WaveSystem[] | null = null;
@@ -118,11 +118,11 @@ function parseMarine(h: Hourly): Map<number, Pick<Hour, 'combinedHsM' | 'waves'>
   return out;
 }
 
-function parseWind(h: Hourly): Map<number, Pick<Hour, 'twsMps' | 'twdRad' | 'gustMps'>> {
-  const t = times(h, 'forecast');
+function parseWind(h: Hourly): Map<number, Pick<Hour, "twsMps" | "twdRad" | "gustMps">> {
+  const t = times(h, "forecast");
   const n = t.length;
   const [speed, dir, gust] = WIND_VARS.map((v) => column(h, v, n));
-  const out = new Map<number, Pick<Hour, 'twsMps' | 'twdRad' | 'gustMps'>>();
+  const out = new Map<number, Pick<Hour, "twsMps" | "twdRad" | "gustMps">>();
   t.forEach((ms, i) => {
     const d = dir?.[i] ?? null;
     out.set(ms, {
@@ -224,8 +224,8 @@ export interface OpenMeteoDeps {
 export const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Fallback for the combined height only, where MeteoFrance has no wave data. */
-const FALLBACK_MODEL = 'ecmwf_wam025';
-const FALLBACK_LABEL = 'ECMWF WAM';
+const FALLBACK_MODEL = "ecmwf_wam025";
+const FALLBACK_LABEL = "ECMWF WAM";
 const HOUR_MS = 3_600_000;
 
 async function getJson(f: typeof fetch, url: string, label: string, timeoutMs: number): Promise<unknown> {
@@ -243,10 +243,10 @@ async function getJson(f: typeof fetch, url: string, label: string, timeoutMs: n
     throw failed(e);
   }
   if (!res.ok) {
-    let reason = '';
+    let reason = "";
     try {
       const body = (await res.json()) as { reason?: unknown };
-      if (typeof body.reason === 'string') reason = `: ${body.reason}`;
+      if (typeof body.reason === "string") reason = `: ${body.reason}`;
     } catch {
       // The status alone is enough.
     }
@@ -292,24 +292,23 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
         last_run_initialisation_time?: unknown;
       };
       const t = meta.last_run_initialisation_time;
-      return typeof t === 'number' && Number.isFinite(t) ? new Date(t * 1000).toISOString() : null;
+      return typeof t === "number" && Number.isFinite(t) ? new Date(t * 1000).toISOString() : null;
     } catch {
       return null; // Unknown, never guessed.
     }
   }
 
   const query = (pts: LatLon[], days: number): string =>
-    `latitude=${pts.map((p) => p.lat.toFixed(2)).join(',')}&longitude=${pts.map((p) => p.lon.toFixed(2)).join(',')}` +
+    `latitude=${pts.map((p) => p.lat.toFixed(2)).join(",")}&longitude=${pts.map((p) => p.lon.toFixed(2)).join(",")}` +
     `&timezone=GMT&timeformat=unixtime&cell_selection=sea&forecast_days=${days}`;
 
   async function fetchBatch(pts: LatLon[], days: number): Promise<Series[]> {
-    const marineUrl = `${MARINE_URL}?${query(pts, days)}&hourly=${MARINE_VARS.join(',')}&models=${WAVE_MODEL}`;
+    const marineUrl = `${MARINE_URL}?${query(pts, days)}&hourly=${MARINE_VARS.join(",")}&models=${WAVE_MODEL}`;
     const windUrl =
-      `${FORECAST_URL}?${query(pts, days)}&hourly=${WIND_VARS.join(',')}` +
-      `&models=${encodeURIComponent(windModel)}&wind_speed_unit=ms`;
+      `${FORECAST_URL}?${query(pts, days)}&hourly=${WIND_VARS.join(",")}` + `&models=${encodeURIComponent(windModel)}&wind_speed_unit=ms`;
     const [marine, wind] = await Promise.all([
-      getJson(deps.fetch, marineUrl, 'marine', timeoutMs),
-      getJson(deps.fetch, windUrl, 'forecast', timeoutMs),
+      getJson(deps.fetch, marineUrl, "marine", timeoutMs),
+      getJson(deps.fetch, windUrl, "forecast", timeoutMs),
     ]);
     const m = asList(marine);
     const w = asList(wind);
@@ -317,9 +316,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       throw new Error(`Open-Meteo returned ${m.length}/${w.length} locations for ${pts.length} requested`);
     }
     const fetchedAtMs = deps.now();
-    return pts.map((_, i) =>
-      merge(parseMarine(hourlyOf(m[i], 'marine')), parseWind(hourlyOf(w[i], 'forecast')), fetchedAtMs),
-    );
+    return pts.map((_, i) => merge(parseMarine(hourlyOf(m[i], "marine")), parseWind(hourlyOf(w[i], "forecast")), fetchedAtMs));
   }
 
   /**
@@ -338,7 +335,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       needs.forEach((i, j) => {
         const h = hourlyOf(list[j], FALLBACK_LABEL);
         const t = times(h, FALLBACK_LABEL);
-        const hs = column(h, 'wave_height', t.length);
+        const hs = column(h, "wave_height", t.length);
         const byTime = new Map(t.map((ms, k) => [ms, hs[k] ?? null]));
         const s = series[i];
         s?.timesMs.forEach((ms, k) => {
@@ -428,7 +425,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       return {
         lookup,
         meta: {
-          provider: 'Open-Meteo',
+          provider: "Open-Meteo",
           models,
           runs,
           runTime: known.some((r) => r === null) ? null : ([...(known as string[])].sort()[0] ?? null),
@@ -438,4 +435,3 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
     },
   };
 }
-

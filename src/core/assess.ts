@@ -55,12 +55,7 @@ const reportSegment = (ts: TimedSegment, config: AssessConfig): SegmentReport =>
   return { ...base, twsMps: c.twsMps, twdRad: c.twdRad, gustMps: c.gustMps, options, recommended: chooseOption(options) };
 };
 
-export function assessRoute(
-  points: LatLon[],
-  departuresMs: number[],
-  config: AssessConfig,
-  lookup: ConditionsLookup,
-): RouteAssessment {
+export function assessRoute(points: LatLon[], departuresMs: number[], config: AssessConfig, lookup: ConditionsLookup): RouteAssessment {
   const segments = segmentRoute(points, config.segmentMaxLengthM);
   const reports = departuresMs.map((departureMs) => {
     const required = buildTimeline(segments, departureMs, lookup, config.sailing).map((ts) => reportSegment(ts, config));

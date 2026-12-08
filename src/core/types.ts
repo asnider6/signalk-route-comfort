@@ -7,7 +7,7 @@ export interface LatLon {
   lon: number;
 }
 
-export type WaveKind = 'windSea' | 'primarySwell' | 'secondarySwell' | 'tertiarySwell';
+export type WaveKind = "windSea" | "primarySwell" | "secondarySwell" | "tertiarySwell";
 
 export interface WaveSystem {
   kind: WaveKind;

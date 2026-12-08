@@ -37,7 +37,10 @@ describe("chooseOption", () => {
 
   it("with equal worst severity, prefers fewer hazards", () => {
     expect(
-      chooseOption([rated({ hazards: [hazard("caution"), hazard("caution", "broaching")] }), rated({ hazards: [hazard("caution")], tack: "port" })]),
+      chooseOption([
+        rated({ hazards: [hazard("caution"), hazard("caution", "broaching")] }),
+        rated({ hazards: [hazard("caution")], tack: "port" }),
+      ]),
     ).toBe(1);
   });
 
@@ -77,7 +80,13 @@ describe("isForecastGap", () => {
   });
 
   it("is false when one kind is known", () => {
-    expect(isForecastGap(segment(0, { options: [rated({ levels: { seasickness: "unknown", slamming: "unknown", roll: "unknown", confusedSea: "unknown" } })] }))).toBe(false);
+    expect(
+      isForecastGap(
+        segment(0, {
+          options: [rated({ levels: { seasickness: "unknown", slamming: "unknown", roll: "unknown", confusedSea: "unknown" } })],
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("is false for a segment with a hazard, even with every kind unknown", () => {
@@ -135,7 +144,11 @@ describe("withCarriedSail", () => {
 describe("scheduleSegments", () => {
   it("knows the wind on a segment with wind but no wave forecast", () => {
     const input = quietInput();
-    const windOnly = assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } }, MODERATE, defaultSailPlanConfig());
+    const windOnly = assessOption(
+      { ...input, conditions: { ...input.conditions, waves: null, combinedHsM: null } },
+      MODERATE,
+      defaultSailPlanConfig(),
+    );
     const [s] = scheduleSegments([segment(0, { options: [windOnly] })]);
     expect(s).toMatchObject({ sailing: true, windKnown: true, required: 0 });
   });
@@ -144,7 +157,11 @@ describe("scheduleSegments", () => {
 describe("scheduleSegments windPhrase", () => {
   const at = (twsKn: number, twdRad: number) => {
     const input = quietInput({ twaRad: twdRad });
-    return assessOption({ ...input, conditions: { ...input.conditions, twsMps: knToMps(twsKn), twdRad } }, MODERATE, defaultSailPlanConfig());
+    return assessOption(
+      { ...input, conditions: { ...input.conditions, twsMps: knToMps(twsKn), twdRad } },
+      MODERATE,
+      defaultSailPlanConfig(),
+    );
   };
 
   it("gives the apparent wind to windward and the true wind downwind, as the sail rule reads them", () => {

@@ -21,7 +21,8 @@ export const quietInput = (option: Partial<SailedOption> = {}): RecordInput => (
   night: false,
 });
 
-export const quiet = (option: Partial<SailedOption> = {}): AssessedOption => assessOption(quietInput(option), MODERATE, defaultSailPlanConfig());
+export const quiet = (option: Partial<SailedOption> = {}): AssessedOption =>
+  assessOption(quietInput(option), MODERATE, defaultSailPlanConfig());
 
 /** Wind but no wave data at all (no marine cell near the coast): only the wind checks can run. */
 export const windOnly = (option: Partial<SailedOption> = {}): AssessedOption => {
@@ -63,17 +64,13 @@ export const rated = (over: {
   };
 };
 
-
 export const HOUR_MS = 3600_000;
 export const NOON = Date.UTC(2026, 5, 1, 19, 0, 0);
 
 const POS = { lat: 47.6, lon: -122.4 };
 
 /** A segment of `hours` hours starting at `index` hours after NOON, recommending its first option. */
-export const segment = (
-  index: number,
-  over: Partial<SegmentReport> & { readonly hours?: number } = {},
-): SegmentReport => {
+export const segment = (index: number, over: Partial<SegmentReport> & { readonly hours?: number } = {}): SegmentReport => {
   const { hours = 1, ...rest } = over;
   return {
     index,

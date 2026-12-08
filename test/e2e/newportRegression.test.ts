@@ -37,9 +37,7 @@ const configFor = (boat: BoatProfile): AssessConfig => ({
 
 /** Each departure carries its own recorded forecast, so assess them one at a time. */
 const assessDepartures = (boat: BoatProfile) =>
-  fixture.departuresMs.map(
-    (ms, i) => assessRoute([...fixture.routePoints], [ms], configFor(boat), fixture.lookupFor(i)).departures[0],
-  );
+  fixture.departuresMs.map((ms, i) => assessRoute([...fixture.routePoints], [ms], configFor(boat), fixture.lookupFor(i)).departures[0]);
 
 const findings = (boat: BoatProfile) => assessDepartures(boat)[FINDINGS_RUN];
 const chosen = (s: NonNullable<ReturnType<typeof findings>>["segments"][number]) => s.options[s.recommended];
@@ -141,8 +139,7 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   it("no sail change falls inside an unknown stretch", () => {
     const plan = run?.sailPlan;
     expect(plan).toBeDefined();
-    const inside = (i: number): boolean =>
-      (plan?.unknown ?? []).some((u) => i >= u.firstSegment && i <= u.lastSegment);
+    const inside = (i: number): boolean => (plan?.unknown ?? []).some((u) => i >= u.firstSegment && i <= u.lastSegment);
     for (const c of plan?.changes ?? []) {
       expect(inside(c.segmentIndex), `change at segment ${c.segmentIndex + 1}`).toBe(false);
       if (c.suggestedSegmentIndex !== null) expect(inside(c.suggestedSegmentIndex)).toBe(false);
@@ -186,7 +183,12 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
   });
 
   it("has no ranking", () => {
-    const whole = assessRoute([...fixture.routePoints], [...fixture.departuresMs], configFor(PS37_PROFILE), fixture.lookupFor(FINDINGS_RUN));
+    const whole = assessRoute(
+      [...fixture.routePoints],
+      [...fixture.departuresMs],
+      configFor(PS37_PROFILE),
+      fixture.lookupFor(FINDINGS_RUN),
+    );
     expect(Object.keys(whole)).toEqual(["departures"]);
     expect(whole.departures).toHaveLength(4);
   });
@@ -195,9 +197,7 @@ describe("Neah Bay to Newport, the recorded run (departure 3)", () => {
 describe("design category envelope", () => {
   const downwind = (boat: BoatProfile) => (findings(boat)?.segments ?? []).slice(41);
   const envelope = (boat: BoatProfile) =>
-    downwind(boat).filter((s) =>
-      (chosen(s)?.hazards ?? []).some((h) => h.kind === "outsideDesignEnvelope" && h.severity === "warning"),
-    );
+    downwind(boat).filter((s) => (chosen(s)?.hazards ?? []).some((h) => h.kind === "outsideDesignEnvelope" && h.severity === "warning"));
 
   it("category B warns outside the envelope somewhere in the downwind run", () => {
     expect(envelope(PS37_CAT_B).length).toBeGreaterThan(0);

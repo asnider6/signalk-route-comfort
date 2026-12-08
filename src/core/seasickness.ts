@@ -10,8 +10,7 @@
  * Pure: SI units (Hz, m, m/s², s), no I/O.
  */
 
-export const SEASICK_SOURCE =
-  "ISO 2631-1:1997 Annex D (motion sickness dose value, from O'Hanlon & McCauley 1974)";
+export const SEASICK_SOURCE = "ISO 2631-1:1997 Annex D (motion sickness dose value, from O'Hanlon & McCauley 1974)";
 
 /** Exposure the incidence is quoted for: 2 hours. */
 export const SEASICK_EXPOSURE_S = 7200;
@@ -20,8 +19,7 @@ type Complex = { readonly re: number; readonly im: number };
 
 const c = (re: number, im = 0): Complex => ({ re, im });
 const add = (a: Complex, b: Complex): Complex => c(a.re + b.re, a.im + b.im);
-const mul = (a: Complex, b: Complex): Complex =>
-  c(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+const mul = (a: Complex, b: Complex): Complex => c(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
 const div = (a: Complex, b: Complex): Complex => {
   const d = b.re * b.re + b.im * b.im;
   return c((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
@@ -73,11 +71,8 @@ export const wfWeight = (fHz: number): number => {
 };
 
 /** RMS vertical acceleration of a narrow-band sea: (2πf)² · Hs/4. */
-export const verticalAccelRmsMps2 = (hsM: number, encounterFreqHz: number): number =>
-  omega(encounterFreqHz) ** 2 * (hsM / 4);
+export const verticalAccelRmsMps2 = (hsM: number, encounterFreqHz: number): number => omega(encounterFreqHz) ** 2 * (hsM / 4);
 
 /** Percent of unadapted people who are seasick: MSDV/3, MSDV = a_w · √t. */
-export const seasickPct = (
-  weightedAccelRmsMps2: number,
-  exposureS: number = SEASICK_EXPOSURE_S,
-): number => (weightedAccelRmsMps2 * Math.sqrt(exposureS)) / 3;
+export const seasickPct = (weightedAccelRmsMps2: number, exposureS: number = SEASICK_EXPOSURE_S): number =>
+  (weightedAccelRmsMps2 * Math.sqrt(exposureS)) / 3;

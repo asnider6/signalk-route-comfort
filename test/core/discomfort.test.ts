@@ -17,32 +17,24 @@ import { degToRad, knToMps } from "../../src/core/units";
 import { PS37_PROFILE, record, sailFor, type RecordOverrides } from "../helpers/records";
 
 /** Rated with the sail the default plan requires, as the pipeline does before smoothing. */
-const rate = (r: ConditionsRecord, t: Thresholds): ReturnType<typeof evaluateDiscomfort> =>
-  evaluateDiscomfort(r, t, sailFor(r, t));
+const rate = (r: ConditionsRecord, t: Thresholds): ReturnType<typeof evaluateDiscomfort> => evaluateDiscomfort(r, t, sailFor(r, t));
 
-const wave = (
-  heightM: number,
-  periodS: number,
-  fromDeg: number,
-  kind: WaveKind = "primarySwell",
-): WaveSystem => ({ kind, heightM, periodS, fromRad: degToRad(fromDeg) });
+const wave = (heightM: number, periodS: number, fromDeg: number, kind: WaveKind = "primarySwell"): WaveSystem => ({
+  kind,
+  heightM,
+  periodS,
+  fromRad: degToRad(fromDeg),
+});
 
 /** Heading is 0, so 0° is ahead, 90° the beam, 180° astern. Wind from ahead by default. */
-const of = (kind: DiscomfortKind, over: RecordOverrides = {}): Discomfort =>
-  rate(record(over), MODERATE)[kind];
+const of = (kind: DiscomfortKind, over: RecordOverrides = {}): Discomfort => rate(record(over), MODERATE)[kind];
 
 const ROLL_S = PS37_PROFILE.rollPeriodS.value;
 const RUNNING: RecordOverrides["wind"] = { twsMps: 8, twdRad: Math.PI };
 
 describe("evaluateDiscomfort: shape", () => {
   it("has the five kinds in order, with labels and level ranks", () => {
-    expect(DISCOMFORT_KINDS).toEqual([
-      "seasickness",
-      "slamming",
-      "roll",
-      "heel",
-      "confusedSea",
-    ]);
+    expect(DISCOMFORT_KINDS).toEqual(["seasickness", "slamming", "roll", "heel", "confusedSea"]);
     expect(DISCOMFORT_LABEL.roll).toBe("rolling");
     expect(DISCOMFORT_LABEL.confusedSea).toBe("confused sea");
     expect(LEVEL_RANK).toEqual({
@@ -53,9 +45,7 @@ describe("evaluateDiscomfort: shape", () => {
       high: 3,
     });
     const set = rate(record(), MODERATE);
-    expect(DISCOMFORT_KINDS.map((k) => set[k].kind)).toEqual([
-      ...DISCOMFORT_KINDS,
-    ]);
+    expect(DISCOMFORT_KINDS.map((k) => set[k].kind)).toEqual([...DISCOMFORT_KINDS]);
   });
 
   it("gives every rated level a reason with numbers", () => {
@@ -66,9 +56,7 @@ describe("evaluateDiscomfort: shape", () => {
       }),
       MODERATE,
     );
-    const rated = DISCOMFORT_KINDS.map((k) => set[k]).filter(
-      (d) => d.level !== "none" && d.level !== "unknown",
-    );
+    const rated = DISCOMFORT_KINDS.map((k) => set[k]).filter((d) => d.level !== "none" && d.level !== "unknown");
     expect(rated.length).toBeGreaterThanOrEqual(3);
     rated.forEach((d) => {
       expect(d.reason).toMatch(/\d/);
@@ -93,9 +81,7 @@ describe("seasickness", () => {
 
   it("names the largest contributor with its numbers", () => {
     const d = of("seasickness", { waves: [wave(2.73, 10.3, 0)] });
-    expect(d.reason).toMatch(
-      /^About 8% of an unadapted crew seasick within 2 h/,
-    );
+    expect(d.reason).toMatch(/^About 8% of an unadapted crew seasick within 2 h/);
     expect(d.reason).toContain("2.7 m primary swell");
     expect(d.reason).toContain("Hz");
     expect(d.reason).toContain("m/s²");
@@ -142,12 +128,8 @@ describe("seasickness", () => {
   it("takes a value equal to the moderate or high threshold into that band", () => {
     const swell = [wave(2.73, 10.3, 0)];
     const pct = of("seasickness", { waves: swell }).pct ?? 0;
-    const at = (over: Partial<typeof MODERATE>) =>
-      rate(record({ waves: swell }), { ...MODERATE, ...over })
-        .seasickness.level;
-    expect(at({ seasickModeratePct: pct, seasickHighPct: 1000 })).toBe(
-      "moderate",
-    );
+    const at = (over: Partial<typeof MODERATE>) => rate(record({ waves: swell }), { ...MODERATE, ...over }).seasickness.level;
+    expect(at({ seasickModeratePct: pct, seasickHighPct: 1000 })).toBe("moderate");
     expect(at({ seasickHighPct: pct })).toBe("high");
   });
 
@@ -189,9 +171,7 @@ describe("seasickness", () => {
     expect(none.pct).toBeUndefined();
     const combined = of("seasickness", { waves: null, combinedHsM: 2.4 });
     expect(combined.level).toBe("unknown");
-    expect(combined.reason).toBe(
-      "2.4 m combined sea, direction and period unknown",
-    );
+    expect(combined.reason).toBe("2.4 m combined sea, direction and period unknown");
   });
 });
 
@@ -214,14 +194,10 @@ describe("slamming", () => {
   });
 
   it("counts bow seas but not beam seas", () => {
-    expect(of("slamming", { waves: [wave(1.4, 3.2, 55)] }).level).toBe(
-      "moderate",
-    );
+    expect(of("slamming", { waves: [wave(1.4, 3.2, 55)] }).level).toBe("moderate");
     const beam = of("slamming", { waves: [wave(1.8, 3.2, 90)] });
     expect(beam.level).toBe("none");
-    expect(beam.reason).toBe(
-      "No head or bow seas of a length that makes the bow slam",
-    );
+    expect(beam.reason).toBe("No head or bow seas of a length that makes the bow slam");
   });
 
   it("uses the worst system", () => {
@@ -257,9 +233,7 @@ describe("roll", () => {
     expect(of("roll", { waves: [beam(1.5 * ROLL_S)] }).level).toBe("none");
     const far = of("roll", { waves: [beam(2 * ROLL_S)] });
     expect(far.level).toBe("none");
-    expect(far.reason).toContain(
-      "No beam or quarter seas near the roll period",
-    );
+    expect(far.reason).toContain("No beam or quarter seas near the roll period");
   });
 
   it("ignores a head sea whose encounter period is the roll period", () => {
@@ -292,9 +266,7 @@ describe("roll", () => {
       waves: [wave(3, 10, 180)],
     });
     expect(d.level).toBe("unknown");
-    expect(d.reason).toBe(
-      "3 m primary swell astern; no wind forecast, so point of sail unknown",
-    );
+    expect(d.reason).toBe("3 m primary swell astern; no wind forecast, so point of sail unknown");
   });
 
   it("is none with no wind forecast when no big following sea could matter", () => {
@@ -308,15 +280,11 @@ describe("roll", () => {
 
   it("is none for the same swell when not on a run, or when small", () => {
     expect(of("roll", { waves: [wave(3, 10, 180)] }).level).toBe("none");
-    expect(
-      of("roll", { wind: RUNNING, waves: [wave(1.5, 10, 180)] }).level,
-    ).toBe("none");
+    expect(of("roll", { wind: RUNNING, waves: [wave(1.5, 10, 180)] }).level).toBe("none");
   });
 
   it("does not call a big beam sea rolly downwind", () => {
-    expect(of("roll", { wind: RUNNING, waves: [wave(3, 10, 90)] }).level).toBe(
-      "none",
-    );
+    expect(of("roll", { wind: RUNNING, waves: [wave(3, 10, 90)] }).level).toBe("none");
   });
 
   it("is unknown without a breakdown", () => {
@@ -441,9 +409,7 @@ describe("confused sea", () => {
     });
     expect(close.level).toBe("none");
     expect(close.reason).toContain("No two wave systems crossing");
-    expect(
-      of("confusedSea", { waves: [wave(1.6, 8, 0), wave(0.8, 6, 90)] }).level,
-    ).toBe("none");
+    expect(of("confusedSea", { waves: [wave(1.6, 8, 0), wave(0.8, 6, 90)] }).level).toBe("none");
   });
 
   it("is unknown without a breakdown", () => {

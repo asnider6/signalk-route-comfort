@@ -1,31 +1,31 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import type { LatLon } from '../../src/core/types';
-import { knToMps } from '../../src/core/units';
-import { createFreeboardWriter, type FreeboardWriter } from '../../src/plugin/freeboard';
-import { createService, ServiceError, type ServiceDeps } from '../../src/plugin/service';
-import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from '../../src/plugin/settings';
-import { createStore, SCHEMA_VERSION } from '../../src/plugin/store';
-import { createOpenMeteoSource } from '../../src/sources/openMeteo';
-import { fakeFetch, HOUR, T0, type FakeOptions } from '../helpers/openMeteoFake';
-import { assessment, departureOf, NOON_MS } from '../helpers/assessment';
-import { HOUR_MS, hazard, rated, segment } from '../helpers/reports';
-import { loadFixtureRoute } from '../helpers/routes';
-import { loadBoatModels } from '../../src/plugin/boatModels';
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { LatLon } from "../../src/core/types";
+import { knToMps } from "../../src/core/units";
+import { createFreeboardWriter, type FreeboardWriter } from "../../src/plugin/freeboard";
+import { createService, ServiceError, type ServiceDeps } from "../../src/plugin/service";
+import { DEFAULT_SETTINGS, withDefaults, type PluginSettings } from "../../src/plugin/settings";
+import { createStore, SCHEMA_VERSION } from "../../src/plugin/store";
+import { createOpenMeteoSource } from "../../src/sources/openMeteo";
+import { fakeFetch, HOUR, T0, type FakeOptions } from "../helpers/openMeteoFake";
+import { assessment, departureOf, NOON_MS } from "../helpers/assessment";
+import { HOUR_MS, hazard, rated, segment } from "../helpers/reports";
+import { loadFixtureRoute } from "../helpers/routes";
+import { loadBoatModels } from "../../src/plugin/boatModels";
 
 const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
-  puget: { name: 'Shilshole to Neah Bay', points: loadFixtureRoute('puget-sound') },
-  single: { name: 'One point', points: [{ lat: 47.68, lon: -122.41 }] },
+  puget: { name: "Shilshole to Neah Bay", points: loadFixtureRoute("puget-sound") },
+  single: { name: "One point", points: [{ lat: 47.68, lon: -122.41 }] },
 };
 /** Defaults, plus the one thing a boat must give: its length. */
 const SETTINGS = withDefaults({ boat: { loaM: 11.25 } });
-const POLAR = readFileSync(join(__dirname, '../fixtures/polars/test.csv'), 'utf8');
+const POLAR = readFileSync(join(__dirname, "../fixtures/polars/test.csv"), "utf8");
 
 function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings: PluginSettings = SETTINGS) {
   const now = (): number => T0;
-  const store = createStore(mkdtempSync(join(tmpdir(), 'route-comfort-')));
+  const store = createStore(mkdtempSync(join(tmpdir(), "route-comfort-")));
   const source = createOpenMeteoSource({ fetch: fakeFetch({ now, ...fake }).fetch, now, cacheMinutes: 60 });
   const service = createService({
     freeboard: { write: () => Promise.resolve(), clear: () => Promise.resolve() },
@@ -48,194 +48,198 @@ async function failure(p: Promise<unknown>): Promise<ServiceError> {
     if (e instanceof ServiceError) return e;
     throw e;
   }
-  throw new Error('expected a ServiceError');
+  throw new Error("expected a ServiceError");
 }
 
-describe('createService.assess', () => {
-  it('assesses a route at the default departures and stores the result', async () => {
+describe("createService.assess", () => {
+  it("assesses a route at the default departures and stores the result", async () => {
     const { service, store } = setup();
-    const a = await service.assess({ routeId: 'puget' });
+    const a = await service.assess({ routeId: "puget" });
     expect(await store.get(a.id)).toEqual(a);
-    expect(a.routeName).toBe('Shilshole to Neah Bay');
+    expect(a.routeName).toBe("Shilshole to Neah Bay");
     expect(a.inputs.departures).toEqual([0, 6, 12, 24].map((h) => new Date(T0 + h * HOUR).toISOString()));
     expect(a.departures).toHaveLength(4);
     expect(a.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
-    expect(a.boat.draftM.provenance.kind).toBe('estimated');
+    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: "entered" } });
+    expect(a.boat.draftM.provenance.kind).toBe("estimated");
     expect(a.departures).toHaveLength(4);
     for (const d of a.departures) {
-      expect(['Hazard: warning', 'Hazard: caution', 'No hazards found', 'No forecast to assess', 'Nothing to assess']).toContain(
+      expect(["Hazard: warning", "Hazard: caution", "No hazards found", "No forecast to assess", "Nothing to assess"]).toContain(
         d.status.safetyLabel,
       );
     }
-    expect(a).not.toHaveProperty('ranking');
-    expect(a.forecast.provider).toBe('Open-Meteo');
-    expect(a.forecast.models).toContain('meteofrance_wave');
+    expect(a).not.toHaveProperty("ranking");
+    expect(a.forecast.provider).toBe("Open-Meteo");
+    expect(a.forecast.models).toContain("meteofrance_wave");
     expect(a.createdAt).toBe(new Date(T0).toISOString());
     expect(a.warnings).toEqual([]);
   });
 
-  it('stores a sail plan with every departure', async () => {
+  it("stores a sail plan with every departure", async () => {
     const { service, store } = setup();
-    const a = await service.assess({ routeId: 'puget' });
+    const a = await service.assess({ routeId: "puget" });
     const stored = await store.get(a.id);
     expect(stored?.departures.length).toBeGreaterThan(0);
     for (const d of stored?.departures ?? []) expect(d.sailPlan).toBeDefined();
   });
 
-  it('says it is advisory and names the forecast runs', async () => {
-    const a = await setup().service.assess({ routeId: 'puget' });
+  it("says it is advisory and names the forecast runs", async () => {
+    const a = await setup().service.assess({ routeId: "puget" });
     expect(a.advisory).toMatch(/^Advisory only\. Based on the Open-Meteo forecast: meteofrance_wave run /);
     expect(a.advisory).toMatch(/gfs_seamless run about /);
     expect(a.advisory).toMatch(/Thresholds are provisional rules of thumb\.$/);
   });
 
-  it('uses the departures asked for', async () => {
+  it("uses the departures asked for", async () => {
     const d = new Date(T0 + 3 * HOUR).toISOString();
-    const a = await setup().service.assess({ routeId: 'puget', departures: [d] });
+    const a = await setup().service.assess({ routeId: "puget", departures: [d] });
     expect(a.inputs.departures).toEqual([d]);
     expect(a.departures).toHaveLength(1);
   });
 
-  it('applies a requested tolerance in user units over the settings', async () => {
-    const settings = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'moderate', overrides: { headWarningHsM: 2 } } });
+  it("applies a requested tolerance in user units over the settings", async () => {
+    const settings = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: "moderate", overrides: { headWarningHsM: 2 } } });
     const a = await setup({}, {}, settings).service.assess({
-      routeId: 'puget',
-      tolerance: { preset: 'bold', overrides: { windWarningKn: 20 } },
+      routeId: "puget",
+      tolerance: { preset: "bold", overrides: { windWarningKn: 20 } },
     });
-    expect(a.inputs.preset).toBe('bold');
+    expect(a.inputs.preset).toBe("bold");
     expect(a.inputs.overrides.windWarningMps).toBeCloseTo(knToMps(20), 9);
     expect(a.inputs.overrides.headWarningHsM).toBe(2);
   });
 
-  it('warns about a retired override in the request instead of failing', async () => {
-    const a = await setup().service.assess({ routeId: 'puget', tolerance: { overrides: { windCautionKn: 20 } as never } });
-    expect(a.warnings).toContain('Threshold override windCautionKn is no longer used and was ignored');
+  it("warns about a retired override in the request instead of failing", async () => {
+    const a = await setup().service.assess({ routeId: "puget", tolerance: { overrides: { windCautionKn: 20 } as never } });
+    expect(a.warnings).toContain("Threshold override windCautionKn is no longer used and was ignored");
     expect(a.inputs.overrides).toEqual({});
   });
 
-  it('does not warn twice about a retired key that is in both the settings and the request', async () => {
+  it("does not warn twice about a retired key that is in both the settings and the request", async () => {
     const settings = withDefaults({ boat: { loaM: 11.25 }, tolerance: { overrides: { windCautionKn: 20, steepCaution: 1 } } });
     const a = await setup({}, {}, settings).service.assess({
-      routeId: 'puget',
+      routeId: "puget",
       tolerance: { overrides: { windCautionKn: 25, steepWarning: 1 } as never },
     });
-    expect(a.warnings.filter((w) => w.includes('windCautionKn'))).toHaveLength(1);
-    expect(a.warnings.filter((w) => w.includes('steepWarning'))).toHaveLength(1);
-    expect(a.warnings.filter((w) => w.includes('steepCaution'))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.includes("windCautionKn"))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.includes("steepWarning"))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.includes("steepCaution"))).toHaveLength(1);
   });
 
-  it('400s overrides that are not an object, before fetching a forecast', async () => {
-    for (const overrides of [null, 5, 'x', [1]]) {
-      const e = await failure(setup().service.assess({ routeId: 'puget', tolerance: { overrides } as never }));
+  it("400s overrides that are not an object, before fetching a forecast", async () => {
+    for (const overrides of [null, 5, "x", [1]]) {
+      const e = await failure(setup().service.assess({ routeId: "puget", tolerance: { overrides } as never }));
       expect(e.status).toBe(400);
       expect(e.message).toMatch(/overrides must be an object/);
     }
   });
 
-  it('carries a polar warning and still assesses at the fallback speed', async () => {
-    const a = await setup({ polarText: () => 'nonsense' }).service.assess({ routeId: 'puget' });
+  it("carries a polar warning and still assesses at the fallback speed", async () => {
+    const a = await setup({ polarText: () => "nonsense" }).service.assess({ routeId: "puget" });
     expect(a.warnings[0]).toMatch(/^Polar file could not be used/);
     expect(a.departures).toHaveLength(4);
   });
 
-  it('404s an unknown route', async () => {
-    const e = await failure(setup().service.assess({ routeId: 'nowhere' }));
+  it("404s an unknown route", async () => {
+    const e = await failure(setup().service.assess({ routeId: "nowhere" }));
     expect(e.status).toBe(404);
-    expect(e.message).toContain('nowhere');
+    expect(e.message).toContain("nowhere");
   });
 
-  it('400s a route with fewer than two distinct points, with the reason', async () => {
-    const e = await failure(setup().service.assess({ routeId: 'single' }));
+  it("400s a route with fewer than two distinct points, with the reason", async () => {
+    const e = await failure(setup().service.assess({ routeId: "single" }));
     expect(e.status).toBe(400);
-    expect(e.message).toBe('route needs at least two distinct points');
+    expect(e.message).toBe("route needs at least two distinct points");
   });
 
   it.each<[string, unknown]>([
-    ['a missing route id', {}],
-    ['an empty route id', { routeId: '' }],
-    ['a bad date', { routeId: 'puget', departures: ['not-a-date'] }],
-    ['no departures', { routeId: 'puget', departures: [] }],
-    ['too many departures', { routeId: 'puget', departures: Array.from({ length: 13 }, () => new Date(T0).toISOString()) }],
-    ['an unknown preset', { routeId: 'puget', tolerance: { preset: 'reckless' } }],
-    ['an unknown threshold', { routeId: 'puget', tolerance: { overrides: { bogusMps: 10 } } }],
-    ['a negative threshold', { routeId: 'puget', tolerance: { overrides: { windWarningKn: -1 } } }],
-  ])('400s %s', async (_, req) => {
-    const e = await failure(setup().service.assess(req as Parameters<ReturnType<typeof setup>['service']['assess']>[0]));
+    ["a missing route id", {}],
+    ["an empty route id", { routeId: "" }],
+    ["a bad date", { routeId: "puget", departures: ["not-a-date"] }],
+    ["no departures", { routeId: "puget", departures: [] }],
+    ["too many departures", { routeId: "puget", departures: Array.from({ length: 13 }, () => new Date(T0).toISOString()) }],
+    ["an unknown preset", { routeId: "puget", tolerance: { preset: "reckless" } }],
+    ["an unknown threshold", { routeId: "puget", tolerance: { overrides: { bogusMps: 10 } } }],
+    ["a negative threshold", { routeId: "puget", tolerance: { overrides: { windWarningKn: -1 } } }],
+  ])("400s %s", async (_, req) => {
+    const e = await failure(setup().service.assess(req as Parameters<ReturnType<typeof setup>["service"]["assess"]>[0]));
     expect(e.status).toBe(400);
   });
 
-  it('502s when the forecast fails, with the source message', async () => {
-    const e = await failure(setup({}, { status: 500 }).service.assess({ routeId: 'puget' }));
+  it("502s when the forecast fails, with the source message", async () => {
+    const e = await failure(setup({}, { status: 500 }).service.assess({ routeId: "puget" }));
     expect(e.status).toBe(502);
     expect(e.message).toMatch(/^Open-Meteo .* request failed: HTTP 500/);
   });
 
-  it('500s bad plugin settings, naming the setting', async () => {
+  it("500s bad plugin settings, naming the setting", async () => {
     const e = await failure(
-      setup({}, {}, withDefaults({ boat: { loaM: 11.25, fallbackSpeedKn: 0 } })).service.assess({ routeId: 'puget' }),
+      setup({}, {}, withDefaults({ boat: { loaM: 11.25, fallbackSpeedKn: 0 } })).service.assess({ routeId: "puget" }),
     );
     expect(e.status).toBe(500);
     expect(e.message).toMatch(/^Setting boat\.fallbackSpeedKn /);
   });
 
-  it('500s a boat with no length, with the message that says how to give one', async () => {
-    const e = await failure(setup({}, {}, withDefaults({})).service.assess({ routeId: 'puget' }));
+  it("500s a boat with no length, with the message that says how to give one", async () => {
+    const e = await failure(setup({}, {}, withDefaults({})).service.assess({ routeId: "puget" }));
     expect(e.status).toBe(500);
     expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
   });
 
-  it('runs one assessment at a time and says so to a second caller', async () => {
+  it("runs one assessment at a time and says so to a second caller", async () => {
     const { service } = setup();
-    const first = service.assess({ routeId: 'puget' });
-    const e = await failure(service.assess({ routeId: 'puget' }));
+    const first = service.assess({ routeId: "puget" });
+    const e = await failure(service.assess({ routeId: "puget" }));
     expect(e.status).toBe(429);
     expect(e.message).toMatch(/already running/);
     await first;
-    await expect(service.assess({ routeId: 'puget' })).resolves.toBeDefined();
+    await expect(service.assess({ routeId: "puget" })).resolves.toBeDefined();
   });
 
-  it('frees the slot after a failed assessment', async () => {
+  it("frees the slot after a failed assessment", async () => {
     const { service } = setup();
-    expect((await failure(service.assess({ routeId: 'nowhere' }))).status).toBe(404);
-    await expect(service.assess({ routeId: 'puget' })).resolves.toBeDefined();
+    expect((await failure(service.assess({ routeId: "nowhere" }))).status).toBe(404);
+    await expect(service.assess({ routeId: "puget" })).resolves.toBeDefined();
   });
 
-  it('400s a route that would need more segments than a Pi should handle, before splitting it', async () => {
-    const around = { name: 'Long way', points: [{ lat: 0, lon: 0 }, { lat: 0, lon: 90 }, { lat: 0, lon: 179 }] };
-    const e = await failure(setup({ getRoute: () => Promise.resolve(around) }).service.assess({ routeId: 'long' }));
+  it("400s a route that would need more segments than a Pi should handle, before splitting it", async () => {
+    const around = {
+      name: "Long way",
+      points: [
+        { lat: 0, lon: 0 },
+        { lat: 0, lon: 90 },
+        { lat: 0, lon: 179 },
+      ],
+    };
+    const e = await failure(setup({ getRoute: () => Promise.resolve(around) }).service.assess({ routeId: "long" }));
     expect(e.status).toBe(400);
     expect(e.message).toMatch(/^Route needs \d+ segments at \d+(\.\d+)? nm; at most 1000/);
   });
 
-  it('makes no Freeboard calls, whether drawing is allowed or not', async () => {
+  it("makes no Freeboard calls, whether drawing is allowed or not", async () => {
     const calls: string[] = [];
     const freeboard: FreeboardWriter = {
-      write: () => Promise.resolve(void calls.push('write')),
-      clear: () => Promise.resolve(void calls.push('clear')),
+      write: () => Promise.resolve(void calls.push("write")),
+      clear: () => Promise.resolve(void calls.push("clear")),
     };
-    await setup({ freeboard }).service.assess({ routeId: 'puget' });
+    await setup({ freeboard }).service.assess({ routeId: "puget" });
     await setup({ freeboard }, {}, withDefaults({ boat: { loaM: 11.25 }, writeFreeboard: true })).service.assess({
-      routeId: 'puget',
+      routeId: "puget",
     });
     expect(calls).toEqual([]);
   });
 
-  it('leaves the default settings untouched', () => {
-    expect(DEFAULT_SETTINGS.tolerance).toEqual({ preset: 'moderate' });
+  it("leaves the default settings untouched", () => {
+    expect(DEFAULT_SETTINGS.tolerance).toEqual({ preset: "moderate" });
   });
 });
 
-describe('chart drawing', () => {
+describe("chart drawing", () => {
   const D1 = new Date(NOON_MS).toISOString();
   const D2 = new Date(NOON_MS + 6 * HOUR_MS).toISOString();
-  const warned = (index: number) => segment(index, { options: [rated({ hazards: [hazard('warning')] })] });
+  const warned = (index: number) => segment(index, { options: [rated({ hazards: [hazard("warning")] })] });
   const stored = assessment({
-    routeId: 'r1',
-    departures: [
-      departureOf(NOON_MS, [warned(0), segment(1)]),
-      departureOf(NOON_MS + 6 * HOUR_MS, [segment(0), warned(1), warned(2)]),
-    ],
+    routeId: "r1",
+    departures: [departureOf(NOON_MS, [warned(0), segment(1)]), departureOf(NOON_MS + 6 * HOUR_MS, [segment(0), warned(1), warned(2)])],
   });
 
   /** A real writer over fake resources, so what lands on the chart can be read back. */
@@ -249,8 +253,7 @@ describe('chart drawing', () => {
       },
       { load: () => Promise.resolve(saved), save: (v) => Promise.resolve(void (saved = v)) },
     );
-    const notes = (): string[] =>
-      [...onChart.entries()].filter(([k]) => k.startsWith('notes/')).map(([, v]) => String(v.description));
+    const notes = (): string[] => [...onChart.entries()].filter(([k]) => k.startsWith("notes/")).map(([, v]) => String(v.description));
     return { freeboard, notes, onChart };
   }
   const chart = (settings: PluginSettings, freeboard = fakeChart().freeboard) => {
@@ -261,109 +264,111 @@ describe('chart drawing', () => {
   const on = withDefaults({ boat: { loaM: 11.25 }, writeFreeboard: true });
   const off = withDefaults({ boat: { loaM: 11.25 } });
 
-  it('400s with the reason when drawing is turned off, and writes nothing', async () => {
+  it("400s with the reason when drawing is turned off, and writes nothing", async () => {
     const w = fakeChart();
     const c = chart(off, w.freeboard);
     await c.store.save(stored);
     const e = await failure(c.service.showOnChart(stored.id, D1));
     expect(e.status).toBe(400);
-    expect(e.message).toBe('Drawing on the chart is turned off in the plugin settings');
+    expect(e.message).toBe("Drawing on the chart is turned off in the plugin settings");
     expect(w.onChart.size).toBe(0);
   });
 
-  it('400s a departure that is not an ISO 8601 time', async () => {
+  it("400s a departure that is not an ISO 8601 time", async () => {
     const c = chart(on);
     await c.store.save(stored);
-    const e = await failure(c.service.showOnChart(stored.id, 'tomorrow-ish'));
+    const e = await failure(c.service.showOnChart(stored.id, "tomorrow-ish"));
     expect(e.status).toBe(400);
     expect(e.message).toBe('departure "tomorrow-ish" is not an ISO 8601 time');
   });
 
-  it('404s an unknown assessment and an unknown departure', async () => {
+  it("404s an unknown assessment and an unknown departure", async () => {
     const c = chart(on);
     await c.store.save(stored);
-    expect((await failure(c.service.showOnChart('00000000-0000-4000-8000-000000000000', D1))).status).toBe(404);
-    const e = await failure(c.service.showOnChart(stored.id, '2030-01-01T00:00:00.000Z'));
+    expect((await failure(c.service.showOnChart("00000000-0000-4000-8000-000000000000", D1))).status).toBe(404);
+    const e = await failure(c.service.showOnChart(stored.id, "2030-01-01T00:00:00.000Z"));
     expect(e.status).toBe(404);
-    expect(e.message).toContain('2030-01-01T00:00:00.000Z');
+    expect(e.message).toContain("2030-01-01T00:00:00.000Z");
   });
 
-  it('draws the chosen departure only, and a second call replaces the first departure\'s notes', async () => {
+  it("draws the chosen departure only, and a second call replaces the first departure's notes", async () => {
     const w = fakeChart();
     const c = chart(on, w.freeboard);
     await c.store.save(stored);
     await c.service.showOnChart(stored.id, D2);
     expect(w.notes()).toHaveLength(2);
-    expect(w.notes().every((n) => n.includes('departure 2026-06-02 01:00 UTC'))).toBe(true);
+    expect(w.notes().every((n) => n.includes("departure 2026-06-02 01:00 UTC"))).toBe(true);
     await c.service.showOnChart(stored.id, D1);
     expect(w.notes()).toHaveLength(1);
-    expect(w.notes()[0]).toContain('departure 2026-06-01 19:00 UTC');
+    expect(w.notes()[0]).toContain("departure 2026-06-01 19:00 UTC");
   });
 
-  it('clears a route\'s notes even with drawing turned off', async () => {
+  it("clears a route's notes even with drawing turned off", async () => {
     const w = fakeChart();
     const drawing = chart(on, w.freeboard);
     await drawing.store.save(stored);
     await drawing.service.showOnChart(stored.id, D2);
     expect(w.notes()).toHaveLength(2);
-    await chart(off, w.freeboard).service.clearChart('r1');
+    await chart(off, w.freeboard).service.clearChart("r1");
     expect(w.onChart.size).toBe(0);
   });
 });
 
-describe('createService.assess boat sources', () => {
-  const MODELS: unknown = JSON.parse(readFileSync(join(__dirname, '../../data/sailboats.json'), 'utf8'));
-  const crealock = loadBoatModels(MODELS).fields('Crealock 37');
-  const withModel = (over: Partial<ReturnType<ServiceDeps['boatSources']>> = {}): ServiceDeps['boatSources'] => () => ({
-    signalK: {},
-    model: crealock === null ? null : { name: 'Crealock 37', fields: crealock },
-    warnings: [],
-    ...over,
-  });
-
-  it('fills the boat from settings, then Signal K, then the model, and names the conflict', async () => {
-    const { service, store } = setup({
-      boatSources: withModel({ signalK: { draftM: { value: 1.42, path: 'design.draft' } } }),
+describe("createService.assess boat sources", () => {
+  const MODELS: unknown = JSON.parse(readFileSync(join(__dirname, "../../data/sailboats.json"), "utf8"));
+  const crealock = loadBoatModels(MODELS).fields("Crealock 37");
+  const withModel =
+    (over: Partial<ReturnType<ServiceDeps["boatSources"]>> = {}): ServiceDeps["boatSources"] =>
+    () => ({
+      signalK: {},
+      model: crealock === null ? null : { name: "Crealock 37", fields: crealock },
+      warnings: [],
+      ...over,
     });
-    const a = await service.assess({ routeId: 'puget' });
-    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
-    expect(a.boat.draftM).toEqual({ value: 1.42, provenance: { kind: 'signalK', path: 'design.draft' } });
-    expect(a.boat.lwlM).toEqual({ value: 8.458, provenance: { kind: 'model', model: 'Crealock 37' } });
-    expect(a.warnings).toContain('Boat draft: Signal K design.draft says 1.42, model Crealock 37 says 1.676');
+
+  it("fills the boat from settings, then Signal K, then the model, and names the conflict", async () => {
+    const { service, store } = setup({
+      boatSources: withModel({ signalK: { draftM: { value: 1.42, path: "design.draft" } } }),
+    });
+    const a = await service.assess({ routeId: "puget" });
+    expect(a.boat.loaM).toEqual({ value: 11.25, provenance: { kind: "entered" } });
+    expect(a.boat.draftM).toEqual({ value: 1.42, provenance: { kind: "signalK", path: "design.draft" } });
+    expect(a.boat.lwlM).toEqual({ value: 8.458, provenance: { kind: "model", model: "Crealock 37" } });
+    expect(a.warnings).toContain("Boat draft: Signal K design.draft says 1.42, model Crealock 37 says 1.676");
     // LOA 11.25 against the model's 11.253 is inside the conflict tolerance.
-    expect(a.warnings.filter((w) => w.startsWith('Boat '))).toHaveLength(1);
+    expect(a.warnings.filter((w) => w.startsWith("Boat "))).toHaveLength(1);
     expect(await store.get(a.id)).toEqual(a);
   });
 
-  it('words a settings conflict with the units of the values', async () => {
+  it("words a settings conflict with the units of the values", async () => {
     const { service } = setup(
-      { boatSources: withModel({ signalK: { loaM: { value: 8.9, path: 'design.length' } }, model: null }) },
+      { boatSources: withModel({ signalK: { loaM: { value: 8.9, path: "design.length" } }, model: null }) },
       {},
       withDefaults({ boat: { loaM: 8.46 } }),
     );
-    const a = await service.assess({ routeId: 'puget' });
-    expect(a.warnings).toContain('Boat length overall: settings say 8.46, Signal K design.length says 8.9');
+    const a = await service.assess({ routeId: "puget" });
+    expect(a.warnings).toContain("Boat length overall: settings say 8.46, Signal K design.length says 8.9");
   });
 
-  it('adds the warnings the sources report', async () => {
+  it("adds the warnings the sources report", async () => {
     const { service } = setup({
       boatSources: () => ({ signalK: {}, model: null, warnings: ['Boat model "Zed" is not in the list; ignored'] }),
     });
-    const a = await service.assess({ routeId: 'puget' });
+    const a = await service.assess({ routeId: "puget" });
     expect(a.warnings).toContain('Boat model "Zed" is not in the list; ignored');
   });
 
-  it('takes LOA from Signal K when settings have none', async () => {
+  it("takes LOA from Signal K when settings have none", async () => {
     const { service } = setup(
-      { boatSources: () => ({ signalK: { loaM: { value: 9.5, path: 'design.length' } }, model: null, warnings: [] }) },
+      { boatSources: () => ({ signalK: { loaM: { value: 9.5, path: "design.length" } }, model: null, warnings: [] }) },
       {},
       withDefaults({}),
     );
-    const a = await service.assess({ routeId: 'puget' });
-    expect(a.boat.loaM).toEqual({ value: 9.5, provenance: { kind: 'signalK', path: 'design.length' } });
+    const a = await service.assess({ routeId: "puget" });
+    expect(a.boat.loaM).toEqual({ value: 9.5, provenance: { kind: "signalK", path: "design.length" } });
   });
 
-  it('reads the sources once per assessment', async () => {
+  it("reads the sources once per assessment", async () => {
     let calls = 0;
     const { service } = setup({
       boatSources: () => {
@@ -371,15 +376,15 @@ describe('createService.assess boat sources', () => {
         return { signalK: {}, model: null, warnings: [] };
       },
     });
-    await service.assess({ routeId: 'puget' });
+    await service.assess({ routeId: "puget" });
     expect(calls).toBe(1);
-    await service.assess({ routeId: 'puget' });
+    await service.assess({ routeId: "puget" });
     expect(calls).toBe(2);
   });
 
-  it('answers 500 with the LOA message when no source has a length', async () => {
+  it("answers 500 with the LOA message when no source has a length", async () => {
     const { service } = setup({}, {}, withDefaults({}));
-    const e = await failure(service.assess({ routeId: 'puget' }));
+    const e = await failure(service.assess({ routeId: "puget" }));
     expect(e.status).toBe(500);
     expect(e.message).toMatch(/Boat length overall \(LOA\) is not set/);
   });

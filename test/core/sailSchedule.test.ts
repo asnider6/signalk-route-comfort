@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSailPlanConfig } from "../../src/core/sailPlan";
-import {
-  sailSchedule,
-  type SailFlag,
-  type ScheduleSegment,
-} from "../../src/core/sailSchedule";
+import { sailSchedule, type SailFlag, type ScheduleSegment } from "../../src/core/sailSchedule";
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 7, 12, 0);
@@ -137,10 +133,7 @@ describe("sailSchedule", () => {
     expect(s.starts[0]?.text).toBe("Leave with the First reef");
     expect(s.changes).toEqual([]);
 
-    const far = sailSchedule(
-      segs([0, 0, 0, 0, 0, 0, 1], { night: (i) => i >= 1 }),
-      plan,
-    );
+    const far = sailSchedule(segs([0, 0, 0, 0, 0, 0, 1], { night: (i) => i >= 1 }), plan);
     expect(far.changes[0]?.suggestedAtIso).toBeNull();
     expect(far.changes[0]?.suggestedSegmentIndex).toBeNull();
   });
@@ -153,10 +146,7 @@ describe("sailSchedule", () => {
   });
 
   it("holds night shake-outs until first light", () => {
-    const s = sailSchedule(
-      segs([1, 0, 0, 0, 0, 0, 0], { night: (i) => i >= 1 && i <= 3 }),
-      plan,
-    );
+    const s = sailSchedule(segs([1, 0, 0, 0, 0, 0, 0], { night: (i) => i >= 1 && i <= 3 }), plan);
     expect(s.changes).toHaveLength(1);
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 4 });
     expect(s.changes[0]?.reason).toContain("held until first light");
@@ -192,10 +182,7 @@ describe("sailSchedule", () => {
   });
 
   it("shakes out at night when holding until daylight is off", () => {
-    const s = sailSchedule(
-      segs([1, 0, 0, 0], { night: () => true }),
-      { ...plan, holdReefsUntilDaylight: false },
-    );
+    const s = sailSchedule(segs([1, 0, 0, 0], { night: () => true }), { ...plan, holdReefsUntilDaylight: false });
     expect(s.changes[0]).toMatchObject({ kind: "shakeOut", segmentIndex: 1 });
   });
 
@@ -251,9 +238,7 @@ describe("sailSchedule", () => {
   it("carries the calibration label and the timing caveat", () => {
     const s = sailSchedule(segs([0]), plan);
     expect(s.calibrationLabel).toBe(plan.calibration.label);
-    expect(s.caveat).toBe(
-      "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.",
-    );
+    expect(s.caveat).toBe("Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.");
     expect(s.steps).toBe(plan.steps);
   });
 });

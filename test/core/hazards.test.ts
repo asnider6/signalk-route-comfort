@@ -1,38 +1,23 @@
 import { describe, expect, it } from "vitest";
-import {
-  HAZARD_LABEL,
-  SEVERITY_RANK,
-  evaluateHazards,
-  type Hazard,
-  type HazardKind,
-} from "../../src/core/hazards";
+import { HAZARD_LABEL, SEVERITY_RANK, evaluateHazards, type Hazard, type HazardKind } from "../../src/core/hazards";
 import { celerityMps } from "../../src/core/waves";
 import { entered, estimated } from "../../src/core/provenance";
 import { MODERATE } from "../../src/core/thresholds";
 import type { WaveKind, WaveSystem } from "../../src/core/types";
 import { degToRad, knToMps } from "../../src/core/units";
-import {
-  PS37_CAT_B,
-  PS37_PROFILE,
-  record,
-  type RecordOverrides,
-} from "../helpers/records";
+import { PS37_CAT_B, PS37_PROFILE, record, type RecordOverrides } from "../helpers/records";
 
-const wave = (
-  heightM: number,
-  periodS: number,
-  fromDeg: number,
-  kind: WaveKind = "primarySwell",
-): WaveSystem => ({ kind, heightM, periodS, fromRad: degToRad(fromDeg) });
+const wave = (heightM: number, periodS: number, fromDeg: number, kind: WaveKind = "primarySwell"): WaveSystem => ({
+  kind,
+  heightM,
+  periodS,
+  fromRad: degToRad(fromDeg),
+});
 
 /** Heading is 0, so 0° is ahead, 60° the bow, 90° the beam, 180° astern. */
-const hazards = (over: RecordOverrides = {}): readonly Hazard[] =>
-  evaluateHazards(record(over), MODERATE);
+const hazards = (over: RecordOverrides = {}): readonly Hazard[] => evaluateHazards(record(over), MODERATE);
 
-const ofKind = (
-  kind: HazardKind,
-  over: RecordOverrides = {},
-): Hazard | undefined => hazards(over).find((h) => h.kind === kind);
+const ofKind = (kind: HazardKind, over: RecordOverrides = {}): Hazard | undefined => hazards(over).find((h) => h.kind === kind);
 
 describe("evaluateHazards: design envelope", () => {
   it("warns when the total sea is above the category limit", () => {
@@ -68,9 +53,7 @@ describe("evaluateHazards: design envelope", () => {
     });
     expect(ofKind("outsideDesignEnvelope", wind(30))?.severity).toBe("caution"); // Bft 7
     expect(ofKind("outsideDesignEnvelope", wind(45))?.severity).toBe("warning"); // Bft 9
-    expect(ofKind("outsideDesignEnvelope", wind(45))?.reason).toContain(
-      "force 9",
-    );
+    expect(ofKind("outsideDesignEnvelope", wind(45))?.reason).toContain("force 9");
   });
 
   it("applies to a combined-only sea", () => {
@@ -120,9 +103,7 @@ describe("evaluateHazards: breaking seas", () => {
   });
 
   it("cautions when only the largest expected wave reaches 30% of LOA", () => {
-    expect(
-      ofKind("breakingSeas", { waves: [wave(2.2, 4, 90)] })?.severity,
-    ).toBe("caution");
+    expect(ofKind("breakingSeas", { waves: [wave(2.2, 4, 90)] })?.severity).toBe("caution");
   });
 
   it("cautions at 30% of LOA where 35% would be silent (1.9 m at 3.6 s: largest 3.53 m >= 3.375 m)", () => {
@@ -133,27 +114,17 @@ describe("evaluateHazards: breaking seas", () => {
   });
 
   it("is one severity lower on the bow", () => {
-    expect(
-      ofKind("breakingSeas", { waves: [wave(4, 5.5, 60)] })?.severity,
-    ).toBe("caution");
-    expect(
-      ofKind("breakingSeas", { waves: [wave(2.2, 4, 60)] }),
-    ).toBeUndefined();
+    expect(ofKind("breakingSeas", { waves: [wave(4, 5.5, 60)] })?.severity).toBe("caution");
+    expect(ofKind("breakingSeas", { waves: [wave(2.2, 4, 60)] })).toBeUndefined();
   });
 
   it("treats following seas like the beam (ruling: a broach turns the boat beam-on)", () => {
-    expect(
-      ofKind("breakingSeas", { waves: [wave(4, 5.5, 180)] })?.severity,
-    ).toBe("warning");
+    expect(ofKind("breakingSeas", { waves: [wave(4, 5.5, 180)] })?.severity).toBe("warning");
   });
 });
 
 describe("evaluateHazards: broaching", () => {
-  const stern = (
-    h: number,
-    t: number,
-    speedMps: number,
-  ): RecordOverrides => ({
+  const stern = (h: number, t: number, speedMps: number): RecordOverrides => ({
     waves: [wave(h, t, 180)],
     option: { boatSpeedMps: speedMps },
   });
@@ -215,9 +186,7 @@ describe("evaluateHazards: heavy rolling", () => {
   });
 
   it("needs a steep sea", () => {
-    expect(
-      ofKind("heavyRolling", { waves: [wave(0.37, 2.8, 90)] }),
-    ).toBeUndefined();
+    expect(ofKind("heavyRolling", { waves: [wave(0.37, 2.8, 90)] })).toBeUndefined();
   });
 
   it("catches parametric rolling at half the roll period from any angle", () => {
@@ -271,12 +240,8 @@ describe("evaluateHazards: big sea, direction unknown", () => {
   });
 
   it("warns, cautions or stays quiet by height alone", () => {
-    expect(ofKind("bigSeaDirectionUnknown", combined(2.6))?.severity).toBe(
-      "warning",
-    );
-    expect(ofKind("bigSeaDirectionUnknown", combined(1.6))?.severity).toBe(
-      "caution",
-    );
+    expect(ofKind("bigSeaDirectionUnknown", combined(2.6))?.severity).toBe("warning");
+    expect(ofKind("bigSeaDirectionUnknown", combined(1.6))?.severity).toBe("caution");
     expect(ofKind("bigSeaDirectionUnknown", combined(1))).toBeUndefined();
   });
 
@@ -293,9 +258,7 @@ describe("evaluateHazards: what is no longer a hazard", () => {
   });
 
   it("a cross sea is none", () => {
-    expect(
-      hazards({ waves: [wave(1.5, 8, 0), wave(1.5, 8, 90, "windSea")] }),
-    ).toEqual([]);
+    expect(hazards({ waves: [wave(1.5, 8, 0), wave(1.5, 8, 90, "windSea")] })).toEqual([]);
   });
 
   it("no wave data and calm wind is none", () => {
@@ -343,12 +306,8 @@ describe("evaluateHazards: output", () => {
   });
 
   it("has labels and ranks for every kind and severity", () => {
-    expect(HAZARD_LABEL.bigSeaDirectionUnknown).toBe(
-      "big sea, direction unknown",
-    );
-    expect(HAZARD_LABEL.outsideDesignEnvelope).toBe(
-      "outside the design envelope",
-    );
+    expect(HAZARD_LABEL.bigSeaDirectionUnknown).toBe("big sea, direction unknown");
+    expect(HAZARD_LABEL.outsideDesignEnvelope).toBe("outside the design envelope");
     expect(SEVERITY_RANK).toEqual({ caution: 1, warning: 2 });
   });
 });

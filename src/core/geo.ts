@@ -1,7 +1,7 @@
 /** Great-circle helpers on a spherical Earth. Positions are degrees; results are SI. */
-import { wrap2Pi, wrapPi } from './angles';
-import type { LatLon } from './types';
-import { degToRad, radToDeg } from './units';
+import { wrap2Pi, wrapPi } from "./angles";
+import type { LatLon } from "./types";
+import { degToRad, radToDeg } from "./units";
 
 /** Mean Earth radius (IUGG), meters. */
 export const EARTH_RADIUS_M = 6371008.8;
@@ -53,7 +53,6 @@ export function destinationPoint(p: LatLon, bearingRad: number, distM: number): 
   const φ1 = degToRad(p.lat);
   const λ1 = degToRad(p.lon);
   const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(bearingRad));
-  const λ2 =
-    λ1 + Math.atan2(Math.sin(bearingRad) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+  const λ2 = λ1 + Math.atan2(Math.sin(bearingRad) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
   return { lat: radToDeg(φ2), lon: radToDeg(wrapPi(λ2)) };
 }

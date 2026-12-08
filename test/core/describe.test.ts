@@ -11,21 +11,19 @@ import { degToRad, knToMps } from "../../src/core/units";
 import { analyzeWave } from "../../src/core/waves";
 import { record, sailFor, type RecordOverrides } from "../helpers/records";
 
-const wave = (
-  heightM: number,
-  periodS: number,
-  fromDeg: number,
-  kind: WaveKind = "primarySwell",
-): WaveSystem => ({ kind, heightM, periodS, fromRad: degToRad(fromDeg) });
+const wave = (heightM: number, periodS: number, fromDeg: number, kind: WaveKind = "primarySwell"): WaveSystem => ({
+  kind,
+  heightM,
+  periodS,
+  fromRad: degToRad(fromDeg),
+});
 
 /** Heading is 0, so 0° is ahead, 90° the beam, 135° the quarter, 180° astern. */
 const CALM: RecordOverrides["wind"] = { twsMps: knToMps(5), twdRad: 0 };
 const describeRecord = (r: ConditionsRecord, d?: DiscomfortSet, sail: SailAtSegment = sailFor(r)): string =>
   describeOnBoard(r, d ?? evaluateDiscomfort(r, MODERATE, sail), MODERATE, sail);
-const describeOf = (over: RecordOverrides): string =>
-  describeRecord(record(over));
-const motion = (text: string): string | null =>
-  /Motion: ([^.]*)\./.exec(text)?.[1] ?? null;
+const describeOf = (over: RecordOverrides): string => describeRecord(record(over));
+const motion = (text: string): string | null => /Motion: ([^.]*)\./.exec(text)?.[1] ?? null;
 
 describe("describeOnBoard: the pinned template", () => {
   it("writes all five sentences for a hard close-hauled night", () => {
@@ -37,10 +35,7 @@ describe("describeOnBoard: the pinned template", () => {
       night: true,
     });
     const te = (w: WaveSystem): string =>
-      fmtS(
-        analyzeWave(w, heading, 2.5, MODERATE.ridingWithWavesEpsilon)
-          .encounterPeriodS ?? Number.NaN,
-      );
+      fmtS(analyzeWave(w, heading, 2.5, MODERATE.ridingWithWavesEpsilon).encounterPeriodS ?? Number.NaN);
     const aws = fmtKn(r.wind?.awsMps ?? Number.NaN);
     const sail = sailFor(r);
     expect(describeRecord(r)).toBe(
@@ -69,9 +64,7 @@ describe("describeOnBoard: sentence 1", () => {
   });
 
   it("says there is no wind forecast when sailing without wind", () => {
-    expect(
-      describeOf({ wind: { twsMps: null, twdRad: null } }),
-    ).toMatch(/^No wind forecast here\./);
+    expect(describeOf({ wind: { twsMps: null, twdRad: null } })).toMatch(/^No wind forecast here\./);
   });
 
   it("leaves out the tack for a direct leg and the gust when it is not above the wind", () => {
@@ -141,17 +134,11 @@ describe("describeOnBoard: sentence 2, the seas", () => {
   it("lists the largest first and keeps the record's order on a tie", () => {
     const text = describeOf({
       wind: CALM,
-      waves: [
-        wave(0.8, 6, 90, "windSea"),
-        wave(1.2, 8, 180, "secondarySwell"),
-        wave(1.2, 9, 0, "primarySwell"),
-      ],
+      waves: [wave(0.8, 6, 90, "windSea"), wave(1.2, 8, 180, "secondarySwell"), wave(1.2, 9, 0, "primarySwell")],
     });
     const sea = /\. ([^.]*)\. Motion/.exec(text)?.[1] ?? text;
     expect(sea.indexOf("secondary swell")).toBeGreaterThan(-1);
-    expect(sea.indexOf("secondary swell")).toBeLessThan(
-      sea.indexOf("primary swell"),
-    );
+    expect(sea.indexOf("secondary swell")).toBeLessThan(sea.indexOf("primary swell"));
     expect(sea.indexOf("primary swell")).toBeLessThan(sea.indexOf("wind sea"));
   });
 
@@ -164,32 +151,23 @@ describe("describeOnBoard: sentence 2, the seas", () => {
       option: { boatSpeedMps: celerity },
     });
     expect(r.waves?.[0]?.encounterPeriodS).toBeNull();
-    expect(describeRecord(r)).toContain(
-      "1 m primary swell astern riding with the boat",
-    );
+    expect(describeRecord(r)).toContain("1 m primary swell astern riding with the boat");
   });
 });
 
 describe("describeOnBoard: motion", () => {
   it("pitching: the largest system is head or bow (a bigger beam sea hides it)", () => {
-    expect(motion(describeOf({ wind: CALM, waves: [wave(0.5, 3, 0)] }))).toBe(
-      "pitching",
-    );
-    expect(motion(describeOf({ wind: CALM, waves: [wave(0.5, 3, 45)] }))).toBe(
-      "pitching",
-    );
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.5, 3, 0)] }))).toBe("pitching");
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.5, 3, 45)] }))).toBe("pitching");
     // Would fail if pitching looked at any system rather than the largest: head 0.6 m, beam 0.9 m.
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(0.6, 3, 0), wave(0.9, 6, 90)] })),
-    ).toBeNull();
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.6, 3, 0), wave(0.9, 6, 90)] }))).toBeNull();
   });
 
   it("rolling: only when the roll rating is moderate or worse, so the row never says rolling over roll none", () => {
     // A 2 m beam sea: whatever its size, the word follows the roll rating.
     const r = record({ wind: CALM, waves: [wave(2, 6, 90)] });
     const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
-    const at = (level: "none" | "low" | "moderate" | "high") =>
-      describeRecord(r, { ...d, roll: { ...d.roll, level } });
+    const at = (level: "none" | "low" | "moderate" | "high") => describeRecord(r, { ...d, roll: { ...d.roll, level } });
     expect(motion(at("none"))).toBeNull();
     expect(motion(at("low"))).toBeNull();
     expect(motion(at("moderate"))).toBe("rolling");
@@ -208,46 +186,28 @@ describe("describeOnBoard: motion", () => {
     const r = record({ wind: CALM, waves: [wave(0.4, 6, 90)] });
     const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
     expect(motion(describeRecord(r, d))).toBeNull();
-    expect(
-      motion(describeRecord(r, { ...d, roll: { ...d.roll, level: "moderate" } })),
-    ).toBe("rolling");
-    expect(
-      motion(describeRecord(r, { ...d, roll: { ...d.roll, level: "low" } })),
-    ).toBeNull();
+    expect(motion(describeRecord(r, { ...d, roll: { ...d.roll, level: "moderate" } }))).toBe("rolling");
+    expect(motion(describeRecord(r, { ...d, roll: { ...d.roll, level: "low" } }))).toBeNull();
   });
 
   it("corkscrewing: a bow and a quarter system, both from 1 m", () => {
     // Quarter is the larger so pitching stays out of it.
     // These seas rate roll below moderate, so "rolling" is not among the words.
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(1, 6, 45)] })),
-    ).toBe("corkscrewing");
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(0.9, 6, 45)] })),
-    ).toBeNull();
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 135), wave(1.5, 6, 45)] })),
-    ).toBe("pitching");
+    expect(motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(1, 6, 45)] }))).toBe("corkscrewing");
+    expect(motion(describeOf({ wind: CALM, waves: [wave(1.5, 8, 135), wave(0.9, 6, 45)] }))).toBeNull();
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 135), wave(1.5, 6, 45)] }))).toBe("pitching");
   });
 
   it("slamming: slamming at least moderate, whatever the seas", () => {
     const r = record({ wind: CALM, waves: [] });
     const d = evaluateDiscomfort(r, MODERATE, sailFor(r));
-    expect(
-      motion(describeRecord(r, { ...d, slamming: { ...d.slamming, level: "moderate" } })),
-    ).toBe("slamming");
-    expect(
-      motion(describeRecord(r, { ...d, slamming: { ...d.slamming, level: "low" } })),
-    ).toBeNull();
+    expect(motion(describeRecord(r, { ...d, slamming: { ...d.slamming, level: "moderate" } }))).toBe("slamming");
+    expect(motion(describeRecord(r, { ...d, slamming: { ...d.slamming, level: "low" } }))).toBeNull();
   });
 
   it("surging: a following system from 1 m (not from 0.9 m)", () => {
-    expect(motion(describeOf({ wind: CALM, waves: [wave(1, 8, 180)] }))).toBe(
-      "surging",
-    );
-    expect(
-      motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 180)] })),
-    ).toBeNull();
+    expect(motion(describeOf({ wind: CALM, waves: [wave(1, 8, 180)] }))).toBe("surging");
+    expect(motion(describeOf({ wind: CALM, waves: [wave(0.9, 8, 180)] }))).toBeNull();
   });
 
   it("is silent about motion when no wave data is known", () => {

@@ -2,9 +2,9 @@
  * Deep-water wave physics and wave-vs-boat geometry.
  * Conventions: wave direction is where the waves come FROM; μ = 0 is head seas, μ = π following seas.
  */
-import { wrapPi } from './angles';
-import type { WaveKind, WaveSystem } from './types';
-import { degToRad } from './units';
+import { wrapPi } from "./angles";
+import type { WaveKind, WaveSystem } from "./types";
+import { degToRad } from "./units";
 
 /** Standard gravity, m/s². */
 export const G = 9.80665;
@@ -13,8 +13,8 @@ export const celerityMps = (periodS: number): number => (G * periodS) / (2 * Mat
 export const wavelengthM = (periodS: number): number => (G * periodS * periodS) / (2 * Math.PI);
 export const steepness = (heightM: number, periodS: number): number => heightM / wavelengthM(periodS);
 
-export type WaveSide = 'port' | 'starboard' | 'ahead' | 'astern';
-export type AngleClass = 'head' | 'bow' | 'beam' | 'quarter' | 'following';
+export type WaveSide = "port" | "starboard" | "ahead" | "astern";
+export type AngleClass = "head" | "bow" | "beam" | "quarter" | "following";
 
 /**
  * Angles closer than this to a band edge, dead ahead or dead astern count as on it. Headings and
@@ -27,9 +27,9 @@ export const ANGLE_TOL_RAD = 1e-9;
 export function relativeWaveAngle(fromRad: number, headingRad: number): { muRad: number; side: WaveSide } {
   const signed = wrapPi(fromRad - headingRad);
   const muRad = Math.abs(signed);
-  if (muRad <= ANGLE_TOL_RAD) return { muRad: 0, side: 'ahead' };
-  if (Math.PI - muRad <= ANGLE_TOL_RAD) return { muRad: Math.PI, side: 'astern' };
-  return { muRad, side: signed > 0 ? 'starboard' : 'port' };
+  if (muRad <= ANGLE_TOL_RAD) return { muRad: 0, side: "ahead" };
+  if (Math.PI - muRad <= ANGLE_TOL_RAD) return { muRad: Math.PI, side: "astern" };
+  return { muRad, side: signed > 0 ? "starboard" : "port" };
 }
 
 const HEAD_MAX = degToRad(45);
@@ -39,11 +39,11 @@ const QUARTER_MAX = degToRad(160);
 
 /** Bands: head < 45°, bow < 70°, beam ≤ 110°, quarter ≤ 160°, following above. */
 export function angleClass(muRad: number): AngleClass {
-  if (muRad < HEAD_MAX - ANGLE_TOL_RAD) return 'head';
-  if (muRad < BOW_MAX - ANGLE_TOL_RAD) return 'bow';
-  if (muRad <= BEAM_MAX + ANGLE_TOL_RAD) return 'beam';
-  if (muRad <= QUARTER_MAX + ANGLE_TOL_RAD) return 'quarter';
-  return 'following';
+  if (muRad < HEAD_MAX - ANGLE_TOL_RAD) return "head";
+  if (muRad < BOW_MAX - ANGLE_TOL_RAD) return "bow";
+  if (muRad <= BEAM_MAX + ANGLE_TOL_RAD) return "beam";
+  if (muRad <= QUARTER_MAX + ANGLE_TOL_RAD) return "quarter";
+  return "following";
 }
 
 /**
@@ -69,9 +69,7 @@ export function encounterPeriod(
  * finite direction. Sources drop systems that fail it; the rules skip them too.
  */
 export function isValidWaveSystem(s: WaveSystem): boolean {
-  return (
-    Number.isFinite(s.heightM) && s.heightM >= 0 && Number.isFinite(s.periodS) && s.periodS > 0 && Number.isFinite(s.fromRad)
-  );
+  return Number.isFinite(s.heightM) && s.heightM >= 0 && Number.isFinite(s.periodS) && s.periodS > 0 && Number.isFinite(s.fromRad);
 }
 
 export interface WaveAnalysis {
@@ -90,12 +88,7 @@ export interface WaveAnalysis {
   ridingWithWaves: boolean;
 }
 
-export function analyzeWave(
-  system: WaveSystem,
-  headingRad: number,
-  boatSpeedMps: number,
-  epsilon: number,
-): WaveAnalysis {
+export function analyzeWave(system: WaveSystem, headingRad: number, boatSpeedMps: number, epsilon: number): WaveAnalysis {
   const { muRad, side } = relativeWaveAngle(system.fromRad, headingRad);
   const encounter = encounterPeriod(system.periodS, boatSpeedMps, muRad, epsilon);
   return {

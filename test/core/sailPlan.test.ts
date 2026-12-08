@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calibrate } from "../../src/core/heel";
-import {
-  carriedSail,
-  defaultSailPlanConfig,
-  isHeelSailing,
-  requiredSail,
-} from "../../src/core/sailPlan";
+import { carriedSail, defaultSailPlanConfig, isHeelSailing, requiredSail } from "../../src/core/sailPlan";
 import { MODERATE } from "../../src/core/thresholds";
 import { degToRad, knToMps } from "../../src/core/units";
 import { record } from "../helpers/records";
@@ -57,9 +52,7 @@ describe("requiredSail", () => {
     const s = requiredSail(closeHauled(16, 24), [], plan, MODERATE);
     expect(s.step).toBe(1);
     expect(s.reason).toContain("gusts");
-    expect(s.reason).toMatch(
-      /gusts of \d+ kn apparent would heel the Full sail about \d+°, so one step deeper/,
-    );
+    expect(s.reason).toMatch(/gusts of \d+ kn apparent would heel the Full sail about \d+°, so one step deeper/);
     expect(s.gustHeelRad).not.toBeNull();
     expect(s.gustAwsMps).not.toBeNull();
   });

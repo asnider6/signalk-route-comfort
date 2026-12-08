@@ -5,35 +5,16 @@
  */
 import { angleDiffRad } from "./angles";
 import type { ConditionsRecord, WaveConditions } from "./conditions";
-import {
-  fmtDeg,
-  fmtHz,
-  fmtM,
-  fmtS,
-  sideLabel,
-  waveLabel,
-} from "./format";
-import {
-  SEASICK_SOURCE,
-  seasickPct,
-  verticalAccelRmsMps2,
-  wfWeight,
-} from "./seasickness";
+import { fmtDeg, fmtHz, fmtM, fmtS, sideLabel, waveLabel } from "./format";
+import { SEASICK_SOURCE, seasickPct, verticalAccelRmsMps2, wfWeight } from "./seasickness";
 import type { SailAtSegment } from "./sailPlan";
 import type { Thresholds } from "./thresholds";
 import { ANGLE_TOL_RAD } from "./waves";
 import { POINT_OF_SAIL_LABEL } from "./wind";
 
-export type DiscomfortKind =
-  "seasickness" | "slamming" | "roll" | "heel" | "confusedSea";
+export type DiscomfortKind = "seasickness" | "slamming" | "roll" | "heel" | "confusedSea";
 
-export const DISCOMFORT_KINDS: readonly DiscomfortKind[] = [
-  "seasickness",
-  "slamming",
-  "roll",
-  "heel",
-  "confusedSea",
-] as const;
+export const DISCOMFORT_KINDS: readonly DiscomfortKind[] = ["seasickness", "slamming", "roll", "heel", "confusedSea"] as const;
 
 export type Level = "none" | "low" | "moderate" | "high" | "unknown";
 
@@ -68,8 +49,7 @@ export const DISCOMFORT_LABEL: Readonly<Record<DiscomfortKind, string>> = {
 
 const SOURCE: Readonly<Record<DiscomfortKind, string>> = {
   seasickness: SEASICK_SOURCE,
-  slamming:
-    "Ochi's slamming conditions (bow emergence); NORDFORSK 1987 uses 3% slam probability for ships; estimate, no hull model",
+  slamming: "Ochi's slamming conditions (bow emergence); NORDFORSK 1987 uses 3% slam probability for ships; estimate, no hull model",
   roll: "IMO MSC.1/Circ.1228 (resonance, adapted from ships); judgement for rolly downwind",
   heel: "Heel model calibrated from one reef point, for the sail step the plan carries; the tolerance and the moderate angle are judgement",
   confusedSea: "v1 cross-sea rule; judgement",
@@ -99,62 +79,34 @@ const make = (
 });
 
 /** The band a value falls in; a value equal to a threshold takes the higher band. */
-const band = (
-  value: number,
-  low: number,
-  moderate: number,
-  high: number,
-): Level =>
-  value >= high
-    ? "high"
-    : value >= moderate
-      ? "moderate"
-      : value >= low
-        ? "low"
-        : "none";
+const band = (value: number, low: number, moderate: number, high: number): Level =>
+  value >= high ? "high" : value >= moderate ? "moderate" : value >= low ? "low" : "none";
 
 /** The highest level first; the first wins a tie. */
 const maxBy = <T>(items: readonly T[], score: (t: T) => number): T | null =>
-  items.reduce<T | null>(
-    (best, item) => (best === null || score(item) > score(best) ? item : best),
-    null,
-  );
+  items.reduce<T | null>((best, item) => (best === null || score(item) > score(best) ? item : best), null);
 
-const where = (w: WaveConditions): string =>
-  `${waveLabel(w.kind)} ${sideLabel(w.side, w.angleClass)}`;
+const where = (w: WaveConditions): string => `${waveLabel(w.kind)} ${sideLabel(w.side, w.angleClass)}`;
 
-const isHeadOrBow = (w: WaveConditions): boolean =>
-  w.angleClass === "head" || w.angleClass === "bow";
-const isBeamOrQuarter = (w: WaveConditions): boolean =>
-  w.angleClass === "beam" || w.angleClass === "quarter";
-const isQuarterOrFollowing = (w: WaveConditions): boolean =>
-  w.angleClass === "quarter" || w.angleClass === "following";
+const isHeadOrBow = (w: WaveConditions): boolean => w.angleClass === "head" || w.angleClass === "bow";
+const isBeamOrQuarter = (w: WaveConditions): boolean => w.angleClass === "beam" || w.angleClass === "quarter";
+const isQuarterOrFollowing = (w: WaveConditions): boolean => w.angleClass === "quarter" || w.angleClass === "following";
 
 /** Run a kind's rule over the wave systems, or report `unknown` when there is no breakdown. */
 const withWaves =
-  (
-    kind: DiscomfortKind,
-    rule: (
-      waves: readonly WaveConditions[],
-      r: ConditionsRecord,
-      t: Thresholds,
-    ) => Discomfort,
-  ) =>
+  (kind: DiscomfortKind, rule: (waves: readonly WaveConditions[], r: ConditionsRecord, t: Thresholds) => Discomfort) =>
   (r: ConditionsRecord, t: Thresholds): Discomfort =>
     r.waves === null
       ? make(
           kind,
           "unknown",
-          r.combinedOnly === null
-            ? "No wave forecast here"
-            : `${fmtM(r.combinedOnly.hsM)} combined sea, direction and period unknown`,
+          r.combinedOnly === null ? "No wave forecast here" : `${fmtM(r.combinedOnly.hsM)} combined sea, direction and period unknown`,
         )
       : rule(r.waves, r, t);
 
 const MAX_PCT = 100;
 
-const isLongEnough = (w: WaveConditions, t: Thresholds): boolean =>
-  w.lambdaOverLwl >= t.seasickMinWavelengthLwlRatio;
+const isLongEnough = (w: WaveConditions, t: Thresholds): boolean => w.lambdaOverLwl >= t.seasickMinWavelengthLwlRatio;
 
 const systemText = (w: WaveConditions): string => `${fmtM(w.heightM)} ${waveLabel(w.kind)} at ${fmtS(w.periodS)}`;
 
@@ -165,53 +117,39 @@ const noSeasicknessReason = (waves: readonly WaveConditions[], r: ConditionsReco
   if (waves.length === 0) return `No wave system of ${fmtM(t.minSystemHsM)} or more`;
   if (riding.length === 0) return shortText;
   const ridingText = `${riding.map(systemText).join("; ")} ${riding.length === 1 ? "is" : "are"} riding with the boat, so ${riding.length === 1 ? "it does" : "they do"} not lift and drop it`;
-  return riding.length === waves.length ? ridingText : `${ridingText}; the others are too short to move the whole boat (under ${t.seasickMinWavelengthLwlRatio}× the ${fmtM(r.boat.lwlM.value)} waterline length)`;
+  return riding.length === waves.length
+    ? ridingText
+    : `${ridingText}; the others are too short to move the whole boat (under ${t.seasickMinWavelengthLwlRatio}× the ${fmtM(r.boat.lwlM.value)} waterline length)`;
 };
 
 const seasickness = withWaves("seasickness", (waves, r, t) => {
   const contributions = waves.flatMap((w) =>
-    isLongEnough(w, t) &&
-    w.encounterFreqHz !== null &&
-    w.encounterPeriodS !== null
+    isLongEnough(w, t) && w.encounterFreqHz !== null && w.encounterPeriodS !== null
       ? [
           {
             w,
             fe: w.encounterFreqHz,
             te: w.encounterPeriodS,
             accel: verticalAccelRmsMps2(w.heightM, w.encounterFreqHz),
-            weighted:
-              wfWeight(w.encounterFreqHz) *
-              verticalAccelRmsMps2(w.heightM, w.encounterFreqHz),
+            weighted: wfWeight(w.encounterFreqHz) * verticalAccelRmsMps2(w.heightM, w.encounterFreqHz),
           },
         ]
       : [],
   );
   const top = maxBy(contributions, (c) => c.weighted);
   if (top === null) return make("seasickness", "none", noSeasicknessReason(waves, r, t));
-  const weighted = Math.sqrt(
-    contributions.reduce((sum, c) => sum + c.weighted * c.weighted, 0),
-  );
+  const weighted = Math.sqrt(contributions.reduce((sum, c) => sum + c.weighted * c.weighted, 0));
   const rawPct = seasickPct(weighted);
   // The level reads the model's figure; what is shown and stored is a share of a crew, so never above 100%.
   const pct = Math.min(rawPct, MAX_PCT);
-  const level = band(
-    rawPct,
-    t.seasickLowPct,
-    t.seasickModeratePct,
-    t.seasickHighPct,
-  );
+  const level = band(rawPct, t.seasickLowPct, t.seasickModeratePct, t.seasickHighPct);
   const shown = pct < 0.5 ? "Under 1" : `About ${Math.round(pct)}`;
-  const extra =
-    contributions.length > 1
-      ? `; ${contributions.length} systems add together`
-      : "";
+  const extra = contributions.length > 1 ? `; ${contributions.length} systems add together` : "";
   return make(
     "seasickness",
     level,
     `${shown}% of an unadapted crew seasick within 2 h: ${fmtM(top.w.heightM)} ${waveLabel(top.w.kind)} met every ${fmtS(top.te)} (${fmtHz(top.fe)}), vertical acceleration about ${top.accel.toFixed(2)} m/s²${extra}${
-      level === "none"
-        ? `; below the ${t.seasickLowPct}% that counts as low`
-        : ""
+      level === "none" ? `; below the ${t.seasickLowPct}% that counts as low` : ""
     }`,
     { pct },
   );
@@ -221,28 +159,14 @@ const slamming = withWaves("slamming", (waves, r, t) => {
   const draftM = r.boat.draftM.value;
   const worst = maxBy(
     waves
-      .filter(
-        (w) =>
-          isHeadOrBow(w) &&
-          w.lambdaOverLwl >= t.slamMinWavelengthLwlRatio &&
-          w.lambdaOverLwl <= t.slamMaxWavelengthLwlRatio,
-      )
+      .filter((w) => isHeadOrBow(w) && w.lambdaOverLwl >= t.slamMinWavelengthLwlRatio && w.lambdaOverLwl <= t.slamMaxWavelengthLwlRatio)
       .map((w) => ({ w, ratio: w.heightM / draftM })),
     (c) => c.ratio,
   );
   if (worst === null) {
-    return make(
-      "slamming",
-      "none",
-      "No head or bow seas of a length that makes the bow slam",
-    );
+    return make("slamming", "none", "No head or bow seas of a length that makes the bow slam");
   }
-  const level = band(
-    worst.ratio,
-    t.slamLowRatio,
-    t.slamModerateRatio,
-    t.slamHighRatio,
-  );
+  const level = band(worst.ratio, t.slamLowRatio, t.slamModerateRatio, t.slamHighRatio);
   return make(
     "slamming",
     level,
@@ -260,21 +184,13 @@ interface RollCandidate {
 
 const roll = withWaves("roll", (waves, r, t) => {
   const rollPeriod = r.boat.rollPeriodS;
-  const estimated =
-    rollPeriod.provenance.kind === "estimated"
-      ? " (roll period estimated; time it at the dock)"
-      : "";
+  const estimated = rollPeriod.provenance.kind === "estimated" ? " (roll period estimated; time it at the dock)" : "";
   const resonance = waves.flatMap((w): readonly RollCandidate[] => {
     const te = w.encounterPeriodS;
     if (te === null || !isBeamOrQuarter(w)) return [];
     const off = Math.abs(te - rollPeriod.value);
     const pctOff = Math.round((off / rollPeriod.value) * 100);
-    const level: Level =
-      off <= t.rollWindow * rollPeriod.value
-        ? "high"
-        : off <= 2 * t.rollWindow * rollPeriod.value
-          ? "moderate"
-          : "none";
+    const level: Level = off <= t.rollWindow * rollPeriod.value ? "high" : off <= 2 * t.rollWindow * rollPeriod.value ? "moderate" : "none";
     return level === "none"
       ? []
       : [
@@ -286,14 +202,10 @@ const roll = withWaves("roll", (waves, r, t) => {
         ];
   });
   const bigDownwindSea = maxBy(
-    waves.filter(
-      (w) => isQuarterOrFollowing(w) && w.heightM >= t.rollyDownwindHsM,
-    ),
+    waves.filter((w) => isQuarterOrFollowing(w) && w.heightM >= t.rollyDownwindHsM),
     (w) => w.heightM,
   );
-  const onARun =
-    r.wind !== null &&
-    (r.wind.pointOfSail === "broadReach" || r.wind.pointOfSail === "running");
+  const onARun = r.wind !== null && (r.wind.pointOfSail === "broadReach" || r.wind.pointOfSail === "running");
   const downwindWave = onARun ? bigDownwindSea : null;
   const downwind: readonly RollCandidate[] =
     downwindWave === null
@@ -313,11 +225,7 @@ const roll = withWaves("roll", (waves, r, t) => {
         `${fmtM(bigDownwindSea.heightM)} ${waveLabel(bigDownwindSea.kind)} ${sideLabel(bigDownwindSea.side, bigDownwindSea.angleClass)}; no wind forecast, so point of sail unknown`,
       )
     : worst === null
-      ? make(
-          "roll",
-          "none",
-          `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`,
-        )
+      ? make("roll", "none", `No beam or quarter seas near the roll period (${fmtS(rollPeriod.value)}) and no big following sea on a run`)
       : make("roll", worst.level, worst.reason, { judgement: worst.judgement });
 });
 
@@ -325,15 +233,10 @@ const roll = withWaves("roll", (waves, r, t) => {
  * Heel in the mean apparent wind for the sail step carried. High only when no step keeps
  * heel within the skipper's tolerance; off the wind and motoring there is no heel to speak of.
  */
-export const heelDiscomfort = (
-  r: ConditionsRecord,
-  t: Thresholds,
-  sail: SailAtSegment,
-): Discomfort => {
+export const heelDiscomfort = (r: ConditionsRecord, t: Thresholds, sail: SailAtSegment): Discomfort => {
   const wind = r.wind;
   if (wind === null) return make("heel", "unknown", "No wind forecast here");
-  if (r.mode === "motoring" || sail.basis === "motoring")
-    return make("heel", "none", "Motoring: no sails up");
+  if (r.mode === "motoring" || sail.basis === "motoring") return make("heel", "none", "Motoring: no sails up");
   if (sail.basis === "unknown") return make("heel", "unknown", sail.reason);
   if (sail.basis === "downwind")
     return make(
@@ -343,14 +246,7 @@ export const heelDiscomfort = (
     );
   const heelRad = sail.heelRad;
   if (heelRad === null) return make("heel", "unknown", sail.reason);
-  const level: Level =
-    heelRad > t.heelToleranceRad
-      ? "high"
-      : heelRad >= t.heelModerateRad
-        ? "moderate"
-        : heelRad > 0
-          ? "low"
-          : "none";
+  const level: Level = heelRad > t.heelToleranceRad ? "high" : heelRad >= t.heelModerateRad ? "moderate" : heelRad > 0 ? "low" : "none";
   return make("heel", level, sail.reason);
 };
 
@@ -383,20 +279,15 @@ const confusedSea = withWaves("confusedSea", (waves, _r, t) => {
       );
 });
 
-const EVALUATORS: Readonly<
-  Record<
-    DiscomfortKind,
-    (r: ConditionsRecord, t: Thresholds, sail: SailAtSegment) => Discomfort
-  >
-> = { seasickness, slamming, roll, heel: heelDiscomfort, confusedSea };
+const EVALUATORS: Readonly<Record<DiscomfortKind, (r: ConditionsRecord, t: Thresholds, sail: SailAtSegment) => Discomfort>> = {
+  seasickness,
+  slamming,
+  roll,
+  heel: heelDiscomfort,
+  confusedSea,
+};
 
 /** One discomfort rating per kind; heel reads the sail step carried. */
-export function evaluateDiscomfort(
-  r: ConditionsRecord,
-  t: Thresholds,
-  sail: SailAtSegment,
-): DiscomfortSet {
-  return Object.fromEntries(
-    DISCOMFORT_KINDS.map((k) => [k, EVALUATORS[k](r, t, sail)]),
-  ) as DiscomfortSet;
+export function evaluateDiscomfort(r: ConditionsRecord, t: Thresholds, sail: SailAtSegment): DiscomfortSet {
+  return Object.fromEntries(DISCOMFORT_KINDS.map((k) => [k, EVALUATORS[k](r, t, sail)])) as DiscomfortSet;
 }

@@ -17,7 +17,11 @@
   --hazard-warning: #c62828;
   --severe: #f7b8b8;
   --none: #e4e7ea;
-  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font:
+    16px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
   color: var(--fg);
   background: var(--bg);
 }
@@ -113,7 +117,7 @@ button {
   }
 }
 
-button[type='submit'] {
+button[type="submit"] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
@@ -164,7 +168,7 @@ figcaption {
   gap: 0.15rem;
 }
 
-.card[aria-pressed='true'] {
+.card[aria-pressed="true"] {
   outline: 3px solid var(--accent);
 }
 

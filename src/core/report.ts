@@ -5,7 +5,15 @@
 import type { BoatProfile } from "./boat";
 import { buildConditions, type ConditionsRecord, type RecordInput } from "./conditions";
 import { describeOnBoard } from "./describe";
-import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, evaluateDiscomfort, heelDiscomfort, LEVEL_RANK, type DiscomfortKind, type DiscomfortSet } from "./discomfort";
+import {
+  DISCOMFORT_KINDS,
+  DISCOMFORT_LABEL,
+  evaluateDiscomfort,
+  heelDiscomfort,
+  LEVEL_RANK,
+  type DiscomfortKind,
+  type DiscomfortSet,
+} from "./discomfort";
 import { fmtKn, fmtM } from "./format";
 import { byHazardOrder, evaluateHazards, HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "./hazards";
 import { carriedSail, requiredSail, type SailAtSegment, type SailPlanConfig } from "./sailPlan";
@@ -53,7 +61,12 @@ export interface SegmentReport {
 export function assessOption(input: RecordInput, t: Thresholds, p: SailPlanConfig): AssessedOption {
   const record = buildConditions(input, t);
   const hazards = evaluateHazards(record, t);
-  const sail = requiredSail(record, hazards.map((h) => h.kind), p, t);
+  const sail = requiredSail(
+    record,
+    hazards.map((h) => h.kind),
+    p,
+    t,
+  );
   const discomfort = evaluateDiscomfort(record, t, sail);
   const { boat: _boat, ...conditions } = record;
   return {
@@ -66,11 +79,9 @@ export function assessOption(input: RecordInput, t: Thresholds, p: SailPlanConfi
   };
 }
 
-const worstSeverity = (o: AssessedOption): number =>
-  Math.max(0, ...o.hazards.map((h) => SEVERITY_RANK[h.severity]));
+const worstSeverity = (o: AssessedOption): number => Math.max(0, ...o.hazards.map((h) => SEVERITY_RANK[h.severity]));
 
-const worstDiscomfort = (o: AssessedOption): number =>
-  Math.max(0, ...DISCOMFORT_KINDS.map((k) => LEVEL_RANK[o.discomfort[k].level]));
+const worstDiscomfort = (o: AssessedOption): number => Math.max(0, ...DISCOMFORT_KINDS.map((k) => LEVEL_RANK[o.discomfort[k].level]));
 
 /** Negative when a is the better option. */
 const compareOptions = (a: AssessedOption, b: AssessedOption): number =>
@@ -85,10 +96,7 @@ const compareOptions = (a: AssessedOption, b: AssessedOption): number =>
  * longer tack, then starboard. -1 for no options.
  */
 export function chooseOption(options: readonly AssessedOption[]): number {
-  return options.reduce(
-    (best, o, i) => (best === -1 || compareOptions(o, options[best] as AssessedOption) < 0 ? i : best),
-    -1,
-  );
+  return options.reduce((best, o, i) => (best === -1 || compareOptions(o, options[best] as AssessedOption) < 0 ? i : best), -1);
 }
 
 /**
@@ -117,13 +125,7 @@ const atCarriedStep = (r: ConditionsRecord, sail: SailAtSegment, step: number, p
  * Pass 2 of the sail plan: each option carries the plan's step for the segment (unchanged when `step` is null), so
  * heel and the on-board text describe the sail actually up. The tack is chosen again on the new ratings.
  */
-export function withCarriedSail(
-  s: SegmentReport,
-  step: number | null,
-  boat: BoatProfile,
-  p: SailPlanConfig,
-  t: Thresholds,
-): SegmentReport {
+export function withCarriedSail(s: SegmentReport, step: number | null, boat: BoatProfile, p: SailPlanConfig, t: Thresholds): SegmentReport {
   if (step === null) return s;
   const options = s.options.map((o): AssessedOption => {
     const record: ConditionsRecord = { ...o.conditions, boat };
@@ -148,9 +150,7 @@ export interface TackHazard extends Hazard {
  * goes to the option shown (the recommended one unless given), so a single-option segment is unchanged.
  */
 export function segmentHazards(s: SegmentReport, shown: number = s.recommended): readonly TackHazard[] {
-  const tagged = s.options.flatMap((o, i) =>
-    o.hazards.map((h): TackHazard => ({ ...h, tack: o.option.tack, otherTackOnly: i !== shown })),
-  );
+  const tagged = s.options.flatMap((o, i) => o.hazards.map((h): TackHazard => ({ ...h, tack: o.option.tack, otherTackOnly: i !== shown })));
   const rank = (h: TackHazard): number => SEVERITY_RANK[h.severity] * 2 + Number(!h.otherTackOnly);
   const worstByKind = tagged.reduce<ReadonlyMap<Hazard["kind"], TackHazard>>((acc, h) => {
     const held = acc.get(h.kind);
@@ -183,8 +183,7 @@ export const forecastCoverage = (s: SegmentReport, shown: number = s.recommended
   return o.conditions.combinedOnly === null ? "noSeaState" : "noWaveDirections";
 };
 
-export const isForecastGap = (s: SegmentReport, shown: number = s.recommended): boolean =>
-  forecastCoverage(s, shown) !== "complete";
+export const isForecastGap = (s: SegmentReport, shown: number = s.recommended): boolean => forecastCoverage(s, shown) !== "complete";
 
 /** What each gap is, in a few words, for a row's safety cell, a note or a headline. */
 export const GAP_TEXT: Readonly<Record<ForecastGap, string>> = {
@@ -224,10 +223,7 @@ const seaRank = (o: AssessedOption): number => Math.max(0, ...roughSea(o).map((k
 
 /** `in a 3.4 m sea (rolling high, confused sea moderate)`, from the option with the worst sea on either tack. */
 const bigSeaFlag = (options: readonly AssessedOption[]): readonly SailFlag[] => {
-  const worst = options.reduce<AssessedOption | null>(
-    (w, o) => (seaRank(o) > (w === null ? 0 : seaRank(w)) ? o : w),
-    null,
-  );
+  const worst = options.reduce<AssessedOption | null>((w, o) => (seaRank(o) > (w === null ? 0 : seaRank(w)) ? o : w), null);
   if (worst === null) return [];
   const kinds = roughSea(worst);
   const levels = kinds.map((k) => `${DISCOMFORT_LABEL[k]} ${worst.discomfort[k].level}`).join(", ");

@@ -1,4 +1,4 @@
-import type { DepartureCard } from '../view';
+import type { DepartureCard } from "../view";
 
 export interface DepartureCardsProps {
   /** In time order. */
@@ -21,10 +21,10 @@ export function DepartureCards({ cards, selected, onSelect, chartDrawing, onShow
   return (
     <ol class="cards" aria-label="Departures">
       {cards.map((c) => (
-        <li key={c.departureIso} class={c.hasHazard ? 'has-hazard' : undefined}>
+        <li key={c.departureIso} class={c.hasHazard ? "has-hazard" : undefined}>
           <button
             type="button"
-            class={c.complete ? 'card' : 'card incomplete'}
+            class={c.complete ? "card" : "card incomplete"}
             aria-pressed={c.departureIso === selected}
             onClick={() => onSelect(c.departureIso)}
           >

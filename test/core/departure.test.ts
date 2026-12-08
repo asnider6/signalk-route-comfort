@@ -1,17 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  departureStatus,
-  headline,
-  summarizeDeparture,
-  withTimeDifferences,
-  type DepartureSummary,
-} from "../../src/core/departure";
+import { departureStatus, headline, summarizeDeparture, withTimeDifferences, type DepartureSummary } from "../../src/core/departure";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
 import { MODERATE, resolveThresholds } from "../../src/core/thresholds";
 import { HOUR_MS, NOON, hazard, noForecast, quiet, rated, segment, windOnly } from "../helpers/reports";
 
-const heelSeg = (i: number, level: "moderate" | "high", hours = 1) =>
-  segment(i, { hours, options: [rated({ heel: level })] });
+const heelSeg = (i: number, level: "moderate" | "high", hours = 1) => segment(i, { hours, options: [rated({ heel: level })] });
 const quietSeg = (i: number, hours = 1) => segment(i, { hours });
 const summarize = (segs: ReturnType<typeof segment>[]) => summarizeDeparture(NOON, segs);
 
@@ -70,8 +63,13 @@ describe("summarizeDeparture", () => {
   });
 
   it("reports the tack recommended over the most distance on each tacking leg", () => {
-    const tk = (i: number, legIndex: number, tack: "port" | "starboard", distanceM: number, mode: "tacking" | "gybing" | "direct" = "tacking") =>
-      segment(i, { legIndex, mode, distanceM, options: [quiet({ tack })] });
+    const tk = (
+      i: number,
+      legIndex: number,
+      tack: "port" | "starboard",
+      distanceM: number,
+      mode: "tacking" | "gybing" | "direct" = "tacking",
+    ) => segment(i, { legIndex, mode, distanceM, options: [quiet({ tack })] });
     const s = summarize([
       tk(0, 0, "port", 5000),
       tk(1, 0, "starboard", 3000),
@@ -85,15 +83,25 @@ describe("summarizeDeparture", () => {
   });
 
   it("gives the same tack on an exact distance tie as starboard", () => {
-    const tk = (i: number, tack: "port" | "starboard") =>
-      segment(i, { mode: "tacking", distanceM: 1000, options: [quiet({ tack })] });
+    const tk = (i: number, tack: "port" | "starboard") => segment(i, { mode: "tacking", distanceM: 1000, options: [quiet({ tack })] });
     expect(summarize([tk(0, "port"), tk(1, "starboard")]).legTacks).toEqual([{ legIndex: 0, tack: "starboard", mixed: true }]);
   });
 
   it("does not rank: no score or rank fields", () => {
-    expect(Object.keys(summarize([quietSeg(0)])).sort()).toEqual(
-      ["arrival", "complete", "departure", "discomfortHours", "gapHours", "hazards", "headline", "legTacks", "nightHours", "slowerThanFastestHours", "totalHours", "unknownHours"],
-    );
+    expect(Object.keys(summarize([quietSeg(0)])).sort()).toEqual([
+      "arrival",
+      "complete",
+      "departure",
+      "discomfortHours",
+      "gapHours",
+      "hazards",
+      "headline",
+      "legTacks",
+      "nightHours",
+      "slowerThanFastestHours",
+      "totalHours",
+      "unknownHours",
+    ]);
   });
 });
 
@@ -170,7 +178,9 @@ describe("headline", () => {
   });
 
   it("keeps the first of equal runs within a kind", () => {
-    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "high")])).toBe("No hazards found throughout. Moderate heel for 1 h from segment 1.");
+    expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "high")])).toBe(
+      "No hazards found throughout. Moderate heel for 1 h from segment 1.",
+    );
   });
 
   it("drops runs under 1 h after rounding, and keeps 0.5 h", () => {
@@ -184,28 +194,48 @@ describe("headline", () => {
     segment(i, { hours, options: [rated({ levels: { [kind]: "moderate" } })] });
 
   it("takes the three longest across kinds and orders them by start", () => {
-    const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "roll", 5), quietSeg(3), seg(4, "slamming", 3), quietSeg(5), seg(6, "seasickness", 4)];
+    const segs = [
+      seg(0, "heel", 1),
+      quietSeg(1),
+      seg(2, "roll", 5),
+      quietSeg(3),
+      seg(4, "slamming", 3),
+      quietSeg(5),
+      seg(6, "seasickness", 4),
+    ];
     expect(of(segs)).toBe(
       "No hazards found throughout. Moderate rolling for 5 h from segment 3; moderate slamming for 3 h from segment 5; moderate seasickness for 4 h from segment 7.",
     );
   });
 
   it("breaks a tie for the third place by start index before kind order", () => {
-    const segs = [seg(0, "heel", 1), quietSeg(1), seg(2, "slamming", 1), quietSeg(3), seg(4, "roll", 3), quietSeg(5), seg(6, "seasickness", 3)];
+    const segs = [
+      seg(0, "heel", 1),
+      quietSeg(1),
+      seg(2, "slamming", 1),
+      quietSeg(3),
+      seg(4, "roll", 3),
+      quietSeg(5),
+      seg(6, "seasickness", 3),
+    ];
     expect(of(segs)).toBe(
       "No hazards found throughout. Moderate heel for 1 h from segment 1; moderate rolling for 3 h from segment 5; moderate seasickness for 3 h from segment 7.",
     );
   });
 
   it("breaks ties between kinds by start index, then kind order", () => {
-    const both = segment(0, { options: [rated({ levels: { roll: "moderate", seasickness: "moderate", heel: "moderate", slamming: "moderate" } })] });
+    const both = segment(0, {
+      options: [rated({ levels: { roll: "moderate", seasickness: "moderate", heel: "moderate", slamming: "moderate" } })],
+    });
     expect(of([both])).toBe(
       "No hazards found throughout. Moderate seasickness for 1 h from segment 1; moderate slamming for 1 h from segment 1; moderate rolling for 1 h from segment 1.",
     );
   });
 
   it("is a pure function of segments and the summary's hazards and unknown hours", () => {
-    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0, gapHours: { missing: 0, noSeaState: 0, noWaveDirections: 0 } })).toBe("No hazards found throughout. No moderate or worse discomfort.");
+    expect(headline([quietSeg(0)], { hazards: [], unknownHours: 0, gapHours: { missing: 0, noSeaState: 0, noWaveDirections: 0 } })).toBe(
+      "No hazards found throughout. No moderate or worse discomfort.",
+    );
   });
 });
 
@@ -270,7 +300,15 @@ describe("departureStatus", () => {
 
   it("is a warning when any hazard is a warning, and the reason counts only warnings", () => {
     const r = departureStatus(
-      { ...base, hazards: [hz("warning", "strongWind", 0), hz("caution", "breakingSeas", 1), hz("warning", "breakingSeas", 2), hz("warning", "strongWind", 2)] },
+      {
+        ...base,
+        hazards: [
+          hz("warning", "strongWind", 0),
+          hz("caution", "breakingSeas", 1),
+          hz("warning", "breakingSeas", 2),
+          hz("warning", "strongWind", 2),
+        ],
+      },
       MODERATE,
     );
     expect(r.safety).toBe("warning");

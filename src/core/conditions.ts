@@ -4,12 +4,7 @@
  */
 import { wrapPi } from "./angles";
 import { beaufortForce } from "./beaufort";
-import {
-  CATEGORY_LIMITS,
-  surfRidingSpeedMps,
-  type BoatProfile,
-  type DesignCategory,
-} from "./boat";
+import { CATEGORY_LIMITS, surfRidingSpeedMps, type BoatProfile, type DesignCategory } from "./boat";
 import type { Thresholds } from "./thresholds";
 import type { SailedOption, SegmentMode } from "./timeline";
 import type { PointConditions } from "./types";
@@ -76,10 +71,7 @@ export interface RecordInput {
   readonly night: boolean;
 }
 
-const windConditions = (
-  c: PointConditions,
-  option: SailedOption,
-): WindConditions | null => {
+const windConditions = (c: PointConditions, option: SailedOption): WindConditions | null => {
   const { twsMps, twdRad } = c;
   if (twsMps === null || twdRad === null) return null;
   const twaRad = wrapPi(twdRad - option.headingRad);
@@ -96,11 +88,7 @@ const windConditions = (
   };
 };
 
-const waveConditions = (
-  analysis: WaveAnalysis,
-  option: SailedOption,
-  boat: BoatProfile,
-): WaveConditions => {
+const waveConditions = (analysis: WaveAnalysis, option: SailedOption, boat: BoatProfile): WaveConditions => {
   const largestWaveM = LARGEST_WAVE_FACTOR * analysis.heightM;
   return {
     ...analysis,
@@ -109,39 +97,20 @@ const waveConditions = (
     largestOverLoa: largestWaveM / boat.loaM.value,
     surfRidingSpeedMps: surfRidingSpeedMps(boat.lwlM.value, analysis.muRad),
     downWaveSpeedMps: option.boatSpeedMps * Math.cos(Math.PI - analysis.muRad),
-    teOverRoll:
-      analysis.encounterPeriodS === null
-        ? null
-        : analysis.encounterPeriodS / boat.rollPeriodS.value,
+    teOverRoll: analysis.encounterPeriodS === null ? null : analysis.encounterPeriodS / boat.rollPeriodS.value,
   };
 };
 
-export function buildConditions(
-  input: RecordInput,
-  t: Thresholds,
-): ConditionsRecord {
+export function buildConditions(input: RecordInput, t: Thresholds): ConditionsRecord {
   const { conditions, option, boat } = input;
   const valid = (conditions.waves ?? []).filter(isValidWaveSystem);
   const hasBreakdown = valid.length > 0;
   const combinedHsM = conditions.combinedHsM;
-  const totalHsM = hasBreakdown
-    ? Math.sqrt(valid.reduce((sum, s) => sum + s.heightM * s.heightM, 0))
-    : combinedHsM;
+  const totalHsM = hasBreakdown ? Math.sqrt(valid.reduce((sum, s) => sum + s.heightM * s.heightM, 0)) : combinedHsM;
   const waves = hasBreakdown
     ? valid
         .filter((s) => s.heightM >= t.minSystemHsM)
-        .map((s) =>
-          waveConditions(
-            analyzeWave(
-              s,
-              option.headingRad,
-              option.boatSpeedMps,
-              t.ridingWithWavesEpsilon,
-            ),
-            option,
-            boat,
-          ),
-        )
+        .map((s) => waveConditions(analyzeWave(s, option.headingRad, option.boatSpeedMps, t.ridingWithWavesEpsilon), option, boat))
     : null;
   const wind = windConditions(conditions, option);
   const category = boat.designCategory.value;
@@ -153,19 +122,12 @@ export function buildConditions(
     boatSpeedMps: option.boatSpeedMps,
     wind,
     waves,
-    combinedOnly:
-      !hasBreakdown && combinedHsM !== null
-        ? { hsM: combinedHsM, source: conditions.combinedHsSource ?? null }
-        : null,
+    combinedOnly: !hasBreakdown && combinedHsM !== null ? { hsM: combinedHsM, source: conditions.combinedHsSource ?? null } : null,
     totalHsM,
     envelope: {
       category,
-      hsRatio:
-        limits.hsM === null || totalHsM === null ? null : totalHsM / limits.hsM,
-      beaufortMargin:
-        limits.beaufort === null || wind === null
-          ? null
-          : limits.beaufort - wind.beaufort,
+      hsRatio: limits.hsM === null || totalHsM === null ? null : totalHsM / limits.hsM,
+      beaufortMargin: limits.beaufort === null || wind === null ? null : limits.beaufort - wind.beaufort,
     },
     night: input.night,
     boat,

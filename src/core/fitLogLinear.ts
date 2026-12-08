@@ -5,8 +5,7 @@ export interface LogLinearFit {
   readonly n: number;
 }
 
-const dot = (a: readonly number[], b: readonly number[]): number =>
-  a.reduce((sum, v, i) => sum + v * (b[i] ?? 0), 0);
+const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, v, i) => sum + v * (b[i] ?? 0), 0);
 
 /** Solves A·x = b by Gauss-Jordan elimination with partial pivoting. */
 const solve = (a: readonly (readonly number[])[], b: readonly number[]): readonly number[] => {
@@ -14,18 +13,13 @@ const solve = (a: readonly (readonly number[])[], b: readonly number[]): readonl
   const swap = (m: readonly (readonly number[])[], i: number, j: number): readonly (readonly number[])[] =>
     m.map((row, k) => (k === i ? (m[j] ?? row) : k === j ? (m[i] ?? row) : row));
   const reduced = augmented.reduce<readonly (readonly number[])[]>((m, _row, col) => {
-    const pivotRow = m.reduce(
-      (best, r, i) => (i > col && Math.abs(r[col] ?? 0) > Math.abs(m[best]?.[col] ?? 0) ? i : best),
-      col,
-    );
+    const pivotRow = m.reduce((best, r, i) => (i > col && Math.abs(r[col] ?? 0) > Math.abs(m[best]?.[col] ?? 0) ? i : best), col);
     const ordered = swap(m, col, pivotRow);
     const pivot = ordered[col] ?? [];
     const p = pivot[col] ?? 0;
-    if (Math.abs(p) < 1e-12) throw new RangeError('fitLogLinear: the inputs are linearly dependent');
+    if (Math.abs(p) < 1e-12) throw new RangeError("fitLogLinear: the inputs are linearly dependent");
     const unit = pivot.map((v) => v / p);
-    return ordered.map((r, i) =>
-      i === col ? unit : r.map((v, j) => v - (r[col] ?? 0) * (unit[j] ?? 0)),
-    );
+    return ordered.map((r, i) => (i === col ? unit : r.map((v, j) => v - (r[col] ?? 0) * (unit[j] ?? 0))));
   }, augmented);
   return reduced.map((r) => r[b.length] ?? 0);
 };
@@ -34,10 +28,7 @@ const solve = (a: readonly (readonly number[])[], b: readonly number[]): readonl
  * Ordinary least squares of ln y on the given rows (the intercept column, if any, is already in
  * the rows). The fitted model is ln y = Σ coefᵢ·rowᵢ.
  */
-export const fitLogLinear = (
-  rows: readonly (readonly number[])[],
-  y: readonly number[],
-): LogLinearFit => {
+export const fitLogLinear = (rows: readonly (readonly number[])[], y: readonly number[]): LogLinearFit => {
   const p = rows[0]?.length ?? 0;
   const ly = y.map(Math.log);
   const cols = Array.from({ length: p }, (_, j) => rows.map((r) => r[j] ?? 0));

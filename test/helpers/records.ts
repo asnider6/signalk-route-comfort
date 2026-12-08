@@ -1,9 +1,6 @@
 import { entered } from "../../src/core/provenance";
 import { resolveBoat, type BoatProfile } from "../../src/core/boat";
-import {
-  buildConditions,
-  type ConditionsRecord,
-} from "../../src/core/conditions";
+import { buildConditions, type ConditionsRecord } from "../../src/core/conditions";
 import { defaultSailPlanConfig, requiredSail, type SailAtSegment } from "../../src/core/sailPlan";
 import { MODERATE, type Thresholds } from "../../src/core/thresholds";
 import type { SailedOption } from "../../src/core/timeline";
@@ -62,16 +59,9 @@ export const record = (over: RecordOverrides = {}): ConditionsRecord =>
         twdRad: 0,
         gustMps: null,
         combinedHsM: null,
-        waves:
-          over.waves === undefined
-            ? []
-            : over.waves === null
-              ? null
-              : [...over.waves],
+        waves: over.waves === undefined ? [] : over.waves === null ? null : [...over.waves],
         ...over.wind,
-        ...(over.combinedHsM === undefined
-          ? {}
-          : { combinedHsM: over.combinedHsM }),
+        ...(over.combinedHsM === undefined ? {} : { combinedHsM: over.combinedHsM }),
       },
       option: option(over.option ?? {}),
       mode: "direct",
@@ -82,5 +72,4 @@ export const record = (over: RecordOverrides = {}): ConditionsRecord =>
   );
 
 /** The sail the default plan requires for a record (no hazards), as assessOption works it out. */
-export const sailFor = (r: ConditionsRecord, t: Thresholds = MODERATE): SailAtSegment =>
-  requiredSail(r, [], defaultSailPlanConfig(), t);
+export const sailFor = (r: ConditionsRecord, t: Thresholds = MODERATE): SailAtSegment => requiredSail(r, [], defaultSailPlanConfig(), t);

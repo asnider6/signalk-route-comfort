@@ -4,11 +4,7 @@ import { degToRad, knToMps } from "../../src/core/units";
 import type { WaveSystem } from "../../src/core/types";
 import { PS37_CAT_B, record } from "../helpers/records";
 
-const swell = (
-  heightM: number,
-  periodS: number,
-  fromDeg: number,
-): WaveSystem => ({
+const swell = (heightM: number, periodS: number, fromDeg: number): WaveSystem => ({
   kind: "primarySwell",
   heightM,
   periodS,
@@ -16,16 +12,14 @@ const swell = (
 });
 
 const first = <T>(xs: readonly T[] | null): T => {
-  if (xs === null || xs[0] === undefined)
-    throw new Error("expected a first item");
+  if (xs === null || xs[0] === undefined) throw new Error("expected a first item");
   return xs[0];
 };
 
 /** JSON.stringify turns NaN and Infinity into null, so reject them by name instead. */
 const stringifyFinite = (value: unknown): string =>
   JSON.stringify(value, (key, v: unknown) => {
-    if (typeof v === "number" && !Number.isFinite(v))
-      throw new Error(`non-finite number at "${key}"`);
+    if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`non-finite number at "${key}"`);
     return v;
   });
 
@@ -51,10 +45,7 @@ describe("buildConditions waves", () => {
     const r = record({ waves: [swell(3, 9, 0), swell(4, 9, 90)] });
     expect(r.totalHsM).toBeCloseTo(5, 9);
     expect(r.envelope.hsRatio).toBeNull();
-    expect(
-      record({ waves: [swell(3, 9, 0), swell(4, 9, 90)], boat: PS37_CAT_B })
-        .envelope.hsRatio,
-    ).toBeCloseTo(1.25, 9);
+    expect(record({ waves: [swell(3, 9, 0), swell(4, 9, 90)], boat: PS37_CAT_B }).envelope.hsRatio).toBeCloseTo(1.25, 9);
   });
 
   it("leaves out a system below the minimum but counts it in the total", () => {
@@ -79,9 +70,7 @@ describe("buildConditions waves", () => {
 
   it("the finite check fails on a NaN", () => {
     const r = record({ waves: [swell(2, 10.3, 0)] });
-    expect(() => stringifyFinite({ ...r, totalHsM: NaN })).toThrow(
-      'non-finite number at "totalHsM"',
-    );
+    expect(() => stringifyFinite({ ...r, totalHsM: NaN })).toThrow('non-finite number at "totalHsM"');
   });
 
   it("has null encounter period and ratio when riding with the wave, and serialises without NaN", () => {

@@ -2,13 +2,13 @@
  * Saved assessments: one JSON file per assessment, named by its UUID, newest `maxKept` kept.
  * Small enough for a Raspberry Pi: at most a few dozen files, read on demand.
  */
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { RouteAssessment } from '../core/assess';
-import type { BoatProfile } from '../core/boat';
-import type { Preset, Thresholds } from '../core/thresholds';
-import type { ForecastMeta } from '../sources/SeaStateSource';
-import type { PluginSettings } from './settings';
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { RouteAssessment } from "../core/assess";
+import type { BoatProfile } from "../core/boat";
+import type { Preset, Thresholds } from "../core/thresholds";
+import type { ForecastMeta } from "../sources/SeaStateSource";
+import type { PluginSettings } from "./settings";
 
 /** 3: conditions, hazards and discomfort by kind, with the boat profile, and the sail plan per departure; no score or ranking. */
 export const SCHEMA_VERSION = 3;
@@ -24,14 +24,14 @@ export interface Assessment {
     preset: Preset;
     /** SI, as the rules used them. */
     overrides: Partial<Thresholds>;
-    boat: PluginSettings['boat'];
+    boat: PluginSettings["boat"];
   };
   forecast: ForecastMeta;
   advisory: string;
   warnings: string[];
   /** The boat as resolved for this assessment: every figure with where it came from. */
   boat: BoatProfile;
-  departures: RouteAssessment['departures'];
+  departures: RouteAssessment["departures"];
 }
 
 export interface AssessmentStore {
@@ -49,14 +49,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Only a UUID ever becomes a file name, so an id can't reach outside the directory. */
 export const isAssessmentId = (id: string): boolean => UUID.test(id);
 
-const isMissing = (e: unknown): boolean =>
-  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT';
+const isMissing = (e: unknown): boolean => typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT";
 
 /** Enough of a shape check that one stray file can't break listing, sorting or pruning. */
 function looksLikeAssessment(doc: unknown): doc is Assessment {
-  if (typeof doc !== 'object' || doc === null) return false;
+  if (typeof doc !== "object" || doc === null) return false;
   const d = doc as Record<string, unknown>;
-  return d.schemaVersion === SCHEMA_VERSION && typeof d.id === 'string' && typeof d.routeId === 'string' && typeof d.createdAt === 'string';
+  return d.schemaVersion === SCHEMA_VERSION && typeof d.id === "string" && typeof d.routeId === "string" && typeof d.createdAt === "string";
 }
 
 export function createStore(dir: string, maxKept = 50): AssessmentStore {
@@ -64,7 +63,7 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
 
   async function read(id: string): Promise<Assessment | undefined> {
     try {
-      const doc: unknown = JSON.parse(await readFile(file(id), 'utf8'));
+      const doc: unknown = JSON.parse(await readFile(file(id), "utf8"));
       return looksLikeAssessment(doc) ? doc : undefined;
     } catch (e) {
       if (isMissing(e) || e instanceof SyntaxError) return undefined;
@@ -74,7 +73,10 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
 
   async function ids(): Promise<string[]> {
     try {
-      return (await readdir(dir)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter(isAssessmentId);
+      return (await readdir(dir))
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.slice(0, -5))
+        .filter(isAssessmentId);
     } catch (e) {
       if (isMissing(e)) return [];
       throw e;
@@ -93,7 +95,7 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
     const parsed = await Promise.all(
       (await ids()).map(async (id) => {
         try {
-          return { id, doc: JSON.parse(await readFile(file(id), 'utf8')) as unknown };
+          return { id, doc: JSON.parse(await readFile(file(id), "utf8")) as unknown };
         } catch (e) {
           // Damaged or already gone: not ours to judge. Anything else is a real failure.
           if (isMissing(e) || e instanceof SyntaxError) return undefined;
@@ -102,7 +104,7 @@ export function createStore(dir: string, maxKept = 50): AssessmentStore {
       }),
     );
     const stale = parsed.filter((p) => p !== undefined && !looksLikeAssessment(p.doc));
-    await Promise.all(stale.map((p) => remove(p?.id ?? '')));
+    await Promise.all(stale.map((p) => remove(p?.id ?? "")));
   }
 
   async function remove(id: string): Promise<boolean> {

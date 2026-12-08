@@ -1,5 +1,5 @@
 /** All forecast access goes through this interface. */
-import type { ConditionsLookup, LatLon } from '../core/types';
+import type { ConditionsLookup, LatLon } from "../core/types";
 
 export interface ModelRun {
   model: string;

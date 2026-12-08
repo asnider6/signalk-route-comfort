@@ -3,20 +3,30 @@
  * Pure and framework-free: no Preact, no DOM, no clock. Components only render what this returns.
  * Safety and discomfort are kept apart, and missing data reads as unknown, never as the lowest level.
  */
-import { estimatedFields, type BoatFields, type BoatProfile } from '../src/core/boat';
-import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
-import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from '../src/core/format';
-import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from '../src/core/hazards';
-import type { Provenance, Valued } from '../src/core/provenance';
-import { FORECAST_GAPS, forecastCoverage, GAP_TEXT, segmentHazards, type AssessedOption, type ForecastCoverage, type ForecastGap, type SegmentReport, type StoredConditions } from '../src/core/report';
-import type { SegmentMode } from '../src/core/timeline';
-import { heelPhrase } from '../src/core/heel';
-import { mpsToKn, radToDeg } from '../src/core/units';
-import { POINT_OF_SAIL_LABEL } from '../src/core/wind';
-import type { Assessment } from '../src/plugin/store';
-import { sentenceCase } from './text';
+import { estimatedFields, type BoatFields, type BoatProfile } from "../src/core/boat";
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "../src/core/discomfort";
+import { fmtDeg, fmtKn, fmtM, fmtS, hoursPhrase, sideLabel, waveLabel } from "../src/core/format";
+import { HAZARD_LABEL, SEVERITY_RANK, type Hazard } from "../src/core/hazards";
+import type { Provenance, Valued } from "../src/core/provenance";
+import {
+  FORECAST_GAPS,
+  forecastCoverage,
+  GAP_TEXT,
+  segmentHazards,
+  type AssessedOption,
+  type ForecastCoverage,
+  type ForecastGap,
+  type SegmentReport,
+  type StoredConditions,
+} from "../src/core/report";
+import type { SegmentMode } from "../src/core/timeline";
+import { heelPhrase } from "../src/core/heel";
+import { mpsToKn, radToDeg } from "../src/core/units";
+import { POINT_OF_SAIL_LABEL } from "../src/core/wind";
+import type { Assessment } from "../src/plugin/store";
+import { sentenceCase } from "./text";
 
-export type Departure = Assessment['departures'][number];
+export type Departure = Assessment["departures"][number];
 
 /** Segment index → chosen option index. Segments missing here show the recommended option. */
 export type TackSelection = Readonly<Record<number, number>>;
@@ -52,7 +62,7 @@ export interface DiscomfortBadge {
 }
 
 export interface WorkingLine {
-  readonly group: 'Wind' | 'Waves' | 'Boat' | 'Sail' | 'Envelope';
+  readonly group: "Wind" | "Waves" | "Boat" | "Sail" | "Envelope";
   readonly label: string;
   readonly value: string;
   /** 'forecast' | 'computed' | 'settings' | 'Signal K <path>' | '<model> listing' | 'estimated: …' */
@@ -92,61 +102,60 @@ export function formatDuration(hours: number): string {
   const total = Math.round(hours * MINUTES_PER_HOUR);
   const h = Math.floor(total / MINUTES_PER_HOUR);
   const m = total % MINUTES_PER_HOUR;
-  return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, '0')} min`;
+  return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, "0")} min`;
 }
 
 const formatTime = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-US', {
+  new Intl.DateTimeFormat("en-US", {
     timeZone,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(iso));
 
 /** "18:10": the dusk line sits beside the change's own date and time, a few hours earlier. */
 const formatClock = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const PART_ONLY = ' (forecast part only)';
-const NONE_IN_PART = 'None in the forecast part';
+const PART_ONLY = " (forecast part only)";
+const NONE_IN_PART = "None in the forecast part";
 
 /** For a departure past the forecast, a figure covers the forecast part only and must say so. */
 const partial = (label: string | null, complete: boolean): string => {
-  if (complete) return label ?? 'None';
+  if (complete) return label ?? "None";
   return label === null ? NONE_IN_PART : `${label}${PART_ONLY}`;
 };
 
-const durationOrNull = (hours: number): string | null =>
-  Math.round(hours * MINUTES_PER_HOUR) === 0 ? null : formatDuration(hours);
+const durationOrNull = (hours: number): string | null => (Math.round(hours * MINUTES_PER_HOUR) === 0 ? null : formatDuration(hours));
 
-function comparison(slowerHours: number | null): DepartureCard['comparison'] {
-  if (slowerHours === null) return { label: 'Slower by', value: 'forecast incomplete' };
+function comparison(slowerHours: number | null): DepartureCard["comparison"] {
+  if (slowerHours === null) return { label: "Slower by", value: "forecast incomplete" };
   return Math.round(slowerHours * MINUTES_PER_HOUR) === 0
-    ? { label: 'Quickest', value: 'of these departures' }
-    : { label: 'Slower by', value: `+${formatDuration(slowerHours)}` };
+    ? { label: "Quickest", value: "of these departures" }
+    : { label: "Slower by", value: `+${formatDuration(slowerHours)}` };
 }
 
 const GAP_COUNT_TEXT: Readonly<Record<ForecastGap, string>> = {
-  missing: 'without a forecast',
-  noSeaState: 'with the sea state unknown',
-  noWaveDirections: 'with wave directions unknown',
+  missing: "without a forecast",
+  noSeaState: "with the sea state unknown",
+  noWaveDirections: "with wave directions unknown",
 };
 
 /** "Whole passage", or "2 of 10 segments without a forecast, 3 with the sea state unknown". */
 function forecastLabel(d: Departure): string {
-  if (d.summary.complete) return 'Whole passage';
+  if (d.summary.complete) return "Whole passage";
   const coverage = d.segments.map((s) => forecastCoverage(s));
   const total = d.segments.length;
-  if (total === 0) return 'No segments';
+  if (total === 0) return "No segments";
   return FORECAST_GAPS.map((g) => ({ g, n: coverage.filter((c) => c === g).length }))
     .filter(({ n }) => n > 0)
     .map(({ g, n }, i) => (i === 0 ? `${n} of ${total} segments ${GAP_COUNT_TEXT[g]}` : `${n} ${GAP_COUNT_TEXT[g]}`))
-    .join(', ');
+    .join(", ");
 }
 
 /** "Shilshole to Neah Bay, assessed Wed, Dec 2, 16:00": which route and run the page is showing. */
@@ -155,31 +164,36 @@ export const resultHeading = (a: Readonly<Assessment>, timeZone: string): string
 
 const discomfortLine = (kind: DiscomfortKind, d: Departure): readonly string[] => {
   const h = d.summary.discomfortHours[kind];
-  const parts = ([['moderate', h.moderate], ['high', h.high], ['unknown', h.unknown]] as const)
+  const parts = (
+    [
+      ["moderate", h.moderate],
+      ["high", h.high],
+      ["unknown", h.unknown],
+    ] as const
+  )
     .filter(([, hours]) => Number.isFinite(hours) && hours > 0)
     .map(([level, hours]) => `${hoursPhrase(hours)} ${level}`);
-  return parts.length === 0 ? [] : [`${sentenceCase(DISCOMFORT_LABEL[kind])}: ${parts.join(', ')}`];
+  return parts.length === 0 ? [] : [`${sentenceCase(DISCOMFORT_LABEL[kind])}: ${parts.join(", ")}`];
 };
 
 /** Not sailing when every segment motors; otherwise nothing carried means the wind is unknown. No colour judgement. */
 function sailPlanLine(d: Departure): string {
   const { carried, changes, starts, unknown } = d.sailPlan;
   const nothingCarried = carried.every((c) => c === null);
-  const motoringEverywhere =
-    d.segments.length > 0 && d.segments.every((s) => s.options[s.recommended]?.sail.basis === 'motoring');
-  const atNight = changes.filter((c) => c.flags.some((f) => f.kind === 'night')).length;
+  const motoringEverywhere = d.segments.length > 0 && d.segments.every((s) => s.options[s.recommended]?.sail.basis === "motoring");
+  const atNight = changes.filter((c) => c.flags.some((f) => f.kind === "night")).length;
   const unknownSegments = unknown.reduce((n, u) => n + u.lastSegment - u.firstSegment + 1, 0);
-  const partlyUnknown = unknownSegments > 0 ? `, wind unknown on ${plural(unknownSegments, 'segment')}` : '';
+  const partlyUnknown = unknownSegments > 0 ? `, wind unknown on ${plural(unknownSegments, "segment")}` : "";
   return `Sail plan: ${
     nothingCarried
       ? motoringEverywhere
-        ? 'not sailing'
-        : 'no wind forecast'
+        ? "not sailing"
+        : "no wind forecast"
       : changes.length > 0
-        ? `${plural(changes.length, 'change')}${atNight > 0 ? ` (${atNight} at night)` : ''}${partlyUnknown}`
+        ? `${plural(changes.length, "change")}${atNight > 0 ? ` (${atNight} at night)` : ""}${partlyUnknown}`
         : starts.length > 0
           ? `no changes${partlyUnknown}`
-          : 'no wind forecast'
+          : "no wind forecast"
   }`;
 }
 
@@ -235,16 +249,16 @@ export function sailPlanView(
 ): { readonly header: readonly string[]; readonly items: readonly SailPlanItem[] } {
   const plan = d.sailPlan;
   const nameOf = (i: number): string => plan.steps[i]?.name ?? `step ${i + 1}`;
-  const item = (iso: string, segmentIndex: number, rank: number, rest: Omit<SailPlanItem, 'time' | 'segment'>): Timed => ({
+  const item = (iso: string, segmentIndex: number, rank: number, rest: Omit<SailPlanItem, "time" | "segment">): Timed => ({
     ms: Date.parse(iso),
     rank,
     item: { time: formatTime(iso, timeZone), segment: segmentIndex + 1, ...rest },
   });
   const timed: readonly Timed[] = [
-    ...plan.starts.map((s) => item(s.atIso, s.segmentIndex, 0, { text: s.text, reason: '', suggestion: null, flags: [] })),
+    ...plan.starts.map((s) => item(s.atIso, s.segmentIndex, 0, { text: s.text, reason: "", suggestion: null, flags: [] })),
     ...plan.changes.map((c) =>
       item(c.atIso, c.segmentIndex, 1, {
-        text: `${c.kind === 'reef' ? 'Reef' : 'Shake out'} to the ${nameOf(c.toStep)}`,
+        text: `${c.kind === "reef" ? "Reef" : "Shake out"} to the ${nameOf(c.toStep)}`,
         reason: c.reason,
         suggestion:
           c.suggestedAtIso === null || c.suggestedSegmentIndex === null
@@ -255,12 +269,12 @@ export function sailPlanView(
     ),
     ...plan.holds.flatMap((h) => {
       const at = d.segments[h.segmentIndex]?.startTime;
-      return at === undefined ? [] : [item(at, h.segmentIndex, 2, { text: h.reason, reason: '', suggestion: null, flags: [] })];
+      return at === undefined ? [] : [item(at, h.segmentIndex, 2, { text: h.reason, reason: "", suggestion: null, flags: [] })];
     }),
     ...plan.unknown.map((u) =>
       item(u.fromIso, u.firstSegment, 3, {
-        text: `No wind forecast: sail step unknown (${u.firstSegment === u.lastSegment ? 'segment' : 'segments'} ${u.firstSegment === u.lastSegment ? u.firstSegment + 1 : `${u.firstSegment + 1}–${u.lastSegment + 1}`})`,
-        reason: '',
+        text: `No wind forecast: sail step unknown (${u.firstSegment === u.lastSegment ? "segment" : "segments"} ${u.firstSegment === u.lastSegment ? u.firstSegment + 1 : `${u.firstSegment + 1}–${u.lastSegment + 1}`})`,
+        reason: "",
         suggestion: null,
         flags: [],
       }),
@@ -276,18 +290,18 @@ export function sailPlanView(
 
 const toDeg = (rad: number): number => Math.round(radToDeg(rad));
 /** Signed TWA: negative is wind on the port side; dead ahead or astern has no side. */
-const twaText = (d: number): string => (Math.abs(d) % 180 === 0 ? `${Math.abs(d)}°` : `${Math.abs(d)}° ${d < 0 ? 'port' : 'stbd'}`);
+const twaText = (d: number): string => (Math.abs(d) % 180 === 0 ? `${Math.abs(d)}°` : `${Math.abs(d)}° ${d < 0 ? "port" : "stbd"}`);
 
-const NO_FORECAST_TEXT = 'No forecast for this segment: conditions unknown.';
+const NO_FORECAST_TEXT = "No forecast for this segment: conditions unknown.";
 
 function tackLabel(s: SegmentReport, chosen: number): string {
   const tack = s.options[chosen]?.option.tack;
-  if (s.mode === 'noForecast' || tack === undefined) return 'No forecast';
-  if (s.mode === 'motoring') return 'Motoring';
-  if (tack === 'direct') return 'Direct';
-  const side = tack === 'port' ? 'Port' : 'Starboard';
-  const manoeuvre = s.mode === 'gybing' ? 'gybe' : 'tack';
-  return `${side} ${manoeuvre}${chosen === s.recommended ? ' (recommended)' : ''}`;
+  if (s.mode === "noForecast" || tack === undefined) return "No forecast";
+  if (s.mode === "motoring") return "Motoring";
+  if (tack === "direct") return "Direct";
+  const side = tack === "port" ? "Port" : "Starboard";
+  const manoeuvre = s.mode === "gybing" ? "gybe" : "tack";
+  return `${side} ${manoeuvre}${chosen === s.recommended ? " (recommended)" : ""}`;
 }
 
 const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
@@ -295,24 +309,24 @@ const chosenOption = (s: SegmentReport, selection: TackSelection): number => {
   return pick !== undefined && s.options[pick] !== undefined ? pick : s.recommended;
 };
 
-const SEVERITY_WORD: Readonly<Record<Hazard['severity'], string>> = { caution: 'Caution', warning: 'Warning' };
+const SEVERITY_WORD: Readonly<Record<Hazard["severity"], string>> = { caution: "Caution", warning: "Warning" };
 
 /** The hazards shown; else the gap (never "None" where a check could not run); else None. */
 function safetyOf(hazards: readonly Hazard[], coverage: ForecastCoverage): { readonly label: string; readonly className: string } {
   if (hazards.length > 0) {
     const worst = hazards.reduce((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w.severity] ? h : w));
     const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
-    return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(', ')}`, className: `safety-${worst.severity}` };
+    return { label: `${SEVERITY_WORD[worst.severity]}: ${kinds.join(", ")}`, className: `safety-${worst.severity}` };
   }
-  if (coverage === 'complete') return { label: 'None', className: 'safety-none' };
-  return { label: coverage === 'missing' ? 'Unknown' : GAP_TEXT[coverage], className: 'safety-unknown' };
+  if (coverage === "complete") return { label: "None", className: "safety-none" };
+  return { label: coverage === "missing" ? "Unknown" : GAP_TEXT[coverage], className: "safety-unknown" };
 }
 
-const SHOWN_LEVELS: readonly Level[] = ['moderate', 'high', 'unknown'];
+const SHOWN_LEVELS: readonly Level[] = ["moderate", "high", "unknown"];
 
 const discomfortBadges = (picked: AssessedOption | undefined): readonly DiscomfortBadge[] =>
   DISCOMFORT_KINDS.flatMap((kind) => {
-    const level: Level = picked?.discomfort[kind].level ?? 'unknown';
+    const level: Level = picked?.discomfort[kind].level ?? "unknown";
     const label = sentenceCase(DISCOMFORT_LABEL[kind]);
     return SHOWN_LEVELS.includes(level) ? [{ kind, label, level, text: `${label}: ${level}` }] : [];
   });
@@ -320,37 +334,37 @@ const discomfortBadges = (picked: AssessedOption | undefined): readonly Discomfo
 // Provenance, in words.
 const provenanceText = (p: Provenance): string => {
   switch (p.kind) {
-    case 'entered':
-      return 'settings';
-    case 'signalK':
+    case "entered":
+      return "settings";
+    case "signalK":
       return `Signal K ${p.path}`;
-    case 'model':
+    case "model":
       return `${p.model} listing`;
-    case 'estimated':
+    case "estimated":
       return `estimated: ${p.from}`;
   }
 };
 
 /** "estimated (typically ±7.6%)" for a dimension, else just "estimated": the long reason is in the working. */
 const shortProvenance = (p: Provenance): string => {
-  if (p.kind !== 'estimated') return provenanceText(p);
+  if (p.kind !== "estimated") return provenanceText(p);
   const typical = /\(typically ±[\d.]+%\)/.exec(p.from)?.[0];
-  return typical === undefined ? 'estimated' : `estimated ${typical}`;
+  return typical === undefined ? "estimated" : `estimated ${typical}`;
 };
 
 const trimmed = (n: number, digits: number): string => String(Number(n.toFixed(digits)));
 
 const FIGURES: readonly { readonly field: keyof BoatFields; readonly label: string; readonly format: (v: number | string) => string }[] = [
-  { field: 'loaM', label: 'Length overall', format: (v) => `${trimmed(Number(v), 2)} m` },
-  { field: 'lwlM', label: 'Waterline length', format: (v) => `${trimmed(Number(v), 2)} m` },
-  { field: 'beamM', label: 'Beam', format: (v) => `${trimmed(Number(v), 2)} m` },
-  { field: 'draftM', label: 'Draft', format: (v) => `${trimmed(Number(v), 2)} m` },
-  { field: 'displacementKg', label: 'Displacement', format: (v) => `${Math.round(Number(v))} kg` },
-  { field: 'ballastKg', label: 'Ballast', format: (v) => `${Math.round(Number(v))} kg` },
-  { field: 'designYear', label: 'Design year', format: (v) => String(v) },
-  { field: 'keelType', label: 'Keel type', format: (v) => String(v) },
-  { field: 'designCategory', label: 'Design category', format: (v) => String(v) },
-  { field: 'rollPeriodS', label: 'Roll period', format: (v) => `${trimmed(Number(v), 1)} s` },
+  { field: "loaM", label: "Length overall", format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: "lwlM", label: "Waterline length", format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: "beamM", label: "Beam", format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: "draftM", label: "Draft", format: (v) => `${trimmed(Number(v), 2)} m` },
+  { field: "displacementKg", label: "Displacement", format: (v) => `${Math.round(Number(v))} kg` },
+  { field: "ballastKg", label: "Ballast", format: (v) => `${Math.round(Number(v))} kg` },
+  { field: "designYear", label: "Design year", format: (v) => String(v) },
+  { field: "keelType", label: "Keel type", format: (v) => String(v) },
+  { field: "designCategory", label: "Design category", format: (v) => String(v) },
+  { field: "rollPeriodS", label: "Roll period", format: (v) => `${trimmed(Number(v), 1)} s` },
 ];
 
 const fieldValues = (b: BoatProfile): Readonly<Record<keyof BoatFields, Valued<number | string> | null>> => ({
@@ -380,9 +394,7 @@ const labelOf = (field: keyof BoatFields): string => FIGURES.find((f) => f.field
 /** Where each of the boat's figures came from, then one line per disagreement between sources. */
 export const boatSourcesLines = (a: Readonly<Assessment>): readonly string[] => [
   ...boatFigures(a.boat).map((f) => `${f.label} ${f.value}: ${shortProvenance(f.provenance)}`),
-  ...a.boat.conflicts.map(
-    (c) => `${labelOf(c.field)}: ${c.values.map((v) => `${v.source} ${fmtField(c.field, v.value)}`).join(', ')}`,
-  ),
+  ...a.boat.conflicts.map((c) => `${labelOf(c.field)}: ${c.values.map((v) => `${v.source} ${fmtField(c.field, v.value)}`).join(", ")}`),
 ];
 
 /** The estimated figures and what to do about them; null when the boat is fully known. */
@@ -390,85 +402,98 @@ export function estimatesBanner(a: Readonly<Assessment>): string | null {
   const fields = estimatedFields(a.boat);
   return fields.length === 0
     ? null
-    : `Using estimates for: ${fields.join(', ')}. Enter them in the plugin settings, set them in Signal K, or pick your boat model to replace them.`;
+    : `Using estimates for: ${fields.join(", ")}. Enter them in the plugin settings, set them in Signal K, or pick your boat model to replace them.`;
 }
 
-const line = (group: WorkingLine['group'], label: string, value: string, provenance: string): WorkingLine => ({ group, label, value, provenance });
+const line = (group: WorkingLine["group"], label: string, value: string, provenance: string): WorkingLine => ({
+  group,
+  label,
+  value,
+  provenance,
+});
 
 const windLines = (c: StoredConditions): readonly WorkingLine[] =>
   c.wind === null
-    ? [line('Wind', 'Wind', 'unknown: no wind forecast here', 'forecast')]
+    ? [line("Wind", "Wind", "unknown: no wind forecast here", "forecast")]
     : [
-        line('Wind', 'True wind speed', `${fmtKn(c.wind.twsMps)} (Beaufort ${c.wind.beaufort})`, 'forecast'),
-        ...(c.wind.gustMps === null ? [] : [line('Wind', 'Gust', fmtKn(c.wind.gustMps), 'forecast')]),
-        line('Wind', 'True wind direction', `from ${fmtDeg(c.wind.twdRad)}`, 'forecast'),
-        line('Wind', 'True wind angle', twaText(toDeg(c.wind.twaRad)), 'computed'),
-        line('Wind', 'Apparent wind', `${fmtKn(c.wind.awsMps)} at ${twaText(toDeg(c.wind.awaRad))}`, 'computed'),
-        line('Wind', 'Point of sail', POINT_OF_SAIL_LABEL[c.wind.pointOfSail], 'computed'),
+        line("Wind", "True wind speed", `${fmtKn(c.wind.twsMps)} (Beaufort ${c.wind.beaufort})`, "forecast"),
+        ...(c.wind.gustMps === null ? [] : [line("Wind", "Gust", fmtKn(c.wind.gustMps), "forecast")]),
+        line("Wind", "True wind direction", `from ${fmtDeg(c.wind.twdRad)}`, "forecast"),
+        line("Wind", "True wind angle", twaText(toDeg(c.wind.twaRad)), "computed"),
+        line("Wind", "Apparent wind", `${fmtKn(c.wind.awsMps)} at ${twaText(toDeg(c.wind.awaRad))}`, "computed"),
+        line("Wind", "Point of sail", POINT_OF_SAIL_LABEL[c.wind.pointOfSail], "computed"),
       ];
 
 const waveLines = (c: StoredConditions): readonly WorkingLine[] => {
   if (c.waves === null) {
     return c.combinedOnly === null
-      ? [line('Waves', 'Waves', 'unknown: no wave forecast here', 'forecast')]
+      ? [line("Waves", "Waves", "unknown: no wave forecast here", "forecast")]
       : [
           line(
-            'Waves',
-            'Combined sea',
+            "Waves",
+            "Combined sea",
             `${fmtM(c.combinedOnly.hsM)}; direction and period unknown`,
-            c.combinedOnly.source === null ? 'forecast' : `forecast (${c.combinedOnly.source})`,
+            c.combinedOnly.source === null ? "forecast" : `forecast (${c.combinedOnly.source})`,
           ),
         ];
   }
   return [
-    ...(c.waves.length === 0 ? [line('Waves', 'Waves', 'no system at or above the minimum height', 'forecast')] : []),
+    ...(c.waves.length === 0 ? [line("Waves", "Waves", "no system at or above the minimum height", "forecast")] : []),
     ...c.waves.flatMap((w) => [
-      line('Waves', sentenceCase(waveLabel(w.kind)), `${fmtM(w.heightM)} at ${fmtS(w.periodS)} from ${fmtDeg(w.fromRad)}`, 'forecast'),
+      line("Waves", sentenceCase(waveLabel(w.kind)), `${fmtM(w.heightM)} at ${fmtS(w.periodS)} from ${fmtDeg(w.fromRad)}`, "forecast"),
       line(
-        'Waves',
+        "Waves",
         `${sentenceCase(waveLabel(w.kind))} on the boat`,
-        `${sideLabel(w.side, w.angleClass)}${w.encounterPeriodS === null ? '' : `, met every ${fmtS(w.encounterPeriodS)}`}, wavelength ${Math.round(w.wavelengthM)} m`,
-        'computed',
+        `${sideLabel(w.side, w.angleClass)}${w.encounterPeriodS === null ? "" : `, met every ${fmtS(w.encounterPeriodS)}`}, wavelength ${Math.round(w.wavelengthM)} m`,
+        "computed",
       ),
     ]),
-    ...(c.totalHsM === null ? [] : [line('Waves', 'Total sea', fmtM(c.totalHsM), 'computed')]),
+    ...(c.totalHsM === null ? [] : [line("Waves", "Total sea", fmtM(c.totalHsM), "computed")]),
   ];
 };
 
 /** The boat's figures come from the assessment's one copy of the profile. */
 const boatLines = (c: StoredConditions, boat: BoatProfile): readonly WorkingLine[] => [
-  line('Boat', 'Heading', `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, 'computed'),
-  line('Boat', 'Boat speed', `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, 'computed'),
-  ...boatFigures(boat).map((f) => line('Boat', f.label, f.value, provenanceText(f.provenance))),
+  line("Boat", "Heading", `${((toDeg(c.headingRad) % 360) + 360) % 360}°`, "computed"),
+  line("Boat", "Boat speed", `${trimmed(mpsToKn(c.boatSpeedMps), 1)} kn`, "computed"),
+  ...boatFigures(boat).map((f) => line("Boat", f.label, f.value, provenanceText(f.provenance))),
 ];
 
 const envelopeLines = (c: StoredConditions): readonly WorkingLine[] => [
   line(
-    'Envelope',
-    'Sea against the category',
-    c.envelope.hsRatio === null ? `no limit to compare (category ${c.envelope.category} or no wave data)` : `${Math.round(c.envelope.hsRatio * 100)}% of the category ${c.envelope.category} wave height limit`,
-    'computed',
+    "Envelope",
+    "Sea against the category",
+    c.envelope.hsRatio === null
+      ? `no limit to compare (category ${c.envelope.category} or no wave data)`
+      : `${Math.round(c.envelope.hsRatio * 100)}% of the category ${c.envelope.category} wave height limit`,
+    "computed",
   ),
   line(
-    'Envelope',
-    'Wind against the category',
-    c.envelope.beaufortMargin === null ? `no limit to compare (category ${c.envelope.category} or no wind)` : `${c.envelope.beaufortMargin} Beaufort ${Math.abs(c.envelope.beaufortMargin) === 1 ? 'force' : 'forces'} of margin to the category ${c.envelope.category} limit`,
-    'computed',
+    "Envelope",
+    "Wind against the category",
+    c.envelope.beaufortMargin === null
+      ? `no limit to compare (category ${c.envelope.category} or no wind)`
+      : `${c.envelope.beaufortMargin} Beaufort ${Math.abs(c.envelope.beaufortMargin) === 1 ? "force" : "forces"} of margin to the category ${c.envelope.category} limit`,
+    "computed",
   ),
 ];
 
 /** The step the option carries and its heel, or the reason there is none (motoring, unknown wind). */
 const sailLines = (picked: AssessedOption): readonly WorkingLine[] => {
   const { stepName, heelRad, reason } = picked.sail;
-  return [
-    line('Sail', 'Sail', stepName !== null && heelRad !== null ? `${stepName}, heeling ${heelPhrase(heelRad)}` : reason, 'computed'),
-  ];
+  return [line("Sail", "Sail", stepName !== null && heelRad !== null ? `${stepName}, heeling ${heelPhrase(heelRad)}` : reason, "computed")];
 };
 
 const workingLines = (picked: AssessedOption | undefined, boat: BoatProfile): readonly WorkingLine[] =>
   picked === undefined
     ? []
-    : [...windLines(picked.conditions), ...waveLines(picked.conditions), ...boatLines(picked.conditions, boat), ...sailLines(picked), ...envelopeLines(picked.conditions)];
+    : [
+        ...windLines(picked.conditions),
+        ...waveLines(picked.conditions),
+        ...boatLines(picked.conditions, boat),
+        ...sailLines(picked),
+        ...envelopeLines(picked.conditions),
+      ];
 
 /** The reasons, with their numbers, behind every flag: hazards first, then discomfort at moderate or worse or unknown. */
 const reasonNotes = (picked: AssessedOption | undefined): readonly string[] =>
@@ -515,12 +540,8 @@ function segmentRow(s: SegmentReport, selection: TackSelection, timeZone: string
  * One row per segment, showing the chosen tack where there is a choice, else the recommended one. `boat` is the
  * assessment's boat profile, which the working's boat lines show.
  */
-export const segmentRows = (
-  d: Readonly<Departure>,
-  selection: TackSelection,
-  timeZone: string,
-  boat: BoatProfile,
-): readonly SegmentRow[] => d.segments.map((s) => segmentRow(s, selection, timeZone, boat));
+export const segmentRows = (d: Readonly<Departure>, selection: TackSelection, timeZone: string, boat: BoatProfile): readonly SegmentRow[] =>
+  d.segments.map((s) => segmentRow(s, selection, timeZone, boat));
 
 const HOUR_MS = 3600_000;
 
@@ -529,18 +550,18 @@ export const DEFAULT_OFFSETS_HOURS: readonly number[] = [0, 6, 12, 24];
 
 /** How far the zone's wall clock is ahead of UTC at this instant, in ms. */
 function zoneOffsetMs(ms: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-    hourCycle: 'h23',
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23",
   }).formatToParts(new Date(ms));
   const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((p) => p.type === type)?.value);
-  const wallAsUtc = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  const wallAsUtc = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
   return wallAsUtc - Math.floor(ms / 1000) * 1000;
 }
 
@@ -577,13 +598,13 @@ export function requestDepartures(inputs: readonly string[], timeZone: string): 
 
 /** Who runs each forecast model, by model-name prefix (Open-Meteo's naming). */
 const PROVIDERS: readonly (readonly [RegExp, string])[] = [
-  [/^meteofrance/, 'Météo-France'],
-  [/^(gfs|ncep|hrrr)/, 'NOAA'],
-  [/^ecmwf/, 'ECMWF'],
-  [/^(icon|dwd)/, 'DWD'],
-  [/^gem/, 'Environment and Climate Change Canada'],
-  [/^(ukmo|metoffice)/, 'Met Office'],
-  [/^jma/, 'JMA'],
+  [/^meteofrance/, "Météo-France"],
+  [/^(gfs|ncep|hrrr)/, "NOAA"],
+  [/^ecmwf/, "ECMWF"],
+  [/^(icon|dwd)/, "DWD"],
+  [/^gem/, "Environment and Climate Change Canada"],
+  [/^(ukmo|metoffice)/, "Met Office"],
+  [/^jma/, "JMA"],
 ];
 
 const modelCredit = (model: string): string => {
@@ -600,10 +621,10 @@ export interface CreditParts {
 
 /** The CC BY 4.0 credit the data's licence requires, in parts so the page can link Open-Meteo. */
 export const creditParts = (models: readonly string[]): CreditParts => ({
-  before: 'Forecast data from ',
-  link: 'Open-Meteo.com',
-  href: 'https://open-meteo.com/',
-  after: `, CC BY 4.0, free for non-commercial use only. Models: ${models.map(modelCredit).join(', ')}.`,
+  before: "Forecast data from ",
+  link: "Open-Meteo.com",
+  href: "https://open-meteo.com/",
+  after: `, CC BY 4.0, free for non-commercial use only. Models: ${models.map(modelCredit).join(", ")}.`,
 });
 
 export const creditLine = (models: readonly string[]): string => {

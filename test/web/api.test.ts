@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { createApi } from '../../web/api';
-import { assessment } from '../helpers/assessment';
+import { describe, expect, it } from "vitest";
+import { createApi } from "../../web/api";
+import { assessment } from "../helpers/assessment";
 
 interface Call {
   url: string;
@@ -12,76 +12,76 @@ function fakeFetch(status: number, body: unknown): { fetch: typeof fetch; calls:
   const fetchFn = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     calls.push({ url: input instanceof Request ? input.url : input.toString(), init });
     return Promise.resolve(
-      new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+      new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
     );
   };
   return { fetch: fetchFn, calls };
 }
 
-describe('createApi', () => {
-  it('lists Signal K routes by name, falling back to the id for an unnamed one', async () => {
+describe("createApi", () => {
+  it("lists Signal K routes by name, falling back to the id for an unnamed one", async () => {
     const { fetch, calls } = fakeFetch(200, {
       zz: { feature: {} },
-      a: { name: 'Shilshole to Neah Bay', feature: {} },
-      b: { name: 'Neah Bay to Newport', feature: {} },
+      a: { name: "Shilshole to Neah Bay", feature: {} },
+      b: { name: "Neah Bay to Newport", feature: {} },
     });
     await expect(createApi(fetch).listRoutes()).resolves.toEqual([
-      { id: 'b', name: 'Neah Bay to Newport' },
-      { id: 'a', name: 'Shilshole to Neah Bay' },
-      { id: 'zz', name: 'zz' },
+      { id: "b", name: "Neah Bay to Newport" },
+      { id: "a", name: "Shilshole to Neah Bay" },
+      { id: "zz", name: "zz" },
     ]);
-    expect(calls[0]?.url).toBe('/signalk/v2/api/resources/routes');
+    expect(calls[0]?.url).toBe("/signalk/v2/api/resources/routes");
   });
 
-  it('posts an assessment request as JSON and returns the assessment', async () => {
+  it("posts an assessment request as JSON and returns the assessment", async () => {
     const a = assessment();
     const { fetch, calls } = fakeFetch(200, { assessmentId: a.id, assessment: a });
-    await expect(createApi(fetch).assess({ routeId: 'r1', departures: ['2026-12-03T14:00:00.000Z'] })).resolves.toEqual(a);
-    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/assess');
-    expect(calls[0]?.init?.method).toBe('POST');
-    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ routeId: 'r1', departures: ['2026-12-03T14:00:00.000Z'] });
+    await expect(createApi(fetch).assess({ routeId: "r1", departures: ["2026-12-03T14:00:00.000Z"] })).resolves.toEqual(a);
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/assess");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ routeId: "r1", departures: ["2026-12-03T14:00:00.000Z"] });
   });
 
   it("rejects with the plugin's own error message", async () => {
-    const { fetch } = fakeFetch(400, { error: 'Route r1 has fewer than two distinct points' });
-    await expect(createApi(fetch).assess({ routeId: 'r1' })).rejects.toThrow('Route r1 has fewer than two distinct points');
+    const { fetch } = fakeFetch(400, { error: "Route r1 has fewer than two distinct points" });
+    await expect(createApi(fetch).assess({ routeId: "r1" })).rejects.toThrow("Route r1 has fewer than two distinct points");
   });
 
-  it('explains a refusal for want of sign-in rather than showing a bare status', async () => {
+  it("explains a refusal for want of sign-in rather than showing a bare status", async () => {
     const { fetch } = fakeFetch(401, {});
-    await expect(createApi(fetch).assess({ routeId: 'r1' })).rejects.toThrow(
-      'Sign in to the Signal K server with read/write access to run an assessment.',
+    await expect(createApi(fetch).assess({ routeId: "r1" })).rejects.toThrow(
+      "Sign in to the Signal K server with read/write access to run an assessment.",
     );
   });
 
-  it('falls back to the HTTP status when the server gives no message', async () => {
+  it("falls back to the HTTP status when the server gives no message", async () => {
     const { fetch } = fakeFetch(502, {});
-    await expect(createApi(fetch).getAssessment('x')).rejects.toThrow('The server answered 502');
+    await expect(createApi(fetch).getAssessment("x")).rejects.toThrow("The server answered 502");
   });
 
-  it('reads what the plugin can do', async () => {
+  it("reads what the plugin can do", async () => {
     const { fetch, calls } = fakeFetch(200, { chartDrawing: true });
     await expect(createApi(fetch).capabilities()).resolves.toEqual({ chartDrawing: true });
-    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/capabilities');
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/capabilities");
   });
 
-  it('puts a departure on the chart by POSTing it to the assessment', async () => {
+  it("puts a departure on the chart by POSTing it to the assessment", async () => {
     const { fetch, calls } = fakeFetch(204, null);
-    await createApi(fetch).showOnChart('a b', '2026-12-03T14:00:00.000Z');
-    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/assessments/a%20b/chart');
-    expect(calls[0]?.init?.method).toBe('POST');
-    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ departure: '2026-12-03T14:00:00.000Z' });
+    await createApi(fetch).showOnChart("a b", "2026-12-03T14:00:00.000Z");
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/assessments/a%20b/chart");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ departure: "2026-12-03T14:00:00.000Z" });
   });
 
-  it('clears the chart with a DELETE on the URL-encoded route id', async () => {
+  it("clears the chart with a DELETE on the URL-encoded route id", async () => {
     const { fetch, calls } = fakeFetch(204, null);
-    await createApi(fetch).clearChart('urn:mrn:signalk:uuid:1/2');
-    expect(calls[0]?.url).toBe('/plugins/signalk-route-comfort/chart/urn%3Amrn%3Asignalk%3Auuid%3A1%2F2');
-    expect(calls[0]?.init?.method).toBe('DELETE');
+    await createApi(fetch).clearChart("urn:mrn:signalk:uuid:1/2");
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/chart/urn%3Amrn%3Asignalk%3Auuid%3A1%2F2");
+    expect(calls[0]?.init?.method).toBe("DELETE");
   });
 
-  it('shows the plugin message when drawing is refused', async () => {
-    const { fetch } = fakeFetch(400, { error: 'Freeboard writing is off' });
-    await expect(createApi(fetch).showOnChart('x', 'y')).rejects.toThrow('Freeboard writing is off');
+  it("shows the plugin message when drawing is refused", async () => {
+    const { fetch } = fakeFetch(400, { error: "Freeboard writing is off" });
+    await expect(createApi(fetch).showOnChart("x", "y")).rejects.toThrow("Freeboard writing is off");
   });
 });

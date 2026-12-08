@@ -79,15 +79,13 @@ export interface SailSchedule {
   readonly caveat: string;
 }
 
-export const TIMING_CAVEAT =
-  "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.";
+export const TIMING_CAVEAT = "Timing assumes your polar's speeds; the effect of reefing on speed isn't modelled.";
 
 const HOUR_MS = 3_600_000;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-const stepName = (p: SailPlanConfig, i: number): string =>
-  p.steps[i]?.name ?? `step ${i + 1}`;
+const stepName = (p: SailPlanConfig, i: number): string => p.steps[i]?.name ?? `step ${i + 1}`;
 
 interface Fold {
   readonly carried: readonly (number | null)[];
@@ -114,31 +112,24 @@ const EMPTY: Fold = {
   waitingForLight: false,
 };
 
-const isKnown = (s: ScheduleSegment): boolean =>
-  s.sailing && s.windKnown && s.required !== null;
+const isKnown = (s: ScheduleSegment): boolean => s.sailing && s.windKnown && s.required !== null;
 
 /** Whether a lighter step than `carried` holds across the next `minHoldHours`; else why not. */
 type HoldCheck =
   | { readonly holds: true; readonly target: number; readonly targetReason: string; readonly targetWind: string | null }
   | { readonly holds: false; readonly why: string };
 
-const checkHold = (
-  segments: readonly ScheduleSegment[],
-  i: number,
-  carried: number,
-  p: SailPlanConfig,
-): HoldCheck => {
+const checkHold = (segments: readonly ScheduleSegment[], i: number, carried: number, p: SailPlanConfig): HoldCheck => {
   const here = segments[i];
   if (here === undefined) return { holds: false, why: "kept: forecast unknown" };
   const limitMs = here.startMs + p.minHoldHours * HOUR_MS;
   const window = segments.slice(i).filter((s, k) => k === 0 || s.startMs < limitMs);
   const last = window[window.length - 1];
-  if (window.some((s) => !isKnown(s)))
-    return { holds: false, why: `kept: forecast unknown within ${hoursPhrase(p.minHoldHours)}` };
-  if (last === undefined || last.endMs < limitMs)
-    return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
+  if (window.some((s) => !isKnown(s))) return { holds: false, why: `kept: forecast unknown within ${hoursPhrase(p.minHoldHours)}` };
+  if (last === undefined || last.endMs < limitMs) return { holds: false, why: `kept: forecast ends within ${hoursPhrase(p.minHoldHours)}` };
   const hazardous = window.find((s) => s.windHazard !== null);
-  if (hazardous?.windHazard !== undefined && hazardous.windHazard !== null) return { holds: false, why: `kept: strong wind hazard: ${hazardous.windHazard}` };
+  if (hazardous?.windHazard !== undefined && hazardous.windHazard !== null)
+    return { holds: false, why: `kept: strong wind hazard: ${hazardous.windHazard}` };
   const setter = window.reduce((deepest, s) => ((s.required ?? 0) > (deepest.required ?? 0) ? s : deepest));
   const target = setter.required ?? 0;
   const back = window.find((s) => (s.required ?? 0) >= carried);
@@ -151,12 +142,7 @@ const checkHold = (
 };
 
 /** The start of the last daylight segment of this run within `duskLeadHours` before the reef. */
-const duskSegment = (
-  segments: readonly ScheduleSegment[],
-  runStart: number,
-  i: number,
-  p: SailPlanConfig,
-): ScheduleSegment | null => {
+const duskSegment = (segments: readonly ScheduleSegment[], runStart: number, i: number, p: SailPlanConfig): ScheduleSegment | null => {
   const here = segments[i];
   if (here === undefined) return null;
   const earliestMs = here.startMs - p.duskLeadHours * HOUR_MS;
@@ -169,9 +155,7 @@ const duskSegment = (
 };
 
 const addHold = (f: Fold, why: string): readonly SailHold[] =>
-  f.holds.some((h) => h.segmentIndex === f.origin)
-    ? f.holds
-    : [...f.holds, { segmentIndex: f.origin, reason: why }];
+  f.holds.some((h) => h.segmentIndex === f.origin) ? f.holds : [...f.holds, { segmentIndex: f.origin, reason: why }];
 
 const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p: SailPlanConfig): Fold => {
   const first = pos === 0;
@@ -245,7 +229,10 @@ const lighterFold = (
   if (!check.holds) return keep(check.why, false);
   const target = check.target;
   if (s.night && p.holdReefsUntilDaylight)
-    return keep(`kept through the night: the ${stepName(p, target)} would suit ${check.targetWind ?? "the forecast wind"}, shaking out at first light`, true);
+    return keep(
+      `kept through the night: the ${stepName(p, target)} would suit ${check.targetWind ?? "the forecast wind"}, shaking out at first light`,
+      true,
+    );
   const lightHeld = f.waitingForLight ? "; held until first light" : "";
   return {
     ...f,
@@ -280,7 +267,8 @@ const unknownFold = (f: Fold, segments: readonly ScheduleSegment[], pos: number,
   return { ...f, carried: [...f.carried, null], unknown, runStart: null, waitingForLight: false };
 };
 
-const step = (segments: readonly ScheduleSegment[], p: SailPlanConfig) =>
+const step =
+  (segments: readonly ScheduleSegment[], p: SailPlanConfig) =>
   (f: Fold, s: ScheduleSegment, pos: number): Fold => {
     if (!s.sailing) return { ...f, carried: [...f.carried, null], runStart: null, waitingForLight: false };
     if (!isKnown(s)) return unknownFold(f, segments, pos, s);
@@ -292,10 +280,7 @@ const step = (segments: readonly ScheduleSegment[], p: SailPlanConfig) =>
     return { ...f, carried: [...f.carried, carried], waitingForLight: false };
   };
 
-export const sailSchedule = (
-  segments: readonly ScheduleSegment[],
-  p: SailPlanConfig,
-): SailSchedule => {
+export const sailSchedule = (segments: readonly ScheduleSegment[], p: SailPlanConfig): SailSchedule => {
   const fold = segments.reduce(step(segments, p), EMPTY);
   return {
     steps: p.steps,

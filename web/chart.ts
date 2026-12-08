@@ -2,11 +2,11 @@
  * The discomfort strip's geometry: one lane per discomfort kind, a cell per segment,
  * and a tick per hazard. Pure: no DOM, no Preact.
  */
-import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from '../src/core/discomfort';
-import { HAZARD_LABEL, type HazardSeverity } from '../src/core/hazards';
-import { isForecastGap, segmentHazards, type SegmentReport } from '../src/core/report';
-import { sentenceCase } from './text';
-import type { Departure } from './view';
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind, type Level } from "../src/core/discomfort";
+import { HAZARD_LABEL, type HazardSeverity } from "../src/core/hazards";
+import { isForecastGap, segmentHazards, type SegmentReport } from "../src/core/report";
+import { sentenceCase } from "./text";
+import type { Departure } from "./view";
 
 export interface LaneCell {
   readonly x: number;
@@ -37,7 +37,9 @@ export interface HazardMark {
 const oneDp = (n: number): number => Math.round(n * 10) / 10;
 
 /** Consecutive equal levels as one run of segment numbers. */
-const levelRuns = <L extends string>(levels: readonly { readonly number: number; readonly level: L }[]): readonly { readonly from: number; readonly to: number; readonly level: L }[] =>
+const levelRuns = <L extends string>(
+  levels: readonly { readonly number: number; readonly level: L }[],
+): readonly { readonly from: number; readonly to: number; readonly level: L }[] =>
   levels.reduce<readonly { readonly from: number; readonly to: number; readonly level: L }[]>((runs, l) => {
     const last = runs[runs.length - 1];
     return last !== undefined && last.level === l.level
@@ -48,10 +50,10 @@ const levelRuns = <L extends string>(levels: readonly { readonly number: number;
 const laneSummary = (label: string, levels: readonly { readonly number: number; readonly level: string }[]): string =>
   `${label} by segment: ${
     levels.length === 0
-      ? 'no segments'
+      ? "no segments"
       : levelRuns(levels)
-          .map((r) => `${r.from === r.to ? '' : 'segments '}${r.from === r.to ? r.from : `${r.from}–${r.to}`} ${r.level}`)
-          .join(', ')
+          .map((r) => `${r.from === r.to ? "" : "segments "}${r.from === r.to ? r.from : `${r.from}–${r.to}`} ${r.level}`)
+          .join(", ")
   }`;
 
 /**
@@ -66,19 +68,19 @@ export function discomfortLanes(
   const t0 = Math.min(...starts);
   const span = Math.max(...segments.map((s) => Date.parse(s.endTime))) - t0;
   const x = (timeMs: number): number => (span > 0 ? oneDp(((timeMs - t0) / span) * width) : 0);
-  const chosen = (s: SegmentReport): SegmentReport['options'][number] | undefined => s.options[s.recommended];
+  const chosen = (s: SegmentReport): SegmentReport["options"][number] | undefined => s.options[s.recommended];
 
   return {
     lanes: DISCOMFORT_KINDS.map((kind) => {
       const label = sentenceCase(DISCOMFORT_LABEL[kind]);
-      const levels = segments.map((s) => ({ number: s.index + 1, level: chosen(s)?.discomfort[kind].level ?? 'unknown' }));
+      const levels = segments.map((s) => ({ number: s.index + 1, level: chosen(s)?.discomfort[kind].level ?? "unknown" }));
       return {
         kind,
         label,
         cells: segments.map((s, i) => ({
           x: x(Date.parse(s.startTime)),
           width: oneDp(x(Date.parse(s.endTime)) - x(Date.parse(s.startTime))),
-          level: levels[i]?.level ?? 'unknown',
+          level: levels[i]?.level ?? "unknown",
         })),
         summary: laneSummary(label, levels),
       };
@@ -97,7 +99,7 @@ export function discomfortLanes(
       segmentHazards(s).map((h) => ({
         x: x(Date.parse(s.startTime)),
         severity: h.severity,
-        title: `Segment ${s.index + 1}, ${h.severity}, ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? ' on the other tack' : ''}: ${h.reason}`,
+        title: `Segment ${s.index + 1}, ${h.severity}, ${HAZARD_LABEL[h.kind]}${h.otherTackOnly ? " on the other tack" : ""}: ${h.reason}`,
       })),
     ),
   };
@@ -126,8 +128,7 @@ export const STRIP_WIDTH = 600;
 
 const DEEPEST_SAIL_CLASS = 3;
 /** Steps past the fourth reuse the three marked patterns in turn, so no step looks like the one before it. */
-const sailClass = (step: number): string =>
-  `sail-${step <= DEEPEST_SAIL_CLASS ? step : 1 + ((step - 1) % DEEPEST_SAIL_CLASS)}`;
+const sailClass = (step: number): string => `sail-${step <= DEEPEST_SAIL_CLASS ? step : 1 + ((step - 1) % DEEPEST_SAIL_CLASS)}`;
 
 /** The sail step carried on each segment. Motoring is told apart from unknown wind, which stays hatched. */
 export function sailLane(d: Departure, width: number): SailLane {
@@ -139,16 +140,16 @@ export function sailLane(d: Departure, width: number): SailLane {
     const step = sailPlan.carried[i] ?? null;
     const place = { x: x(s.startTime), width: oneDp(x(s.endTime) - x(s.startTime)) };
     if (step !== null) return { ...place, label: sailPlan.steps[step]?.name ?? `Step ${step + 1}`, className: sailClass(step) };
-    return s.options[s.recommended]?.sail.basis === 'motoring'
-      ? { ...place, label: 'Motoring', className: 'sail-motoring' }
-      : { ...place, label: 'Wind unknown', className: 'level-unknown' };
+    return s.options[s.recommended]?.sail.basis === "motoring"
+      ? { ...place, label: "Motoring", className: "sail-motoring" }
+      : { ...place, label: "Wind unknown", className: "level-unknown" };
   });
   return {
-    label: 'Sail plan',
+    label: "Sail plan",
     cells,
     summary: laneSummary(
-      'Sail',
-      cells.map((c, i) => ({ number: i + 1, level: c.label === 'Wind unknown' ? 'wind unknown' : c.label })),
+      "Sail",
+      cells.map((c, i) => ({ number: i + 1, level: c.label === "Wind unknown" ? "wind unknown" : c.label })),
     ),
     steps: sailPlan.steps.map((s, i) => ({ name: s.name, className: sailClass(i) })),
   };

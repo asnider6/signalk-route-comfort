@@ -2,11 +2,11 @@
  * REST routes at the plugin's own path. Signal K makes plugin routes admin-only by default;
  * crew can run and read assessments, so these are opened to readwrite and readonly users.
  */
-import type { PluginRouter } from '@signalk/server-api';
-import type { Request, Response } from 'express';
-import { ServiceError, type AssessRequest, type AssessmentService } from './service';
-import type { PluginSettings } from './settings';
-import type { AssessmentStore } from './store';
+import type { PluginRouter } from "@signalk/server-api";
+import type { Request, Response } from "express";
+import { ServiceError, type AssessRequest, type AssessmentService } from "./service";
+import type { PluginSettings } from "./settings";
+import type { AssessmentStore } from "./store";
 
 function fail(res: Response, e: unknown): void {
   const status = e instanceof ServiceError ? e.status : 500;
@@ -19,10 +19,10 @@ export function registerRoutes(
   store: AssessmentStore,
   settings: () => PluginSettings,
 ): void {
-  router.access('readwrite').post('/assess', (req: Request, res: Response) => {
+  router.access("readwrite").post("/assess", (req: Request, res: Response) => {
     const body: unknown = req.body;
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-      fail(res, new ServiceError(400, 'Request body must be a JSON object'));
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      fail(res, new ServiceError(400, "Request body must be a JSON object"));
       return;
     }
     service
@@ -33,8 +33,8 @@ export function registerRoutes(
       });
   });
 
-  router.access('readonly').get('/assessments/:id', (req: Request, res: Response) => {
-    const id = req.params.id ?? '';
+  router.access("readonly").get("/assessments/:id", (req: Request, res: Response) => {
+    const id = req.params.id ?? "";
     store
       .get(id)
       .then((a) => {
@@ -47,8 +47,8 @@ export function registerRoutes(
   });
 
   // A light index: the full documents can be large, so fetch one by id for the details.
-  router.access('readonly').get('/assessments', (req: Request, res: Response) => {
-    const routeId = typeof req.query.routeId === 'string' ? req.query.routeId : undefined;
+  router.access("readonly").get("/assessments", (req: Request, res: Response) => {
+    const routeId = typeof req.query.routeId === "string" ? req.query.routeId : undefined;
     store
       .list(routeId === undefined ? {} : { routeId })
       .then((list) =>
@@ -73,7 +73,7 @@ export function registerRoutes(
   });
 
   // What this plugin may do, so the web app can hide what is turned off.
-  router.access('readonly').get('/capabilities', (_req: Request, res: Response) => {
+  router.access("readonly").get("/capabilities", (_req: Request, res: Response) => {
     try {
       res.json({ chartDrawing: settings().writeFreeboard });
     } catch (e) {
@@ -81,23 +81,23 @@ export function registerRoutes(
     }
   });
 
-  router.access('readwrite').post('/assessments/:id/chart', (req: Request, res: Response) => {
+  router.access("readwrite").post("/assessments/:id/chart", (req: Request, res: Response) => {
     const departure: unknown = (req.body as { departure?: unknown } | undefined)?.departure;
-    if (typeof departure !== 'string' || departure === '') {
-      fail(res, new ServiceError(400, 'departure is required: the ISO 8601 time of the departure to draw'));
+    if (typeof departure !== "string" || departure === "") {
+      fail(res, new ServiceError(400, "departure is required: the ISO 8601 time of the departure to draw"));
       return;
     }
     service
-      .showOnChart(req.params.id ?? '', departure)
+      .showOnChart(req.params.id ?? "", departure)
       .then(() => res.status(204).end())
       .catch((e: unknown) => {
         fail(res, e);
       });
   });
 
-  router.access('readwrite').delete('/chart/:routeId', (req: Request, res: Response) => {
+  router.access("readwrite").delete("/chart/:routeId", (req: Request, res: Response) => {
     service
-      .clearChart(req.params.routeId ?? '')
+      .clearChart(req.params.routeId ?? "")
       .then(() => res.status(204).end())
       .catch((e: unknown) => {
         fail(res, e);

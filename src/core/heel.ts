@@ -3,35 +3,27 @@
  * (AWS²) and with the sail area's heeling fraction; the righting moment is taken as proportional
  * to sin φ · cos² φ, so sin φ / cos² φ = k · m · AWS², solved in closed form.
  */
-import { fmtDegVs } from './format';
-import { degToRad, mpsToKn, radToDeg } from './units';
+import { fmtDegVs } from "./format";
+import { degToRad, mpsToKn, radToDeg } from "./units";
 
 export interface HeelCalibration {
   readonly k: number;
   readonly awsMps: number;
   readonly heelRad: number;
-  readonly source: 'owner' | 'default';
+  readonly source: "owner" | "default";
   readonly label: string;
 }
 
 /** Heel above this is shown as "over 45°". */
 export const HEEL_DISPLAY_MAX_RAD = degToRad(45);
 
-const calibrationLabel = (
-  source: 'owner' | 'default',
-  awsMps: number,
-  heelRad: number,
-): string =>
-  source === 'owner'
+const calibrationLabel = (source: "owner" | "default", awsMps: number, heelRad: number): string =>
+  source === "owner"
     ? `owner's reef point, ${Math.round(mpsToKn(awsMps))} kn apparent at ${Math.round(radToDeg(heelRad))}°`
-    : 'default reef point (no owner reef point set)';
+    : "default reef point (no owner reef point set)";
 
 /** Throws a RangeError for a wind of zero or less (and for NaN): the reef point would divide by zero. */
-export const calibrate = (
-  awsMps: number,
-  heelRadAtReefPoint: number,
-  source: 'owner' | 'default',
-): HeelCalibration => {
+export const calibrate = (awsMps: number, heelRadAtReefPoint: number, source: "owner" | "default"): HeelCalibration => {
   if (!(awsMps > 0)) throw new RangeError(`the reef point's apparent wind must be greater than 0 (got ${awsMps})`);
   return {
     k: Math.sin(heelRadAtReefPoint) / Math.cos(heelRadAtReefPoint) ** 2 / awsMps ** 2,

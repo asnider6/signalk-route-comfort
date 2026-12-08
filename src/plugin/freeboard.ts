@@ -3,16 +3,16 @@
  * only if writeFreeboard is set. One departure is drawn at a time; drawing a route again replaces its notes.
  * Only `notes` and `regions` are ever written: never routes, waypoints or anything on the course.
  */
-import { randomUUID } from 'node:crypto';
-import { destinationPoint, initialBearingRad } from '../core/geo';
-import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from '../core/discomfort';
-import { HAZARD_LABEL, SEVERITY_RANK } from '../core/hazards';
-import { asSentence, hoursPhrase } from '../core/format';
-import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from '../core/report';
-import type { SailChange, SailSchedule } from '../core/sailSchedule';
-import type { LatLon } from '../core/types';
-import { M_PER_NM } from '../core/units';
-import type { Assessment } from './store';
+import { randomUUID } from "node:crypto";
+import { destinationPoint, initialBearingRad } from "../core/geo";
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, LEVEL_RANK } from "../core/discomfort";
+import { HAZARD_LABEL, SEVERITY_RANK } from "../core/hazards";
+import { asSentence, hoursPhrase } from "../core/format";
+import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport } from "../core/report";
+import type { SailChange, SailSchedule } from "../core/sailSchedule";
+import type { LatLon } from "../core/types";
+import { M_PER_NM } from "../core/units";
+import type { Assessment } from "./store";
 
 export interface FreeboardWriter {
   /** Replace the route's flags with those of this assessment's departure. */
@@ -21,7 +21,7 @@ export interface FreeboardWriter {
   clear(routeId: string): Promise<void>;
 }
 
-type FreeboardType = 'notes' | 'regions';
+type FreeboardType = "notes" | "regions";
 
 /** What is written to the server's notes resource. */
 export type FreeboardNote = {
@@ -38,8 +38,8 @@ export type FreeboardRegion = {
   readonly name: string;
   readonly description: string;
   readonly feature: {
-    readonly type: 'Feature';
-    readonly geometry: { readonly type: 'Polygon'; readonly coordinates: readonly (readonly (readonly [number, number])[])[] };
+    readonly type: "Feature";
+    readonly geometry: { readonly type: "Polygon"; readonly coordinates: readonly (readonly (readonly [number, number])[])[] };
     readonly properties: Readonly<Record<string, never>>;
   };
 };
@@ -60,9 +60,9 @@ export const CORRIDOR_HALF_WIDTH_M = 0.5 * M_PER_NM;
 /** "2026-12-03T06:00:00.000Z" → "2026-12-03 06:00 UTC". */
 const utc = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-const recommendedOf = (s: SegmentReport): SegmentReport['options'][number] | undefined => s.options[s.recommended];
+const recommendedOf = (s: SegmentReport): SegmentReport["options"][number] | undefined => s.options[s.recommended];
 
-const isHigh = (level: string): boolean => level === 'high';
+const isHigh = (level: string): boolean => level === "high";
 
 /** A segment is drawn when either tack has any hazard, or the recommended option has any kind of discomfort at high. */
 const isFlagged = (s: SegmentReport): boolean => {
@@ -81,7 +81,7 @@ interface GapRun {
 const gapRuns = (segments: readonly SegmentReport[]): readonly GapRun[] =>
   segments.reduce<readonly GapRun[]>((runs, s, i) => {
     const gap = forecastCoverage(s);
-    if (gap === 'complete') return runs;
+    if (gap === "complete") return runs;
     const previous = segments[i - 1];
     const last = runs[runs.length - 1];
     return previous !== undefined && forecastCoverage(previous) === gap && last !== undefined
@@ -91,9 +91,9 @@ const gapRuns = (segments: readonly SegmentReport[]): readonly GapRun[] =>
 
 /** The note's name for each kind of gap. */
 const GAP_NAME: Readonly<Record<ForecastGap, string>> = {
-  missing: 'Forecast unknown',
-  noSeaState: 'Sea state unknown',
-  noWaveDirections: 'Wave directions unknown',
+  missing: "Forecast unknown",
+  noSeaState: "Sea state unknown",
+  noWaveDirections: "Wave directions unknown",
 };
 
 const GAP_NOTE: Readonly<Record<ForecastGap, (hours: string, where: string) => string>> = {
@@ -107,37 +107,34 @@ const gapDescription = (a: Assessment, departureIso: string, run: GapRun): strin
   const first = (run.segments[0]?.index ?? 0) + 1;
   const last = (run.segments[run.segments.length - 1]?.index ?? 0) + 1;
   const where = first === last ? `segment ${first}` : `segments ${first}\u2013${last}`;
-  return `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}. ${GAP_NOTE[run.gap](hoursPhrase(hours), where)}`;
+  return `${a.routeName ?? "Route"}, departure ${utc(departureIso)}. ${GAP_NOTE[run.gap](hoursPhrase(hours), where)}`;
 };
 
 /** "Safety warning: strong wind, breaking seas", or else "Discomfort high: heel". */
 function label(s: SegmentReport): string {
   const o = recommendedOf(s);
-  if (o === undefined) return '';
+  if (o === undefined) return "";
   const hazards = segmentHazards(s);
-  const worst = hazards.reduce<'caution' | 'warning'>(
-    (w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w),
-    'caution',
-  );
+  const worst = hazards.reduce<"caution" | "warning">((w, h) => (SEVERITY_RANK[h.severity] > SEVERITY_RANK[w] ? h.severity : w), "caution");
   const high = DISCOMFORT_KINDS.filter((k) => isHigh(o.discomfort[k].level)).map((k) => DISCOMFORT_LABEL[k]);
   return hazards.length > 0
-    ? `Safety ${worst}: ${hazards.map((h) => HAZARD_LABEL[h.kind]).join(', ')}`
-    : `Discomfort high: ${high.join(', ')}`;
+    ? `Safety ${worst}: ${hazards.map((h) => HAZARD_LABEL[h.kind]).join(", ")}`
+    : `Discomfort high: ${high.join(", ")}`;
 }
 
 function describe(a: Assessment, departureIso: string, s: SegmentReport): string {
   const o = recommendedOf(s);
-  const hazards = segmentHazards(s).map((h) => `${h.otherTackOnly ? 'on the other tack, ' : ''}${h.severity}: ${h.reason}`);
-  const discomfort = DISCOMFORT_KINDS.filter((k) => LEVEL_RANK[o?.discomfort[k].level ?? 'none'] >= LEVEL_RANK.moderate).map(
-    (k) => `${DISCOMFORT_LABEL[k]} ${o?.discomfort[k].level ?? ''}`,
+  const hazards = segmentHazards(s).map((h) => `${h.otherTackOnly ? "on the other tack, " : ""}${h.severity}: ${h.reason}`);
+  const discomfort = DISCOMFORT_KINDS.filter((k) => LEVEL_RANK[o?.discomfort[k].level ?? "none"] >= LEVEL_RANK.moderate).map(
+    (k) => `${DISCOMFORT_LABEL[k]} ${o?.discomfort[k].level ?? ""}`,
   );
   const parts = [
-    `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}, ETA ${utc(s.startTime)}.`,
-    o?.onBoard ?? '',
-    hazards.length > 0 ? asSentence(`Hazards: ${hazards.join('; ')}`) : '',
-    discomfort.length > 0 ? `Discomfort: ${discomfort.join(', ')}.` : '',
+    `${a.routeName ?? "Route"}, departure ${utc(departureIso)}, segment ${s.index + 1}, ETA ${utc(s.startTime)}.`,
+    o?.onBoard ?? "",
+    hazards.length > 0 ? asSentence(`Hazards: ${hazards.join("; ")}`) : "",
+    discomfort.length > 0 ? `Discomfort: ${discomfort.join(", ")}.` : "",
   ];
-  return parts.filter((p) => p !== '').join(' ');
+  return parts.filter((p) => p !== "").join(" ");
 }
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -145,18 +142,18 @@ const capitalized = (text: string): string => text.charAt(0).toUpperCase() + tex
 /** One note per sail change: which departure and segment, time (UTC), reason, flags with their numbers, and the earlier time suggested before dusk if any. */
 function sailChangeNote(a: Assessment, departureIso: string, plan: SailSchedule, change: SailChange, s: SegmentReport): FreeboardNote {
   const stepName = plan.steps[change.toStep]?.name ?? `step ${change.toStep + 1}`;
-  const title = `${change.kind === 'reef' ? 'Reef' : 'Shake out'}: ${stepName}`;
+  const title = `${change.kind === "reef" ? "Reef" : "Shake out"}: ${stepName}`;
   const parts = [
-    `${a.routeName ?? 'Route'}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
+    `${a.routeName ?? "Route"}, departure ${utc(departureIso)}, segment ${s.index + 1}.`,
     `${utc(change.atIso)}.`,
     asSentence(change.reason),
-    change.flags.length > 0 ? asSentence(capitalized(change.flags.map((f) => f.text).join(', '))) : '',
-    change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : '',
+    change.flags.length > 0 ? asSentence(capitalized(change.flags.map((f) => f.text).join(", "))) : "",
+    change.suggestedAtIso !== null ? `Suggested earlier, at ${utc(change.suggestedAtIso)}, before dusk.` : "",
   ];
   return {
     title,
     name: title,
-    description: parts.filter((p) => p !== '').join(' '),
+    description: parts.filter((p) => p !== "").join(" "),
     position: { latitude: s.mid.lat, longitude: s.mid.lon },
   };
 }
@@ -178,12 +175,12 @@ const REF = /^(notes|regions)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 /** A saved ref, only if it names a note or region by UUID: a damaged state file can never point anywhere else. */
 function parseRef(ref: unknown): [FreeboardType, string] | null {
-  const m = typeof ref === 'string' ? REF.exec(ref) : null;
-  return m === null ? null : [m[1] as FreeboardType, m[2] ?? ''];
+  const m = typeof ref === "string" ? REF.exec(ref) : null;
+  return m === null ? null : [m[1] as FreeboardType, m[2] ?? ""];
 }
 
 const isGone = (e: unknown): boolean =>
-  (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ENOENT') ||
+  (typeof e === "object" && e !== null && (e as { code?: unknown }).code === "ENOENT") ||
   /not found/i.test(e instanceof Error ? e.message : String(e));
 
 export function createFreeboardWriter(resources: FreeboardResources, state: FreeboardState): FreeboardWriter {
@@ -226,7 +223,7 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
             const first = run.segments[0];
             if (first === undefined) continue;
             const noteId = randomUUID();
-            await resources.set('notes', noteId, {
+            await resources.set("notes", noteId, {
               title: `${GAP_NAME[run.gap]} (departure ${utc(when)})`,
               name: GAP_NAME[run.gap],
               description: gapDescription(a, when, run),
@@ -239,14 +236,14 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
             const description = describe(a, when, s);
             const noteId = randomUUID();
             const regionId = randomUUID();
-            await resources.set('regions', regionId, {
+            await resources.set("regions", regionId, {
               name,
               description,
-              feature: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [corridor(s)] }, properties: {} },
+              feature: { type: "Feature", geometry: { type: "Polygon", coordinates: [corridor(s)] }, properties: {} },
             });
             written.push(`regions/${regionId}`);
             // The server's note schema uses title; older clients read name. The title says which departure.
-            await resources.set('notes', noteId, {
+            await resources.set("notes", noteId, {
               title: `${name} (departure ${utc(when)})`,
               name,
               description,
@@ -259,7 +256,7 @@ export function createFreeboardWriter(resources: FreeboardResources, state: Free
             const s = departure.segments.find((seg) => seg.index === change.segmentIndex);
             if (s === undefined) continue;
             const noteId = randomUUID();
-            await resources.set('notes', noteId, sailChangeNote(a, when, departure.sailPlan, change, s));
+            await resources.set("notes", noteId, sailChangeNote(a, when, departure.sailPlan, change, s));
             written.push(`notes/${noteId}`);
           }
         } finally {

@@ -2,20 +2,20 @@
  * Plugin settings: what the user sets in the Admin UI, in knots, degrees and nautical miles,
  * and their conversion to the core's SI config. Units are converted here and nowhere else.
  */
-import type { AssessConfig } from '../core/assess';
-import { resolveBoat, type BoatProfile, type BoatSources, type DesignCategory, type KeelType, type SourceConflict } from '../core/boat';
-import { parsePolar, type Polar } from '../core/polar';
-import { calibrate } from '../core/heel';
-import { DEFAULT_DOWNWIND_REEF_TWS_KN, DEFAULT_SAIL_STEPS, defaultSailPlanConfig, type SailPlanConfig } from '../core/sailPlan';
-import { segmentMaxLengthM } from '../core/segment';
-import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from '../core/thresholds';
-import { degToRad, knToMps } from '../core/units';
-import { DEFAULT_WIND_MODEL } from '../sources/openMeteo';
-import { thresholdDescription } from './thresholdNotes';
+import type { AssessConfig } from "../core/assess";
+import { resolveBoat, type BoatProfile, type BoatSources, type DesignCategory, type KeelType, type SourceConflict } from "../core/boat";
+import { parsePolar, type Polar } from "../core/polar";
+import { calibrate } from "../core/heel";
+import { DEFAULT_DOWNWIND_REEF_TWS_KN, DEFAULT_SAIL_STEPS, defaultSailPlanConfig, type SailPlanConfig } from "../core/sailPlan";
+import { segmentMaxLengthM } from "../core/segment";
+import { MODERATE, resolveThresholds, RETIRED_THRESHOLDS, type Preset, type Thresholds } from "../core/thresholds";
+import { degToRad, knToMps } from "../core/units";
+import { DEFAULT_WIND_MODEL } from "../sources/openMeteo";
+import { thresholdDescription } from "./thresholdNotes";
 
-const PRESETS: readonly Preset[] = ['conservative', 'moderate', 'bold'];
-const KEEL_TYPES: readonly KeelType[] = ['fin', 'bulb', 'wing', 'long', 'lifting'];
-const DESIGN_CATEGORIES: readonly DesignCategory[] = ['A', 'B', 'C', 'D'];
+const PRESETS: readonly Preset[] = ["conservative", "moderate", "bold"];
+const KEEL_TYPES: readonly KeelType[] = ["fin", "bulb", "wing", "long", "lifting"];
+const DESIGN_CATEGORIES: readonly DesignCategory[] = ["A", "B", "C", "D"];
 /** Each departure is a full timeline; a dozen is plenty to compare and keeps a Pi responsive. */
 export const MAX_DEPARTURES = 12;
 /** Shorter segments than this add work without adding detail: the forecast grid is about 15 nm. */
@@ -37,46 +37,46 @@ interface Conversion {
   fromSi: (v: number) => number;
   unit: string | null;
 }
-const kn: Conversion = { toSi: knToMps, fromSi: (v) => v / knToMps(1), unit: 'kn' };
-const deg: Conversion = { toSi: degToRad, fromSi: (v) => v / degToRad(1), unit: '°' };
+const kn: Conversion = { toSi: knToMps, fromSi: (v) => v / knToMps(1), unit: "kn" };
+const deg: Conversion = { toSi: degToRad, fromSi: (v) => v / degToRad(1), unit: "°" };
 const same: Conversion = { toSi: (v) => v, fromSi: (v) => v, unit: null };
 
 /** Titles for the Admin UI; the unit, if any, goes in the title. */
 const TITLES: Record<keyof Thresholds, string> = {
-  windWarningMps: 'Wind warning',
-  gustWarningMps: 'Gust warning',
-  headCautionHsM: 'Head/bow seas caution height (m)',
-  headWarningHsM: 'Head/bow seas warning height (m)',
-  beamCautionHsM: 'Beam seas caution height (m)',
-  beamWarningHsM: 'Beam seas warning height (m)',
-  surfSpeedRatio: 'Surfing when boat speed down-wave reaches this fraction of wave speed',
-  surfCautionSteepness: 'Surfing caution steepness',
-  followingWarningHsM: 'Following seas warning height (m)',
-  crossSeaMinHsM: 'Cross sea: smallest system that counts (m)',
-  crossSeaMinAngleRad: 'Cross sea: smallest angle between systems',
-  rollWindow: 'Roll resonance window (fraction of the roll period)',
-  minSystemHsM: 'Ignore wave systems smaller than (m)',
-  ridingWithWavesEpsilon: 'Riding with the waves: speed match tolerance (fraction)',
-  knockdownLoaRatio: 'Knockdown risk: wave height as a fraction of boat length',
-  breakingSteepness: 'Breaking waves: steepness limit',
-  envelopeCautionHsFraction: 'Design envelope caution: fraction of the limit wave height',
-  envelopeCautionBeaufortMargin: 'Design envelope caution: Beaufort force steps below the limit',
-  seasickMinWavelengthLwlRatio: 'Seasickness: shortest wavelength that counts (boat lengths)',
-  seasickLowPct: 'Seasickness low: incidence (%)',
-  seasickModeratePct: 'Seasickness moderate: incidence (%)',
-  seasickHighPct: 'Seasickness high: incidence (%)',
-  slamMinWavelengthLwlRatio: 'Slamming: shortest wavelength (boat lengths)',
-  slamMaxWavelengthLwlRatio: 'Slamming: longest wavelength (boat lengths)',
-  slamLowRatio: 'Slamming low: ratio',
-  slamModerateRatio: 'Slamming moderate: ratio',
-  slamHighRatio: 'Slamming high: ratio',
-  rollyDownwindHsM: 'Rolly downwind: smallest wave height (m)',
-  heelToleranceRad: 'Heel tolerance: the angle you will carry before reefing',
-  heelModerateRad: 'Heel moderate: angle',
-  gustMarginRad: 'Heel in gusts: margin over the tolerance',
-  wetAwsMps: 'Wet deck: apparent wind',
-  wetMinHsM: 'Wet deck: smallest wave height (m)',
-  confusedHighFactor: 'Confused sea high: factor over the limit',
+  windWarningMps: "Wind warning",
+  gustWarningMps: "Gust warning",
+  headCautionHsM: "Head/bow seas caution height (m)",
+  headWarningHsM: "Head/bow seas warning height (m)",
+  beamCautionHsM: "Beam seas caution height (m)",
+  beamWarningHsM: "Beam seas warning height (m)",
+  surfSpeedRatio: "Surfing when boat speed down-wave reaches this fraction of wave speed",
+  surfCautionSteepness: "Surfing caution steepness",
+  followingWarningHsM: "Following seas warning height (m)",
+  crossSeaMinHsM: "Cross sea: smallest system that counts (m)",
+  crossSeaMinAngleRad: "Cross sea: smallest angle between systems",
+  rollWindow: "Roll resonance window (fraction of the roll period)",
+  minSystemHsM: "Ignore wave systems smaller than (m)",
+  ridingWithWavesEpsilon: "Riding with the waves: speed match tolerance (fraction)",
+  knockdownLoaRatio: "Knockdown risk: wave height as a fraction of boat length",
+  breakingSteepness: "Breaking waves: steepness limit",
+  envelopeCautionHsFraction: "Design envelope caution: fraction of the limit wave height",
+  envelopeCautionBeaufortMargin: "Design envelope caution: Beaufort force steps below the limit",
+  seasickMinWavelengthLwlRatio: "Seasickness: shortest wavelength that counts (boat lengths)",
+  seasickLowPct: "Seasickness low: incidence (%)",
+  seasickModeratePct: "Seasickness moderate: incidence (%)",
+  seasickHighPct: "Seasickness high: incidence (%)",
+  slamMinWavelengthLwlRatio: "Slamming: shortest wavelength (boat lengths)",
+  slamMaxWavelengthLwlRatio: "Slamming: longest wavelength (boat lengths)",
+  slamLowRatio: "Slamming low: ratio",
+  slamModerateRatio: "Slamming moderate: ratio",
+  slamHighRatio: "Slamming high: ratio",
+  rollyDownwindHsM: "Rolly downwind: smallest wave height (m)",
+  heelToleranceRad: "Heel tolerance: the angle you will carry before reefing",
+  heelModerateRad: "Heel moderate: angle",
+  gustMarginRad: "Heel in gusts: margin over the tolerance",
+  wetAwsMps: "Wet deck: apparent wind",
+  wetMinHsM: "Wet deck: smallest wave height (m)",
+  confusedHighFactor: "Confused sea high: factor over the limit",
   discomfortBrieflyShare: 'Discomfort "briefly": below this share of the passage',
   discomfortMostShare: 'Discomfort "most of the trip": at least this share of the passage',
 };
@@ -84,9 +84,9 @@ const TITLES: Record<keyof Thresholds, string> = {
 /** Every threshold, by its user-unit key. */
 const THRESHOLD_FIELDS: Record<string, ThresholdField> = Object.fromEntries(
   (Object.keys(MODERATE) as (keyof Thresholds)[]).map((key) => {
-    const conv = key.endsWith('Mps') ? kn : key.endsWith('Rad') ? deg : same;
-    const unit = conv.unit === null ? '' : ` (${conv.unit})`;
-    const userKey = key.replace(/Mps$/, 'Kn').replace(/Rad$/, 'Deg');
+    const conv = key.endsWith("Mps") ? kn : key.endsWith("Rad") ? deg : same;
+    const unit = conv.unit === null ? "" : ` (${conv.unit})`;
+    const userKey = key.replace(/Mps$/, "Kn").replace(/Rad$/, "Deg");
     return [userKey, { key, toSi: conv.toSi, fromSi: conv.fromSi, title: `${TITLES[key]}${unit}` }];
   }),
 );
@@ -144,7 +144,7 @@ export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
     assumedGmM: 1,
     sailPlan: Object.freeze({ minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true }),
   }),
-  tolerance: Object.freeze({ preset: 'moderate' }),
+  tolerance: Object.freeze({ preset: "moderate" }),
   segmentMaxNm: 5,
   segmentMaxMinutes: 60,
   departureOffsetsHours: [0, 6, 12, 24],
@@ -154,34 +154,34 @@ export const DEFAULT_SETTINGS: Readonly<PluginSettings> = Object.freeze({
   writeFreeboard: false,
 });
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The boat settings that may be left out; the rest have defaults. */
 const OPTIONAL_BOAT_KEYS: ReadonlySet<string> = new Set([
-  'loaM',
-  'lwlM',
-  'beamM',
-  'draftM',
-  'displacementKg',
-  'ballastKg',
-  'designYear',
-  'keelType',
-  'designCategory',
-  'model',
-  'polarPath',
-  'rollPeriodS',
-] satisfies readonly (keyof PluginSettings['boat'])[]);
+  "loaM",
+  "lwlM",
+  "beamM",
+  "draftM",
+  "displacementKg",
+  "ballastKg",
+  "designYear",
+  "keelType",
+  "designCategory",
+  "model",
+  "polarPath",
+  "rollPeriodS",
+] satisfies readonly (keyof PluginSettings["boat"])[]);
 
 /** An optional boat setting saved as null (a cleared field in the Admin UI) is one that was not entered. */
 const withoutNullOptionals = (boat: Readonly<Record<string, unknown>>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(boat).filter(([k, v]) => !(v === null && OPTIONAL_BOAT_KEYS.has(k))));
 
 const OPTIONAL_SAIL_PLAN_KEYS: ReadonlySet<string> = new Set([
-  'reefPointAwsKn',
-  'reefPointHeelDeg',
-  'steps',
-  'downwindReefTwsKn',
-] satisfies readonly (keyof PluginSettings['boat']['sailPlan'])[]);
+  "reefPointAwsKn",
+  "reefPointHeelDeg",
+  "steps",
+  "downwindReefTwsKn",
+] satisfies readonly (keyof PluginSettings["boat"]["sailPlan"])[]);
 
 /** The same for the sail plan's optional settings. */
 const withoutNullSailPlanOptionals = (plan: Readonly<Record<string, unknown>>): Record<string, unknown> =>
@@ -214,14 +214,14 @@ export function withDefaults(raw: unknown): PluginSettings {
 }
 
 function check(name: string, value: unknown, ok: (v: number) => boolean, rule: string): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || !ok(value)) {
+  if (typeof value !== "number" || !Number.isFinite(value) || !ok(value)) {
     throw new RangeError(`Setting ${name} must be ${rule}, got ${String(value)}`);
   }
 }
 
 function checkOneOf(name: string, value: unknown, allowed: readonly string[]): void {
   if (value !== undefined && !allowed.some((a) => a === value)) {
-    throw new RangeError(`Setting ${name} must be one of ${allowed.join(', ')}, got ${JSON.stringify(value)}`);
+    throw new RangeError(`Setting ${name} must be one of ${allowed.join(", ")}, got ${JSON.stringify(value)}`);
   }
 }
 
@@ -229,73 +229,71 @@ function checkOneOf(name: string, value: unknown, allowed: readonly string[]): v
 export function validateSettings(s: PluginSettings): void {
   const positive = (v: number): boolean => v > 0;
   const nonNegative = (v: number): boolean => v >= 0;
-  check('boat.fallbackSpeedKn', s.boat.fallbackSpeedKn, positive, 'greater than 0');
-  check('boat.minSailSpeedKn', s.boat.minSailSpeedKn, nonNegative, '0 or more');
+  check("boat.fallbackSpeedKn", s.boat.fallbackSpeedKn, positive, "greater than 0");
+  check("boat.minSailSpeedKn", s.boat.minSailSpeedKn, nonNegative, "0 or more");
   // Every length, mass and period the owner entered must be a real, positive figure.
   const positives = {
-    'boat.loaM': s.boat.loaM,
-    'boat.lwlM': s.boat.lwlM,
-    'boat.beamM': s.boat.beamM,
-    'boat.draftM': s.boat.draftM,
-    'boat.displacementKg': s.boat.displacementKg,
-    'boat.ballastKg': s.boat.ballastKg,
-    'boat.rollPeriodS': s.boat.rollPeriodS,
+    "boat.loaM": s.boat.loaM,
+    "boat.lwlM": s.boat.lwlM,
+    "boat.beamM": s.boat.beamM,
+    "boat.draftM": s.boat.draftM,
+    "boat.displacementKg": s.boat.displacementKg,
+    "boat.ballastKg": s.boat.ballastKg,
+    "boat.rollPeriodS": s.boat.rollPeriodS,
   };
   for (const [name, value] of Object.entries(positives)) {
-    if (value !== undefined) check(name, value, positive, 'greater than 0');
+    if (value !== undefined) check(name, value, positive, "greater than 0");
   }
-  check('boat.assumedGmM', s.boat.assumedGmM, positive, 'greater than 0');
+  check("boat.assumedGmM", s.boat.assumedGmM, positive, "greater than 0");
   if (s.boat.designYear !== undefined) {
-    check('boat.designYear', s.boat.designYear, (v) => v >= 1850 && v <= 2100, 'a year from 1850 to 2100');
+    check("boat.designYear", s.boat.designYear, (v) => v >= 1850 && v <= 2100, "a year from 1850 to 2100");
   }
-  if (s.boat.model !== undefined && typeof s.boat.model !== 'string') {
+  if (s.boat.model !== undefined && typeof s.boat.model !== "string") {
     throw new RangeError(`Setting boat.model must be a model name, got ${JSON.stringify(s.boat.model)}`);
   }
-  checkOneOf('boat.keelType', s.boat.keelType, KEEL_TYPES);
-  checkOneOf('boat.designCategory', s.boat.designCategory, DESIGN_CATEGORIES);
+  checkOneOf("boat.keelType", s.boat.keelType, KEEL_TYPES);
+  checkOneOf("boat.designCategory", s.boat.designCategory, DESIGN_CATEGORIES);
   validateSailPlan(s.boat.sailPlan);
-  check('segmentMaxNm', s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
-  check('segmentMaxMinutes', s.segmentMaxMinutes, positive, 'greater than 0');
-  check('maxPassageHours', s.maxPassageHours, positive, 'greater than 0');
-  check('cacheMinutes', s.cacheMinutes, nonNegative, '0 or more');
+  check("segmentMaxNm", s.segmentMaxNm, (v) => v >= MIN_SEGMENT_NM, `at least ${MIN_SEGMENT_NM}`);
+  check("segmentMaxMinutes", s.segmentMaxMinutes, positive, "greater than 0");
+  check("maxPassageHours", s.maxPassageHours, positive, "greater than 0");
+  check("cacheMinutes", s.cacheMinutes, nonNegative, "0 or more");
   const offsets: unknown = s.departureOffsetsHours;
   if (!Array.isArray(offsets) || offsets.length === 0 || offsets.length > MAX_DEPARTURES) {
-    throw new RangeError(
-      `Setting departureOffsetsHours must list 1 to ${MAX_DEPARTURES} offsets, got ${JSON.stringify(offsets)}`,
-    );
+    throw new RangeError(`Setting departureOffsetsHours must list 1 to ${MAX_DEPARTURES} offsets, got ${JSON.stringify(offsets)}`);
   }
-  for (const o of offsets) check('departureOffsetsHours', o, nonNegative, 'a list of hours, each 0 or more');
+  for (const o of offsets) check("departureOffsetsHours", o, nonNegative, "a list of hours, each 0 or more");
   if (!PRESETS.includes(s.tolerance.preset)) {
-    throw new RangeError(`Setting tolerance.preset must be one of ${PRESETS.join(', ')}, got ${s.tolerance.preset}`);
+    throw new RangeError(`Setting tolerance.preset must be one of ${PRESETS.join(", ")}, got ${s.tolerance.preset}`);
   }
 }
 
-const validateSailPlan = (p: PluginSettings['boat']['sailPlan']): void => {
+const validateSailPlan = (p: PluginSettings["boat"]["sailPlan"]): void => {
   const positive = (v: number): boolean => v > 0;
   const nonNegative = (v: number): boolean => v >= 0;
-  if (p.reefPointAwsKn !== undefined) check('boat.sailPlan.reefPointAwsKn', p.reefPointAwsKn, positive, 'greater than 0');
+  if (p.reefPointAwsKn !== undefined) check("boat.sailPlan.reefPointAwsKn", p.reefPointAwsKn, positive, "greater than 0");
   if (p.reefPointHeelDeg !== undefined) {
-    check('boat.sailPlan.reefPointHeelDeg', p.reefPointHeelDeg, (v) => v > 0 && v < 45, 'between 0 and 45');
+    check("boat.sailPlan.reefPointHeelDeg", p.reefPointHeelDeg, (v) => v > 0 && v < 45, "between 0 and 45");
   }
-  check('boat.sailPlan.minHoldHours', p.minHoldHours, nonNegative, '0 or more');
-  check('boat.sailPlan.duskLeadHours', p.duskLeadHours, nonNegative, '0 or more');
+  check("boat.sailPlan.minHoldHours", p.minHoldHours, nonNegative, "0 or more");
+  check("boat.sailPlan.duskLeadHours", p.duskLeadHours, nonNegative, "0 or more");
   const fail = (name: string, rule: string, got: unknown): never => {
     throw new RangeError(`Setting boat.sailPlan.${name} must be ${rule}, got ${JSON.stringify(got)}`);
   };
   const steps: unknown = p.steps;
   if (steps !== undefined) {
-    if (!Array.isArray(steps) || steps.length === 0) fail('steps', 'a non-empty list of sail steps', steps);
+    if (!Array.isArray(steps) || steps.length === 0) fail("steps", "a non-empty list of sail steps", steps);
     (steps as readonly unknown[]).forEach((st, i, all) => {
       const step = isRecord(st) ? st : {};
       const fraction = step.areaFraction;
-      if (typeof step.name !== 'string' || step.name.trim() === '') fail('steps', 'steps that each have a name', st);
-      if (typeof fraction !== 'number' || !(fraction > 0 && fraction <= 1)) {
-        fail('steps', 'steps whose area fraction is above 0 and at most 1', st);
+      if (typeof step.name !== "string" || step.name.trim() === "") fail("steps", "steps that each have a name", st);
+      if (typeof fraction !== "number" || !(fraction > 0 && fraction <= 1)) {
+        fail("steps", "steps whose area fraction is above 0 and at most 1", st);
       }
       const prev = i === 0 ? undefined : all[i - 1];
       const prevFraction = isRecord(prev) ? prev.areaFraction : undefined;
-      if (typeof fraction === 'number' && typeof prevFraction === 'number' && !(fraction < prevFraction)) {
-        fail('steps', 'steps listed from full sail down, each with a smaller area fraction than the one before', steps);
+      if (typeof fraction === "number" && typeof prevFraction === "number" && !(fraction < prevFraction)) {
+        fail("steps", "steps listed from full sail down, each with a smaller area fraction than the one before", steps);
       }
     });
   }
@@ -303,12 +301,12 @@ const validateSailPlan = (p: PluginSettings['boat']['sailPlan']): void => {
   if (downwind !== undefined) {
     const expected = (p.steps?.length ?? DEFAULT_SAIL_STEPS.length) - 1;
     if (!Array.isArray(downwind) || downwind.length !== expected) {
-      fail('downwindReefTwsKn', `${expected} wind speeds, one for each step after full sail`, downwind);
+      fail("downwindReefTwsKn", `${expected} wind speeds, one for each step after full sail`, downwind);
     }
     (downwind as readonly unknown[]).forEach((v, i, all) => {
       const prev = i === 0 ? 0 : all[i - 1];
-      if (typeof v !== 'number' || !(v > 0) || typeof prev !== 'number' || v < prev) {
-        fail('downwindReefTwsKn', 'positive wind speeds, each at least the one before', downwind);
+      if (typeof v !== "number" || !(v > 0) || typeof prev !== "number" || v < prev) {
+        fail("downwindReefTwsKn", "positive wind speeds, each at least the one before", downwind);
       }
     });
   }
@@ -322,14 +320,12 @@ const defaultDownwindKn = (stepCount: number): readonly number[] =>
   });
 
 /** Settings (already validated) to the core's sail plan: the owner's reef point when set, else the default one. */
-export const toSailPlanConfig = (s: PluginSettings['boat']['sailPlan']): SailPlanConfig => {
+export const toSailPlanConfig = (s: PluginSettings["boat"]["sailPlan"]): SailPlanConfig => {
   const base = defaultSailPlanConfig();
   const steps = s.steps ?? base.steps;
   return {
     calibration:
-      s.reefPointAwsKn === undefined
-        ? base.calibration
-        : calibrate(knToMps(s.reefPointAwsKn), degToRad(s.reefPointHeelDeg ?? 20), 'owner'),
+      s.reefPointAwsKn === undefined ? base.calibration : calibrate(knToMps(s.reefPointAwsKn), degToRad(s.reefPointHeelDeg ?? 20), "owner"),
     steps,
     downwindReefTwsMps: (s.downwindReefTwsKn ?? defaultDownwindKn(steps.length)).map(knToMps),
     minHoldHours: s.minHoldHours,
@@ -338,7 +334,7 @@ export const toSailPlanConfig = (s: PluginSettings['boat']['sailPlan']): SailPla
   };
 };
 
-const toUserKey = (key: string): string => key.replace(/Mps$/, 'Kn').replace(/Rad$/, 'Deg');
+const toUserKey = (key: string): string => key.replace(/Mps$/, "Kn").replace(/Rad$/, "Deg");
 
 /** The names of limits the v1 rules had, as the settings form (user units) and the threshold names spell them. */
 const RETIRED_KEYS: ReadonlySet<string> = new Set([...RETIRED_THRESHOLDS, ...RETIRED_THRESHOLDS.map(toUserKey)]);
@@ -360,29 +356,29 @@ export function overridesToSi(overrides: Partial<UserThresholds> = {}): Partial<
         if (field === undefined) throw new RangeError(`unknown threshold "${userKey}"`);
         if (value === undefined || value === null) return [];
         // Non-numbers become NaN and are rejected by resolveThresholds, by name.
-        return [[field.key, typeof value === 'number' ? field.toSi(value) : Number.NaN]];
+        return [[field.key, typeof value === "number" ? field.toSi(value) : Number.NaN]];
       }),
   );
 }
 
 /** What the boat's other sources gave for one assessment: Signal K, the chosen model, and their own warnings. */
 export interface BoatSourcesRead {
-  readonly signalK: BoatSources['signalK'];
-  readonly model: BoatSources['model'];
+  readonly signalK: BoatSources["signalK"];
+  readonly model: BoatSources["model"];
   readonly warnings: readonly string[];
 }
 
-const FIELD_LABELS: Readonly<Record<SourceConflict['field'], string>> = {
-  loaM: 'length overall',
-  lwlM: 'waterline length',
-  beamM: 'beam',
-  draftM: 'draft',
-  displacementKg: 'displacement',
-  ballastKg: 'ballast',
-  designYear: 'design year',
-  keelType: 'keel type',
-  designCategory: 'design category',
-  rollPeriodS: 'roll period',
+const FIELD_LABELS: Readonly<Record<SourceConflict["field"], string>> = {
+  loaM: "length overall",
+  lwlM: "waterline length",
+  beamM: "beam",
+  draftM: "draft",
+  displacementKg: "displacement",
+  ballastKg: "ballast",
+  designYear: "design year",
+  keelType: "keel type",
+  designCategory: "design category",
+  rollPeriodS: "roll period",
 };
 
 /** SI values with up to three decimals, no trailing zeros: 8.46, 1.676, 7348. */
@@ -391,8 +387,8 @@ const shown = (v: number): string => String(Number(v.toFixed(3)));
 /** "Boat draft: settings say 8.46, Signal K design.length says 8.9". */
 export const conflictWarning = (c: SourceConflict): string =>
   `Boat ${FIELD_LABELS[c.field]}: ${c.values
-    .map((v) => `${v.source} ${v.source === 'settings' ? 'say' : 'says'} ${shown(v.value)}`)
-    .join(', ')}`;
+    .map((v) => `${v.source} ${v.source === "settings" ? "say" : "says"} ${shown(v.value)}`)
+    .join(", ")}`;
 
 export const conflictWarnings = (boat: BoatProfile): readonly string[] => boat.conflicts.map(conflictWarning);
 
@@ -408,7 +404,7 @@ export function toAssessConfig(
     try {
       polar = parsePolar(polarText);
     } catch (e) {
-      const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, '');
+      const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
       warnings.push(`Polar file could not be used: ${why}. Using the fallback speed of ${s.boat.fallbackSpeedKn} kn.`);
     }
   }
@@ -435,7 +431,7 @@ export function toAssessConfig(
 // ---- JSON Schema for the Admin UI ------------------------------------------------------------------------
 
 const num = (title: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
-  type: 'number',
+  type: "number",
   title,
   ...extra,
 });
@@ -447,167 +443,167 @@ const overrideProperties = Object.fromEntries(
 );
 
 export const settingsSchema = (modelNames: readonly string[]) => ({
-  type: 'object',
-  title: 'Route Comfort',
-  description:
-    'Advisory only. Thresholds are provisional rules of thumb, not tested limits: tune them against your own passages.',
+  type: "object",
+  title: "Route Comfort",
+  description: "Advisory only. Thresholds are provisional rules of thumb, not tested limits: tune them against your own passages.",
   properties: {
     boat: {
-      type: 'object',
-      title: 'Monohull',
+      type: "object",
+      title: "Monohull",
       description:
-        'Each figure comes from the first source that has it: these settings, then Signal K, then the boat model, then an estimate (labelled as one).',
+        "Each figure comes from the first source that has it: these settings, then Signal K, then the boat model, then an estimate (labelled as one).",
       properties: {
-        loaM: num('Length overall (m)', {
+        loaM: num("Length overall (m)", {
           exclusiveMinimum: 0,
-          description: 'Needed for any assessment. Leave blank if Signal K or your boat model gives it.',
+          description: "Needed for any assessment. Leave blank if Signal K or your boat model gives it.",
         }),
-        lwlM: num('Waterline length (m)', { exclusiveMinimum: 0 }),
-        beamM: num('Beam (m)', { exclusiveMinimum: 0 }),
-        draftM: num('Draft (m)', { exclusiveMinimum: 0 }),
-        displacementKg: num('Displacement (kg)', { exclusiveMinimum: 0 }),
-        ballastKg: num('Ballast (kg)', { exclusiveMinimum: 0 }),
-        designYear: num('Design year', { minimum: 1850, maximum: 2100 }),
-        keelType: { type: 'string', title: 'Keel type', enum: [...KEEL_TYPES] },
+        lwlM: num("Waterline length (m)", { exclusiveMinimum: 0 }),
+        beamM: num("Beam (m)", { exclusiveMinimum: 0 }),
+        draftM: num("Draft (m)", { exclusiveMinimum: 0 }),
+        displacementKg: num("Displacement (kg)", { exclusiveMinimum: 0 }),
+        ballastKg: num("Ballast (kg)", { exclusiveMinimum: 0 }),
+        designYear: num("Design year", { minimum: 1850, maximum: 2100 }),
+        keelType: { type: "string", title: "Keel type", enum: [...KEEL_TYPES] },
         designCategory: {
-          type: 'string',
-          title: 'CE design category',
+          type: "string",
+          title: "CE design category",
           enum: [...DESIGN_CATEGORIES],
-          description: 'ISO 12217-2. Leave blank and it is assumed from the boat, which is coarse.',
+          description: "ISO 12217-2. Leave blank and it is assumed from the boat, which is coarse.",
         },
         model: {
-          type: 'string',
-          title: 'Boat model',
+          type: "string",
+          title: "Boat model",
           enum: [...modelNames],
           description:
             "Fills any figure not entered here or in Signal K with the model's brochure figure, from a list of 1,243 boats (Wikipedia; most cite SailboatData.com)",
         },
-        assumedGmM: num('Assumed metacentric height GM (m)', {
+        assumedGmM: num("Assumed metacentric height GM (m)", {
           default: DEFAULT_SETTINGS.boat.assumedGmM,
           exclusiveMinimum: 0,
-          description: 'Used to estimate the roll period when you have not entered one.',
+          description: "Used to estimate the roll period when you have not entered one.",
         }),
         polarPath: {
-          type: 'string',
-          title: 'Polar file path',
-          description: 'ORC/OpenCPN CSV polar (TWS in kn across, TWA in ° down). Without one, the fallback speed is used.',
+          type: "string",
+          title: "Polar file path",
+          description: "ORC/OpenCPN CSV polar (TWS in kn across, TWA in ° down). Without one, the fallback speed is used.",
         },
-        fallbackSpeedKn: num('Fallback speed (kn)', {
+        fallbackSpeedKn: num("Fallback speed (kn)", {
           default: DEFAULT_SETTINGS.boat.fallbackSpeedKn,
           exclusiveMinimum: 0,
-          description: 'Used without a polar, and when motoring.',
+          description: "Used without a polar, and when motoring.",
         }),
-        minSailSpeedKn: num('Minimum sailing speed (kn)', {
+        minSailSpeedKn: num("Minimum sailing speed (kn)", {
           default: DEFAULT_SETTINGS.boat.minSailSpeedKn,
           minimum: 0,
-          description: 'Below this speed made good, motoring at the fallback speed is assumed.',
+          description: "Below this speed made good, motoring at the fallback speed is assumed.",
         }),
-        rollPeriodS: num('Natural roll period (s)', {
+        rollPeriodS: num("Natural roll period (s)", {
           exclusiveMinimum: 0,
           description:
-            'Optional. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.',
+            "Optional. The roll checks run without it on a period estimated from the boat; an entered period replaces the estimate, and lets heavy rolling reach warning instead of stopping at caution.",
         }),
         sailPlan: {
-          type: 'object',
-          title: 'Sail plan (reefing)',
+          type: "object",
+          title: "Sail plan (reefing)",
           description:
             "Advice on when to reef. Your own reef point is the most reliable input: without it a default for a typical cruising monohull is used and the advice says so. The reef point only calibrates the heel model: a bolder heel tolerance (under Tolerance) reefs later.",
           properties: {
-            reefPointAwsKn: num('Reef point: apparent wind (kn)', {
+            reefPointAwsKn: num("Reef point: apparent wind (kn)", {
               exclusiveMinimum: 0,
               description:
-                'The apparent wind speed at which you put in the first reef, in sustained wind, not gusts. Leave blank to use the default (18 kn).',
+                "The apparent wind speed at which you put in the first reef, in sustained wind, not gusts. Leave blank to use the default (18 kn).",
             }),
-            reefPointHeelDeg: num('Reef point: heel you carry there (°)', {
+            reefPointHeelDeg: num("Reef point: heel you carry there (°)", {
               exclusiveMinimum: 0,
               exclusiveMaximum: 45,
-              description: 'The heel angle at that reef point when sailing to windward. Used only with the reef point above; 20° if left blank.',
+              description:
+                "The heel angle at that reef point when sailing to windward. Used only with the reef point above; 20° if left blank.",
             }),
             steps: {
-              type: 'array',
-              title: 'Sail steps, full sail first',
+              type: "array",
+              title: "Sail steps, full sail first",
               description:
-                'Your sail inventory as steps from full sail down, each with its sail area as a fraction of full sail (1 is full sail), strictly decreasing. Leave blank for the default: full sail, first reef, second reef, second reef with a reduced headsail.',
+                "Your sail inventory as steps from full sail down, each with its sail area as a fraction of full sail (1 is full sail), strictly decreasing. Leave blank for the default: full sail, first reef, second reef, second reef with a reduced headsail.",
               minItems: 1,
               items: {
-                type: 'object',
-                required: ['name', 'areaFraction'],
+                type: "object",
+                required: ["name", "areaFraction"],
                 properties: {
-                  name: { type: 'string', title: 'Step name', minLength: 1 },
-                  areaFraction: num('Sail area (fraction of full sail)', { exclusiveMinimum: 0, maximum: 1 }),
+                  name: { type: "string", title: "Step name", minLength: 1 },
+                  areaFraction: num("Sail area (fraction of full sail)", { exclusiveMinimum: 0, maximum: 1 }),
                 },
               },
             },
             downwindReefTwsKn: {
-              type: 'array',
-              title: 'Downwind reef points: true wind (kn), one per step after full sail',
+              type: "array",
+              title: "Downwind reef points: true wind (kn), one per step after full sail",
               description:
-                'Sustained true wind at which each step after full sail is needed on a run or broad reach. Must have one fewer value than the steps, rising. Leave blank for the defaults (25, 32, 38 kn); with your own steps, the defaults are used for as many steps as they cover, then 6 kn more for each extra step.',
-              items: { type: 'number', exclusiveMinimum: 0 },
+                "Sustained true wind at which each step after full sail is needed on a run or broad reach. Must have one fewer value than the steps, rising. Leave blank for the defaults (25, 32, 38 kn); with your own steps, the defaults are used for as many steps as they cover, then 6 kn more for each extra step.",
+              items: { type: "number", exclusiveMinimum: 0 },
             },
-            minHoldHours: num('Keep a reef in for at least (h)', {
+            minHoldHours: num("Keep a reef in for at least (h)", {
               default: DEFAULT_SETTINGS.boat.sailPlan.minHoldHours,
               minimum: 0,
-              description: 'Short lulls do not shake a reef out; going up a step is never delayed.',
+              description: "Short lulls do not shake a reef out; going up a step is never delayed.",
             }),
-            duskLeadHours: num('Reef before dusk: look ahead (h)', {
+            duskLeadHours: num("Reef before dusk: look ahead (h)", {
               default: DEFAULT_SETTINGS.boat.sailPlan.duskLeadHours,
               minimum: 0,
-              description: 'Hours before dark within which the plan keeps a reef if the wind will need it by night.',
+              description: "Hours before dark within which the plan keeps a reef if the wind will need it by night.",
             }),
             holdReefsUntilDaylight: {
-              type: 'boolean',
-              title: 'Hold reefs until daylight',
+              type: "boolean",
+              title: "Hold reefs until daylight",
               default: DEFAULT_SETTINGS.boat.sailPlan.holdReefsUntilDaylight,
-              description: 'Do not shake a reef out at night.',
+              description: "Do not shake a reef out at night.",
             },
           },
         },
       },
     },
     tolerance: {
-      type: 'object',
-      title: 'Tolerance',
+      type: "object",
+      title: "Tolerance",
       properties: {
         preset: {
-          type: 'string',
-          title: 'Preset',
+          type: "string",
+          title: "Preset",
           enum: [...PRESETS],
           default: DEFAULT_SETTINGS.tolerance.preset,
           description:
-            'Conservative flags earlier (×0.75), bold later (×1.25). Published safety limits and modelling constants stay the same in every preset; each limit below says which it is.',
+            "Conservative flags earlier (×0.75), bold later (×1.25). Published safety limits and modelling constants stay the same in every preset; each limit below says which it is.",
         },
         overrides: {
-          type: 'object',
-          title: 'Threshold overrides',
+          type: "object",
+          title: "Threshold overrides",
           properties: overrideProperties,
         },
       },
     },
-    segmentMaxNm: num('Longest segment (nm)', { default: DEFAULT_SETTINGS.segmentMaxNm, minimum: MIN_SEGMENT_NM }),
-    segmentMaxMinutes: num('Longest segment at the fallback speed (minutes)', {
+    segmentMaxNm: num("Longest segment (nm)", { default: DEFAULT_SETTINGS.segmentMaxNm, minimum: MIN_SEGMENT_NM }),
+    segmentMaxMinutes: num("Longest segment at the fallback speed (minutes)", {
       default: DEFAULT_SETTINGS.segmentMaxMinutes,
       exclusiveMinimum: 0,
     }),
     departureOffsetsHours: {
-      type: 'array',
-      title: 'Departures to compare (hours from now)',
-      items: { type: 'number', minimum: 0 },
+      type: "array",
+      title: "Departures to compare (hours from now)",
+      items: { type: "number", minimum: 0 },
       minItems: 1,
       maxItems: MAX_DEPARTURES,
       default: [...DEFAULT_SETTINGS.departureOffsetsHours],
     },
-    maxPassageHours: num('Longest passage (hours)', { default: DEFAULT_SETTINGS.maxPassageHours, exclusiveMinimum: 0 }),
-    cacheMinutes: num('Keep forecasts for (minutes)', { default: DEFAULT_SETTINGS.cacheMinutes, minimum: 0 }),
+    maxPassageHours: num("Longest passage (hours)", { default: DEFAULT_SETTINGS.maxPassageHours, exclusiveMinimum: 0 }),
+    cacheMinutes: num("Keep forecasts for (minutes)", { default: DEFAULT_SETTINGS.cacheMinutes, minimum: 0 }),
     windModel: {
-      type: 'string',
-      title: 'Wind forecast model (Open-Meteo)',
+      type: "string",
+      title: "Wind forecast model (Open-Meteo)",
       default: DEFAULT_SETTINGS.windModel,
-      description: 'An Open-Meteo forecast model name. The default blends HRRR and GFS.',
+      description: "An Open-Meteo forecast model name. The default blends HRRR and GFS.",
     },
     writeFreeboard: {
-      type: 'boolean',
-      title: 'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
+      type: "boolean",
+      title: "Allow drawing an assessed departure on the chart (Freeboard notes and regions)",
       default: DEFAULT_SETTINGS.writeFreeboard,
     },
   },

@@ -1,4 +1,4 @@
-import type { RouteChoice } from '../api';
+import type { RouteChoice } from "../api";
 
 export interface RoutePickerProps {
   readonly routes: readonly RouteChoice[];
@@ -23,7 +23,7 @@ export function RoutePicker({ routes, routeId, inputs, timeZone, busy, onRouteCh
       }}
     >
       <label>
-        Route{' '}
+        Route{" "}
         <select value={routeId} disabled={busy} onChange={(e) => onRouteChange(e.currentTarget.value)}>
           {routes.map((r) => (
             <option key={r.id} value={r.id}>
@@ -42,22 +42,18 @@ export function RoutePicker({ routes, routeId, inputs, timeZone, busy, onRouteCh
               value={value}
               onInput={(e) => onInputsChange(inputs.map((v, j) => (j === i ? e.currentTarget.value : v)))}
             />
-            <button
-              type="button"
-              aria-label={`Remove departure ${i + 1}`}
-              onClick={() => onInputsChange(inputs.filter((_, j) => j !== i))}
-            >
+            <button type="button" aria-label={`Remove departure ${i + 1}`} onClick={() => onInputsChange(inputs.filter((_, j) => j !== i))}>
               ×
             </button>
           </div>
         ))}
         {inputs.length === 0 && <p class="hint">No departures given: the plugin's configured offsets from now are used.</p>}
-        <button type="button" onClick={() => onInputsChange([...inputs, ''])}>
+        <button type="button" onClick={() => onInputsChange([...inputs, ""])}>
           Add departure
         </button>
       </fieldset>
-      <button type="submit" disabled={busy || routeId === ''}>
-        {busy ? 'Running…' : 'Run assessment'}
+      <button type="submit" disabled={busy || routeId === ""}>
+        {busy ? "Running…" : "Run assessment"}
       </button>
     </form>
   );

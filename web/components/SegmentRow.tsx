@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import type { SegmentRow as Row, WorkingLine } from '../view';
+import { useState } from "preact/hooks";
+import type { SegmentRow as Row, WorkingLine } from "../view";
 
 export interface SegmentRowProps {
   readonly row: Row;
@@ -7,13 +7,13 @@ export interface SegmentRowProps {
 }
 
 const COLUMNS = 8;
-const GROUPS = ['Wind', 'Waves', 'Boat', 'Sail', 'Envelope'] as const;
+const GROUPS = ["Wind", "Waves", "Boat", "Sail", "Envelope"] as const;
 
-const linesOf = (lines: readonly WorkingLine[], group: WorkingLine['group']): readonly WorkingLine[] =>
+const linesOf = (lines: readonly WorkingLine[], group: WorkingLine["group"]): readonly WorkingLine[] =>
   lines.filter((l) => l.group === group);
 
 /** Every discomfort badge is unknown (no forecast): one badge says so rather than five. */
-const allUnknown = (row: Row): boolean => row.discomfort.length > 0 && row.discomfort.every((b) => b.level === 'unknown');
+const allUnknown = (row: Row): boolean => row.discomfort.length > 0 && row.discomfort.every((b) => b.level === "unknown");
 
 export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
   // Whether the working is open is page state only, so it lives with the row.
@@ -23,18 +23,14 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
 
   return (
     <>
-      <tr class={row.hazards.length > 0 || row.otherTack.length > 0 ? 'has-hazard' : undefined}>
+      <tr class={row.hazards.length > 0 || row.otherTack.length > 0 ? "has-hazard" : undefined}>
         <td>{row.number}</td>
         <td>{row.eta}</td>
         <td>{row.legLabel}</td>
         <td>
           <span>{row.tackLabel}</span>
           {alternative !== null && (
-            <button
-              type="button"
-              aria-label={`Switch tack on segment ${row.number}`}
-              onClick={() => onChooseTack(row.index, alternative)}
-            >
+            <button type="button" aria-label={`Switch tack on segment ${row.number}`} onClick={() => onChooseTack(row.index, alternative)}>
               Switch
             </button>
           )}
@@ -67,7 +63,7 @@ export function SegmentRow({ row, onChooseTack }: SegmentRowProps) {
             aria-controls={workingId}
             onClick={() => setOpen((o) => !o)}
           >
-            {open ? 'Hide' : 'Why'}
+            {open ? "Hide" : "Why"}
           </button>
         </td>
       </tr>

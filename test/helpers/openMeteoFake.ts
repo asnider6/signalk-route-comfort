@@ -1,11 +1,11 @@
 /** A fake fetch serving the recorded Open-Meteo fixtures (test/fixtures/open-meteo). */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { LatLon } from '../../src/core/types';
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { LatLon } from "../../src/core/types";
 
 export type Json = Record<string, unknown> & { hourly: Record<string, (number | null)[]> };
 export const fixture = (name: string): Json =>
-  JSON.parse(readFileSync(join(__dirname, `../fixtures/open-meteo/${name}.json`), 'utf8')) as Json;
+  JSON.parse(readFileSync(join(__dirname, `../fixtures/open-meteo/${name}.json`), "utf8")) as Json;
 
 export const OFFSHORE: LatLon = { lat: 48.4, lon: -126.5 };
 export const PUGET: LatLon = { lat: 47.9, lon: -122.5 };
@@ -22,7 +22,7 @@ export interface Fake {
   meta: Record<string, Json>;
 }
 
-export type FixtureName = 'offshore' | 'puget' | 'strait';
+export type FixtureName = "offshore" | "puget" | "strait";
 const NEAR: Record<FixtureName, LatLon> = { offshore: OFFSHORE, puget: PUGET, strait: STRAIT };
 
 export interface FakeOptions {
@@ -47,10 +47,10 @@ export interface FakeOptions {
 function windowed(body: Json, nowMs: number, days: number): Json {
   const start = Math.floor(nowMs / DAY) * DAY;
   const n = days * 24;
-  const hourly: Json['hourly'] = {};
+  const hourly: Json["hourly"] = {};
   for (const [k, v] of Object.entries(body.hourly)) {
     hourly[k] =
-      k === 'time'
+      k === "time"
         ? Array.from({ length: n }, (_, i) => (start + i * HOUR) / 1000)
         : Array.from({ length: n }, (_, i) => v[i % v.length] ?? null);
   }
@@ -63,46 +63,45 @@ function windowed(body: Json, nowMs: number, days: number): Json {
  */
 export function fakeFetch(opts: FakeOptions = {}): Fake {
   const marine: Record<FixtureName, Json> = {
-    offshore: fixture('marine-offshore'),
-    puget: fixture('marine-puget'),
-    strait: fixture('marine-strait'),
+    offshore: fixture("marine-offshore"),
+    puget: fixture("marine-puget"),
+    strait: fixture("marine-strait"),
     ...opts.marine,
   };
   const wind: Record<FixtureName, Json> = {
-    offshore: fixture('wind-offshore'),
-    puget: fixture('wind-puget'),
-    strait: fixture('wind-strait'),
+    offshore: fixture("wind-offshore"),
+    puget: fixture("wind-puget"),
+    strait: fixture("wind-strait"),
     ...opts.wind,
   };
-  const ecmwf = opts.ecmwf ?? fixture('marine-ecmwf-port-angeles');
+  const ecmwf = opts.ecmwf ?? fixture("marine-ecmwf-port-angeles");
   const meta: Record<string, Json> = {
-    meteofrance_wave: fixture('meta-meteofrance_wave'),
-    ncep_gfs013: fixture('meta-ncep_gfs013'),
-    ecmwf_wam025: fixture('meta-ecmwf_wam025'),
+    meteofrance_wave: fixture("meta-meteofrance_wave"),
+    ncep_gfs013: fixture("meta-ncep_gfs013"),
+    ecmwf_wam025: fixture("meta-ecmwf_wam025"),
   };
   const urls: string[] = [];
   const impl = (input: string | URL | Request): Promise<Response> => {
-    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     urls.push(url.href);
-    const reply = (body: unknown, status = 200): Promise<Response> =>
-      Promise.resolve(new Response(JSON.stringify(body), { status }));
-    if (opts.status !== undefined) return reply({ error: true, reason: 'nope' }, opts.status);
+    const reply = (body: unknown, status = 200): Promise<Response> => Promise.resolve(new Response(JSON.stringify(body), { status }));
+    if (opts.status !== undefined) return reply({ error: true, reason: "nope" }, opts.status);
     for (const [key, status] of Object.entries(opts.failWhere ?? {})) {
-      if (url.href.includes(key)) return reply({ error: true, reason: 'nope' }, status);
+      if (url.href.includes(key)) return reply({ error: true, reason: "nope" }, status);
     }
     for (const [key, raw] of Object.entries(opts.rawWhere ?? {})) {
       if (url.href.includes(key)) return Promise.resolve(new Response(raw, { status: 200 }));
     }
     const m = /^\/data\/([^/]+)\/static\/meta\.json$/.exec(url.pathname);
     if (m) {
-      const body = meta[m[1] ?? ''];
-      return body === undefined ? reply({ error: true, reason: 'Not Found' }, 404) : reply(body);
+      const body = meta[m[1] ?? ""];
+      return body === undefined ? reply({ error: true, reason: "Not Found" }, 404) : reply(body);
     }
-    const isEcmwf = url.searchParams.get('models') === 'ecmwf_wam025';
-    const table = url.pathname === '/v1/marine' ? marine : wind;
-    const lats = (url.searchParams.get('latitude') ?? '').split(',').map(Number);
-    const lons = (url.searchParams.get('longitude') ?? '').split(',').map(Number);
-    const days = Number(url.searchParams.get('forecast_days') ?? '3');
+    const isEcmwf = url.searchParams.get("models") === "ecmwf_wam025";
+    const table = url.pathname === "/v1/marine" ? marine : wind;
+    const lats = (url.searchParams.get("latitude") ?? "").split(",").map(Number);
+    const lons = (url.searchParams.get("longitude") ?? "").split(",").map(Number);
+    const days = Number(url.searchParams.get("forecast_days") ?? "3");
     const bodies = lats.map((lat, i) => {
       const body = isEcmwf ? ecmwf : table[nearestFixture({ lat, lon: lons[i] ?? NaN })];
       return opts.now === undefined ? body : windowed(body, opts.now(), days);

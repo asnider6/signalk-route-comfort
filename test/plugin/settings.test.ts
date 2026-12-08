@@ -1,156 +1,155 @@
-import { describe, expect, it } from 'vitest';
-import { MODERATE, resolveThresholds } from '../../src/core/thresholds';
-import { degToRad, knToMps, nmToM } from '../../src/core/units';
-import { DEFAULT_SAIL_STEPS } from '../../src/core/sailPlan';
-import { DEFAULT_SETTINGS, overridesToSi, settingsSchema, toAssessConfig, withDefaults } from '../../src/plugin/settings';
+import { describe, expect, it } from "vitest";
+import { MODERATE, resolveThresholds } from "../../src/core/thresholds";
+import { degToRad, knToMps, nmToM } from "../../src/core/units";
+import { DEFAULT_SAIL_STEPS } from "../../src/core/sailPlan";
+import { DEFAULT_SETTINGS, overridesToSi, settingsSchema, toAssessConfig, withDefaults } from "../../src/plugin/settings";
 
-const POLAR = 'twa/tws;6;10\n45;4.5;5.8\n90;5.6;6.9\n150;4.9;6.5\n';
+const POLAR = "twa/tws;6;10\n45;4.5;5.8\n90;5.6;6.9\n150;4.9;6.5\n";
 /** The defaults plus the one thing a boat must give: its length. */
 const WITH_LOA = withDefaults({ boat: { loaM: 11.25 } });
 const NO_SOURCES = { signalK: {}, model: null, warnings: [] } as const;
 
-describe('toAssessConfig', () => {
-  it('turns the defaults into moderate thresholds and 5 nm segments', () => {
+describe("toAssessConfig", () => {
+  it("turns the defaults into moderate thresholds and 5 nm segments", () => {
     const { config, warnings } = toAssessConfig(WITH_LOA, null, NO_SOURCES);
     expect(config.thresholds).toEqual(MODERATE);
     // min(5 nm, 5 kn × 60 min) = 5 nm.
     expect(config.segmentMaxLengthM).toBeCloseTo(nmToM(5), 6);
     expect(config.sailing).toMatchObject({ polar: null, fallbackSpeedMps: knToMps(5), minSailSpeedMps: knToMps(3) });
-    expect(config.boat.loaM).toEqual({ value: 11.25, provenance: { kind: 'entered' } });
-    expect(config.boat.rollPeriodS.provenance.kind).toBe('estimated');
+    expect(config.boat.loaM).toEqual({ value: 11.25, provenance: { kind: "entered" } });
+    expect(config.boat.rollPeriodS.provenance.kind).toBe("estimated");
     expect(warnings).toEqual([]);
   });
 
-  it('converts user-unit overrides to SI', () => {
-    const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'moderate', overrides: { windWarningKn: 20, crossSeaMinAngleDeg: 45 } } });
+  it("converts user-unit overrides to SI", () => {
+    const s = withDefaults({
+      boat: { loaM: 11.25 },
+      tolerance: { preset: "moderate", overrides: { windWarningKn: 20, crossSeaMinAngleDeg: 45 } },
+    });
     const t = toAssessConfig(s, null, NO_SOURCES).config.thresholds;
     expect(t.windWarningMps).toBeCloseTo(knToMps(20), 9);
     expect(t.crossSeaMinAngleRad).toBeCloseTo(degToRad(45), 9);
     expect(t.headCautionHsM).toBe(MODERATE.headCautionHsM);
   });
 
-  it('applies the preset under the overrides', () => {
-    const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: 'conservative', overrides: { headWarningHsM: 2 } } });
-    expect(toAssessConfig(s, null, NO_SOURCES).config.thresholds).toEqual(
-      resolveThresholds('conservative', { headWarningHsM: 2 }),
-    );
+  it("applies the preset under the overrides", () => {
+    const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { preset: "conservative", overrides: { headWarningHsM: 2 } } });
+    expect(toAssessConfig(s, null, NO_SOURCES).config.thresholds).toEqual(resolveThresholds("conservative", { headWarningHsM: 2 }));
   });
 
-  it('rejects an override it does not know', () => {
+  it("rejects an override it does not know", () => {
     const s = withDefaults({ boat: { loaM: 11.25 }, tolerance: { overrides: { bogusKn: 10 } } });
     expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(/unknown threshold "bogusKn"/);
   });
 
-  it('skips retired overrides with a warning naming each, and still uses the rest', () => {
+  it("skips retired overrides with a warning naming each, and still uses the rest", () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
       tolerance: { overrides: { windCautionKn: 20, steepCaution: 0.05, heelHighAwsKn: 22, wetAwsKn: 22 } },
     });
     const { config, warnings } = toAssessConfig(s, null, NO_SOURCES);
     expect(warnings).toEqual([
-      'Threshold override windCautionKn is no longer used and was ignored',
-      'Threshold override steepCaution is no longer used and was ignored',
-      'Threshold override heelHighAwsKn is no longer used and was ignored',
+      "Threshold override windCautionKn is no longer used and was ignored",
+      "Threshold override steepCaution is no longer used and was ignored",
+      "Threshold override heelHighAwsKn is no longer used and was ignored",
     ]);
     expect(config.thresholds.wetAwsMps).toBe(knToMps(22));
   });
 
-  it('warns about a saved override of either retired heel wind limit', () => {
+  it("warns about a saved override of either retired heel wind limit", () => {
     const s = withDefaults({
       boat: { loaM: 11.25 },
       tolerance: { overrides: { heelModerateAwsKn: 18 } },
     });
     expect(toAssessConfig(s, null, NO_SOURCES).warnings).toEqual([
-      'Threshold override heelModerateAwsKn is no longer used and was ignored',
+      "Threshold override heelModerateAwsKn is no longer used and was ignored",
     ]);
   });
 
-  it('converts overrides without throwing on a retired key', () => {
+  it("converts overrides without throwing on a retired key", () => {
     expect(overridesToSi({ windCautionKn: 20, wetMinHsM: 2 } as never)).toEqual({ wetMinHsM: 2 });
   });
 
-  it('throws the LOA message when no length is set', () => {
+  it("throws the LOA message when no length is set", () => {
     expect(() => toAssessConfig(withDefaults({}), null, NO_SOURCES)).toThrow(/Boat length overall \(LOA\) is not set/);
   });
 
-  it('resolves the boat from the settings, with the assumed GM', () => {
-    const s = withDefaults({ boat: { loaM: 11.25, draftM: 1.68, designCategory: 'B', assumedGmM: 0.8 } });
+  it("resolves the boat from the settings, with the assumed GM", () => {
+    const s = withDefaults({ boat: { loaM: 11.25, draftM: 1.68, designCategory: "B", assumedGmM: 0.8 } });
     const { boat } = toAssessConfig(s, null, NO_SOURCES).config;
-    expect(boat.draftM).toEqual({ value: 1.68, provenance: { kind: 'entered' } });
-    expect(boat.designCategory.value).toBe('B');
-    expect(boat.rollPeriodS.provenance).toMatchObject({ kind: 'estimated' });
-    expect(JSON.stringify(boat.rollPeriodS.provenance)).toContain('assumed GM of 0.8 m');
+    expect(boat.draftM).toEqual({ value: 1.68, provenance: { kind: "entered" } });
+    expect(boat.designCategory.value).toBe("B");
+    expect(boat.rollPeriodS.provenance).toMatchObject({ kind: "estimated" });
+    expect(JSON.stringify(boat.rollPeriodS.provenance)).toContain("assumed GM of 0.8 m");
   });
 
-  it('parses a polar', () => {
+  it("parses a polar", () => {
     const { config, warnings } = toAssessConfig(WITH_LOA, POLAR, NO_SOURCES);
     expect(config.sailing.polar?.twaRad).toHaveLength(3);
     expect(warnings).toEqual([]);
   });
 
-  it('falls back to the fixed speed with a warning naming the error when the polar is bad', () => {
-    const { config, warnings } = toAssessConfig(WITH_LOA, 'not a polar', NO_SOURCES);
+  it("falls back to the fixed speed with a warning naming the error when the polar is bad", () => {
+    const { config, warnings } = toAssessConfig(WITH_LOA, "not a polar", NO_SOURCES);
     expect(config.sailing.polar).toBeNull();
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/^Polar file could not be used: .+\. Using the fallback speed of 5 kn\.$/);
   });
 
-  it('passes the roll period through as entered', () => {
+  it("passes the roll period through as entered", () => {
     const s = withDefaults({ boat: { loaM: 11.25, rollPeriodS: 4.2 } });
-    expect(toAssessConfig(s, null, NO_SOURCES).config.boat.rollPeriodS).toEqual({ value: 4.2, provenance: { kind: 'entered' } });
+    expect(toAssessConfig(s, null, NO_SOURCES).config.boat.rollPeriodS).toEqual({ value: 4.2, provenance: { kind: "entered" } });
   });
 
-  it('caps segments by fallback speed × minutes', () => {
+  it("caps segments by fallback speed × minutes", () => {
     const s = withDefaults({ boat: { loaM: 11.25, fallbackSpeedKn: 4 }, segmentMaxMinutes: 30 });
     expect(toAssessConfig(s, null, NO_SOURCES).config.segmentMaxLengthM).toBeCloseTo(nmToM(2), 6);
   });
 
   it.each<[string, Record<string, unknown>]>([
-    ['boat.fallbackSpeedKn', { boat: { fallbackSpeedKn: 0 } }],
-    ['boat.minSailSpeedKn', { boat: { minSailSpeedKn: -1 } }],
-    ['boat.rollPeriodS', { boat: { rollPeriodS: 0 } }],
-    ['boat.loaM', { boat: { loaM: 0 } }],
-    ['boat.lwlM', { boat: { lwlM: -1 } }],
-    ['boat.beamM', { boat: { beamM: 0 } }],
-    ['boat.draftM', { boat: { draftM: 0 } }],
-    ['boat.displacementKg', { boat: { displacementKg: 0 } }],
-    ['boat.ballastKg', { boat: { ballastKg: 0 } }],
-    ['boat.assumedGmM', { boat: { assumedGmM: 0 } }],
-    ['boat.designYear', { boat: { designYear: 1700 } }],
-    ['boat.designYear', { boat: { designYear: 2101 } }],
-    ['boat.designCategory', { boat: { designCategory: 'E' } }],
-    ['boat.keelType', { boat: { keelType: 'keel' } }],
-    ['segmentMaxNm', { segmentMaxNm: Number.NaN }],
-    ['segmentMaxMinutes', { segmentMaxMinutes: 0 }],
-    ['maxPassageHours', { maxPassageHours: 0 }],
-    ['cacheMinutes', { cacheMinutes: -5 }],
-    ['departureOffsetsHours', { departureOffsetsHours: [0, -6] }],
-    ['departureOffsetsHours', { departureOffsetsHours: Array.from({ length: 13 }, (_, i) => i) }],
-    ['segmentMaxNm', { segmentMaxNm: 0.05 }],
-  ])('rejects a bad %s, naming it', (name, raw) => {
+    ["boat.fallbackSpeedKn", { boat: { fallbackSpeedKn: 0 } }],
+    ["boat.minSailSpeedKn", { boat: { minSailSpeedKn: -1 } }],
+    ["boat.rollPeriodS", { boat: { rollPeriodS: 0 } }],
+    ["boat.loaM", { boat: { loaM: 0 } }],
+    ["boat.lwlM", { boat: { lwlM: -1 } }],
+    ["boat.beamM", { boat: { beamM: 0 } }],
+    ["boat.draftM", { boat: { draftM: 0 } }],
+    ["boat.displacementKg", { boat: { displacementKg: 0 } }],
+    ["boat.ballastKg", { boat: { ballastKg: 0 } }],
+    ["boat.assumedGmM", { boat: { assumedGmM: 0 } }],
+    ["boat.designYear", { boat: { designYear: 1700 } }],
+    ["boat.designYear", { boat: { designYear: 2101 } }],
+    ["boat.designCategory", { boat: { designCategory: "E" } }],
+    ["boat.keelType", { boat: { keelType: "keel" } }],
+    ["segmentMaxNm", { segmentMaxNm: Number.NaN }],
+    ["segmentMaxMinutes", { segmentMaxMinutes: 0 }],
+    ["maxPassageHours", { maxPassageHours: 0 }],
+    ["cacheMinutes", { cacheMinutes: -5 }],
+    ["departureOffsetsHours", { departureOffsetsHours: [0, -6] }],
+    ["departureOffsetsHours", { departureOffsetsHours: Array.from({ length: 13 }, (_, i) => i) }],
+    ["segmentMaxNm", { segmentMaxNm: 0.05 }],
+  ])("rejects a bad %s, naming it", (name, raw) => {
     const withBoat = withDefaults({ ...raw, boat: { loaM: 11.25, ...(raw.boat as object | undefined) } });
-    expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(
-      new RegExp(`^Setting ${name.replace('.', '\\.')} `),
-    );
+    expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(new RegExp(`^Setting ${name.replace(".", "\\.")} `));
     expect(() => toAssessConfig(withBoat, null, NO_SOURCES)).toThrow(RangeError);
   });
 });
 
-describe('withDefaults', () => {
-  it('fills everything from nothing', () => {
+describe("withDefaults", () => {
+  it("fills everything from nothing", () => {
     expect(withDefaults(undefined)).toEqual(DEFAULT_SETTINGS);
     expect(withDefaults({})).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('keeps what was set and fills the rest, nested too', () => {
-    const s = withDefaults({ boat: { polarPath: '/polars/boat.csv' }, cacheMinutes: 0, windModel: 'ecmwf_ifs025' });
-    expect(s.boat).toEqual({ ...DEFAULT_SETTINGS.boat, polarPath: '/polars/boat.csv' });
+  it("keeps what was set and fills the rest, nested too", () => {
+    const s = withDefaults({ boat: { polarPath: "/polars/boat.csv" }, cacheMinutes: 0, windModel: "ecmwf_ifs025" });
+    expect(s.boat).toEqual({ ...DEFAULT_SETTINGS.boat, polarPath: "/polars/boat.csv" });
     expect(s.cacheMinutes).toBe(0);
-    expect(s.windModel).toBe('ecmwf_ifs025');
+    expect(s.windModel).toBe("ecmwf_ifs025");
     expect(s.tolerance).toEqual(DEFAULT_SETTINGS.tolerance);
   });
 
-  it('does not share arrays with the defaults', () => {
+  it("does not share arrays with the defaults", () => {
     withDefaults({}).departureOffsetsHours.push(99);
     expect(DEFAULT_SETTINGS.departureOffsetsHours).toEqual([0, 6, 12, 24]);
   });
@@ -158,10 +157,10 @@ describe('withDefaults', () => {
 
 const SCHEMA = settingsSchema([]);
 
-describe('settingsSchema', () => {
+describe("settingsSchema", () => {
   /** Collect the defaults the schema declares, in the shape of the settings. */
   function schemaDefaults(node: Record<string, unknown>): unknown {
-    if (node.type === 'object' && typeof node.properties === 'object' && node.properties !== null) {
+    if (node.type === "object" && typeof node.properties === "object" && node.properties !== null) {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(node.properties as Record<string, Record<string, unknown>>)) {
         const d = schemaDefaults(v);
@@ -172,123 +171,130 @@ describe('settingsSchema', () => {
     return node.default;
   }
 
-  it('declares the same defaults as the code', () => {
+  it("declares the same defaults as the code", () => {
     const declared = schemaDefaults(SCHEMA);
     // Optional settings (no default) are absent from both.
     expect(declared).toEqual(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   });
 
-  it('puts units in the titles of user-unit settings', () => {
+  it("puts units in the titles of user-unit settings", () => {
     const text = JSON.stringify(SCHEMA);
-    for (const unit of ['(kn)', '(nm)', '(minutes)', '(hours)', '(s)', '(m)', '(kg)', '(°)']) {
+    for (const unit of ["(kn)", "(nm)", "(minutes)", "(hours)", "(s)", "(m)", "(kg)", "(°)"]) {
       expect(text).toContain(unit);
     }
   });
 
-  it('offers the boat profile fields, an enum for the keel and category, and says Monohull', () => {
+  it("offers the boat profile fields, an enum for the keel and category, and says Monohull", () => {
     const boat = SCHEMA.properties.boat;
-    expect(boat.title).toBe('Monohull');
-    expect(boat.properties).toHaveProperty('draftM');
-    expect(boat.properties.keelType.enum).toEqual(['fin', 'bulb', 'wing', 'long', 'lifting']);
-    expect(boat.properties.designCategory.enum).toEqual(['A', 'B', 'C', 'D']);
+    expect(boat.title).toBe("Monohull");
+    expect(boat.properties).toHaveProperty("draftM");
+    expect(boat.properties.keelType.enum).toEqual(["fin", "bulb", "wing", "long", "lifting"]);
+    expect(boat.properties.designCategory.enum).toEqual(["A", "B", "C", "D"]);
     expect(boat.properties.assumedGmM.default).toBe(1);
-    expect(SCHEMA.properties.writeFreeboard.title).toBe(
-      'Allow drawing an assessed departure on the chart (Freeboard notes and regions)',
-    );
+    expect(SCHEMA.properties.writeFreeboard.title).toBe("Allow drawing an assessed departure on the chart (Freeboard notes and regions)");
   });
 
-  it('offers an override for every threshold', () => {
+  it("offers an override for every threshold", () => {
     const overrides = SCHEMA.properties.tolerance.properties.overrides.properties;
     expect(Object.keys(overrides)).toHaveLength(Object.keys(MODERATE).length);
-    expect(overrides).toHaveProperty('windWarningKn');
-    expect(overrides).toHaveProperty('crossSeaMinAngleDeg');
-    expect(overrides).toHaveProperty('crossSeaMinHsM');
+    expect(overrides).toHaveProperty("windWarningKn");
+    expect(overrides).toHaveProperty("crossSeaMinAngleDeg");
+    expect(overrides).toHaveProperty("crossSeaMinHsM");
   });
 });
 
-describe('settingsSchema(modelNames)', () => {
-  it('offers the model names as an enum and does not require LOA', () => {
-    const schema = settingsSchema(['A', 'B']);
+describe("settingsSchema(modelNames)", () => {
+  it("offers the model names as an enum and does not require LOA", () => {
+    const schema = settingsSchema(["A", "B"]);
     const model = schema.properties.boat.properties.model;
-    expect(model.enum).toEqual(['A', 'B']);
-    expect(model.title).toBe('Boat model');
-    expect(model.description).toContain('1,243 boats');
-    expect(schema.properties.boat).not.toHaveProperty('required');
-    expect(schema).not.toHaveProperty('required');
+    expect(model.enum).toEqual(["A", "B"]);
+    expect(model.title).toBe("Boat model");
+    expect(model.description).toContain("1,243 boats");
+    expect(schema.properties.boat).not.toHaveProperty("required");
+    expect(schema).not.toHaveProperty("required");
   });
 
-  it('lists the source order in the boat section', () => {
+  it("lists the source order in the boat section", () => {
     expect(settingsSchema([]).properties.boat.description).toMatch(/settings.*Signal K.*model.*estimate/);
   });
 });
 
-describe('toAssessConfig boat sources', () => {
-  it('passes Signal K and model figures to the boat profile, with settings winning', () => {
-    const { config } = toAssessConfig(
-      withDefaults({ boat: { loaM: 10 } }),
-      null,
-      {
-        signalK: { draftM: { value: 1.4, path: 'design.draft' }, loaM: { value: 9, path: 'design.length' } },
-        model: { name: 'M', fields: { draftM: 1.9, lwlM: 8 } },
-        warnings: [],
-      },
-    );
+describe("toAssessConfig boat sources", () => {
+  it("passes Signal K and model figures to the boat profile, with settings winning", () => {
+    const { config } = toAssessConfig(withDefaults({ boat: { loaM: 10 } }), null, {
+      signalK: { draftM: { value: 1.4, path: "design.draft" }, loaM: { value: 9, path: "design.length" } },
+      model: { name: "M", fields: { draftM: 1.9, lwlM: 8 } },
+      warnings: [],
+    });
     expect(config.boat.loaM.value).toBe(10);
-    expect(config.boat.draftM.provenance).toEqual({ kind: 'signalK', path: 'design.draft' });
-    expect(config.boat.lwlM.provenance).toEqual({ kind: 'model', model: 'M' });
+    expect(config.boat.draftM.provenance).toEqual({ kind: "signalK", path: "design.draft" });
+    expect(config.boat.lwlM.provenance).toEqual({ kind: "model", model: "M" });
   });
 
-  it('adds the source warnings and one line per conflict', () => {
+  it("adds the source warnings and one line per conflict", () => {
     const { warnings } = toAssessConfig(withDefaults({ boat: { loaM: 10 } }), null, {
-      signalK: { loaM: { value: 12, path: 'design.length' } },
+      signalK: { loaM: { value: 12, path: "design.length" } },
       model: null,
-      warnings: ['hello'],
+      warnings: ["hello"],
     });
-    expect(warnings).toEqual(['hello', 'Boat length overall: settings say 10, Signal K design.length says 12']);
+    expect(warnings).toEqual(["hello", "Boat length overall: settings say 10, Signal K design.length says 12"]);
   });
 });
 
-describe('boat.model validation', () => {
-  it.each([5, true, {}, ['A']])('rejects a model that is %j, naming boat.model', (bad) => {
+describe("boat.model validation", () => {
+  it.each([5, true, {}, ["A"]])("rejects a model that is %j, naming boat.model", (bad) => {
     const s = withDefaults({ boat: { loaM: 11.25, model: bad } });
     expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(/^Setting boat\.model /);
     expect(() => toAssessConfig(s, null, NO_SOURCES)).toThrow(RangeError);
   });
 
-  it('accepts a string or no model', () => {
-    expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, model: 'X' } }), null, NO_SOURCES)).not.toThrow();
+  it("accepts a string or no model", () => {
+    expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, model: "X" } }), null, NO_SOURCES)).not.toThrow();
   });
 });
 
-describe('null in an optional boat setting', () => {
+describe("null in an optional boat setting", () => {
   // The Admin UI can save a cleared field as null; it must read as not entered, not break start-up.
-  const OPTIONAL = ['loaM', 'lwlM', 'beamM', 'draftM', 'displacementKg', 'ballastKg', 'designYear', 'keelType', 'designCategory', 'model', 'polarPath', 'rollPeriodS'] as const;
+  const OPTIONAL = [
+    "loaM",
+    "lwlM",
+    "beamM",
+    "draftM",
+    "displacementKg",
+    "ballastKg",
+    "designYear",
+    "keelType",
+    "designCategory",
+    "model",
+    "polarPath",
+    "rollPeriodS",
+  ] as const;
 
-  it.each(OPTIONAL)('treats boat.%s: null as absent', (key) => {
+  it.each(OPTIONAL)("treats boat.%s: null as absent", (key) => {
     const s = withDefaults({ boat: { loaM: 11.25, [key]: null } });
-    expect(key === 'loaM' ? s.boat.loaM : key in s.boat).toBe(key === 'loaM' ? undefined : false);
-    const sources = key === 'loaM' ? { ...NO_SOURCES, signalK: { loaM: { value: 11.25, path: 'design.length' } } } : NO_SOURCES;
+    expect(key === "loaM" ? s.boat.loaM : key in s.boat).toBe(key === "loaM" ? undefined : false);
+    const sources = key === "loaM" ? { ...NO_SOURCES, signalK: { loaM: { value: 11.25, path: "design.length" } } } : NO_SOURCES;
     expect(() => toAssessConfig(s, null, sources)).not.toThrow();
   });
 
-  it('still rejects a bad value that is not null', () => {
+  it("still rejects a bad value that is not null", () => {
     expect(() => toAssessConfig(withDefaults({ boat: { loaM: 11.25, draftM: 0 } }), null, NO_SOURCES)).toThrow(/boat.draftM/);
   });
 });
 
-describe('sail plan settings', () => {
+describe("sail plan settings", () => {
   const plan = (sailPlan: Record<string, unknown>) => withDefaults({ boat: { loaM: 11.25, sailPlan } });
   const run = (sailPlan: Record<string, unknown>) => toAssessConfig(plan(sailPlan), null, NO_SOURCES).config.sailPlan;
 
-  it('fills the defaults', () => {
+  it("fills the defaults", () => {
     expect(withDefaults({}).boat.sailPlan).toEqual({ minHoldHours: 2, duskLeadHours: 4, holdReefsUntilDaylight: true });
     const p = toAssessConfig(WITH_LOA, null, NO_SOURCES).config.sailPlan;
-    expect(p.calibration.label).toBe('default reef point (no owner reef point set)');
+    expect(p.calibration.label).toBe("default reef point (no owner reef point set)");
     expect(p.steps).toEqual(DEFAULT_SAIL_STEPS);
     expect(p.downwindReefTwsMps).toEqual([25, 32, 38].map(knToMps));
   });
 
-  it('calibrates from the owner reef point, heel defaulting to 20°', () => {
+  it("calibrates from the owner reef point, heel defaulting to 20°", () => {
     const c = run({ reefPointAwsKn: 20 }).calibration;
     expect(c.label).toContain("owner's reef point");
     expect(c.awsMps).toBeCloseTo(knToMps(20), 9);
@@ -296,51 +302,62 @@ describe('sail plan settings', () => {
     expect(run({ reefPointAwsKn: 20, reefPointHeelDeg: 25 }).calibration.heelRad).toBeCloseTo(degToRad(25), 9);
   });
 
-  it('ignores a reef point heel given without a reef point wind', () => {
+  it("ignores a reef point heel given without a reef point wind", () => {
     const c = run({ reefPointHeelDeg: 30 }).calibration;
-    expect(c.source).toBe('default');
+    expect(c.source).toBe("default");
     expect(c.heelRad).toBeCloseTo(degToRad(20), 9);
   });
 
-  it('treats null optionals as absent', () => {
+  it("treats null optionals as absent", () => {
     const p = run({ reefPointAwsKn: null, reefPointHeelDeg: null, steps: null, downwindReefTwsKn: null });
-    expect(p.calibration.source).toBe('default');
+    expect(p.calibration.source).toBe("default");
     expect(p.steps).toEqual(DEFAULT_SAIL_STEPS);
   });
 
-  it('takes the owner steps and derives downwind limits for them', () => {
-    const two = [{ name: 'Full', areaFraction: 1 }, { name: 'Reefed', areaFraction: 0.6 }];
+  it("takes the owner steps and derives downwind limits for them", () => {
+    const two = [
+      { name: "Full", areaFraction: 1 },
+      { name: "Reefed", areaFraction: 0.6 },
+    ];
     expect(run({ steps: two }).downwindReefTwsMps).toEqual([knToMps(25)]);
-    const five = [...DEFAULT_SAIL_STEPS, { name: 'Storm jib', areaFraction: 0.2 }];
+    const five = [...DEFAULT_SAIL_STEPS, { name: "Storm jib", areaFraction: 0.2 }];
     expect(run({ steps: five }).downwindReefTwsMps).toEqual([25, 32, 38, 44].map(knToMps));
     expect(run({ steps: two, downwindReefTwsKn: [22] }).downwindReefTwsMps).toEqual([knToMps(22)]);
   });
 
   it.each([
-    ['reefPointAwsKn', { reefPointAwsKn: 0 }],
-    ['reefPointHeelDeg', { reefPointHeelDeg: 0 }],
-    ['reefPointHeelDeg', { reefPointHeelDeg: 45 }],
-    ['steps', { steps: [] }],
-    ['steps', { steps: [{ name: '', areaFraction: 1 }] }],
-    ['steps', { steps: [{ name: 'A', areaFraction: 1.2 }] }],
-    ['steps', { steps: [{ name: 'A', areaFraction: 1 }, { name: 'B', areaFraction: 1 }] }],
-    ['downwindReefTwsKn', { downwindReefTwsKn: [25, 32] }],
-    ['downwindReefTwsKn', { downwindReefTwsKn: [25, 20, 38] }],
-    ['downwindReefTwsKn', { downwindReefTwsKn: [0, 32, 38] }],
-    ['minHoldHours', { minHoldHours: -1 }],
-    ['duskLeadHours', { duskLeadHours: -1 }],
-  ])('rejects a bad %s', (name, sailPlan) => {
+    ["reefPointAwsKn", { reefPointAwsKn: 0 }],
+    ["reefPointHeelDeg", { reefPointHeelDeg: 0 }],
+    ["reefPointHeelDeg", { reefPointHeelDeg: 45 }],
+    ["steps", { steps: [] }],
+    ["steps", { steps: [{ name: "", areaFraction: 1 }] }],
+    ["steps", { steps: [{ name: "A", areaFraction: 1.2 }] }],
+    [
+      "steps",
+      {
+        steps: [
+          { name: "A", areaFraction: 1 },
+          { name: "B", areaFraction: 1 },
+        ],
+      },
+    ],
+    ["downwindReefTwsKn", { downwindReefTwsKn: [25, 32] }],
+    ["downwindReefTwsKn", { downwindReefTwsKn: [25, 20, 38] }],
+    ["downwindReefTwsKn", { downwindReefTwsKn: [0, 32, 38] }],
+    ["minHoldHours", { minHoldHours: -1 }],
+    ["duskLeadHours", { duskLeadHours: -1 }],
+  ])("rejects a bad %s", (name, sailPlan) => {
     expect(() => run(sailPlan)).toThrow(new RegExp(`boat\\.sailPlan\\.${name}`));
   });
 
-  it('is in the Admin UI schema, in user units', () => {
+  it("is in the Admin UI schema, in user units", () => {
     const props = JSON.stringify(settingsSchema([]).properties.boat.properties.sailPlan.properties);
-    expect(props).toContain('Reef point: apparent wind (kn)');
-    expect(props).toContain('(°)');
-    expect(props).toContain('at least (h)');
+    expect(props).toContain("Reef point: apparent wind (kn)");
+    expect(props).toContain("(°)");
+    expect(props).toContain("at least (h)");
   });
 
-  it('rejects a 45° reef point heel in the Admin UI too, as validation does', () => {
+  it("rejects a 45° reef point heel in the Admin UI too, as validation does", () => {
     const heel: Record<string, unknown> = settingsSchema([]).properties.boat.properties.sailPlan.properties.reefPointHeelDeg;
     expect(heel.exclusiveMaximum).toBe(45);
     expect(heel.maximum).toBeUndefined();

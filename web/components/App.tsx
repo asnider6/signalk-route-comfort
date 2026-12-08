@@ -2,9 +2,9 @@
  * The page: pick a route and departures, run, then compare departures and read each segment.
  * All state lives here and flows down as props; what to show comes from the pure view model.
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Assessment } from '../../src/plugin/store';
-import type { Api, RouteChoice } from '../api';
+import { useEffect, useMemo, useState } from "preact/hooks";
+import type { Assessment } from "../../src/plugin/store";
+import type { Api, RouteChoice } from "../api";
 import {
   DEFAULT_OFFSETS_HOURS,
   defaultDepartureInputs,
@@ -16,14 +16,14 @@ import {
   sailPlanView,
   segmentRows,
   type TackSelection,
-} from '../view';
-import { AdvisoryBanner } from './AdvisoryBanner';
-import { Credit } from './Credit';
-import { DepartureCards } from './DepartureCards';
-import { DiscomfortStrip } from './DiscomfortStrip';
-import { RoutePicker } from './RoutePicker';
-import { SailPlanList } from './SailPlanList';
-import { SegmentTable } from './SegmentTable';
+} from "../view";
+import { AdvisoryBanner } from "./AdvisoryBanner";
+import { Credit } from "./Credit";
+import { DepartureCards } from "./DepartureCards";
+import { DiscomfortStrip } from "./DiscomfortStrip";
+import { RoutePicker } from "./RoutePicker";
+import { SailPlanList } from "./SailPlanList";
+import { SegmentTable } from "./SegmentTable";
 
 export interface AppProps {
   readonly api: Api;
@@ -36,7 +36,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 
 export function App({ api, nowMs, timeZone }: AppProps) {
   const [routes, setRoutes] = useState<readonly RouteChoice[]>([]);
-  const [routeId, setRouteId] = useState('');
+  const [routeId, setRouteId] = useState("");
   const [inputs, setInputs] = useState(() => defaultDepartureInputs(nowMs, DEFAULT_OFFSETS_HOURS, timeZone));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export function App({ api, nowMs, timeZone }: AppProps) {
       (list) => {
         if (!live) return;
         setRoutes(list);
-        setRouteId((current) => (current === '' ? (list[0]?.id ?? '') : current));
+        setRouteId((current) => (current === "" ? (list[0]?.id ?? "") : current));
       },
       (e: unknown) => {
         if (live) setError(message(e));
