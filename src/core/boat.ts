@@ -115,7 +115,8 @@ export const mapSignalKKeel = (type: string): KeelType | null => {
   }
 };
 
-type Known = Readonly<Partial<Record<Predictor, number | string>>>;
+/** The figures a source gave, which an estimate may use: numbers, and the keel type as itself. */
+type Known = Readonly<Partial<Record<Exclude<Predictor, "keelType">, number>> & { keelType?: KeelType }>;
 
 /** One predictor's terms in the fitted model (a log, the decade since 1980, or the keel dummies). */
 const terms = (p: Predictor, v: number | string): readonly number[] =>

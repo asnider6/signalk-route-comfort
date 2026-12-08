@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { asSentence, fmtDeg, fmtDegVs, fmtKn, fmtKnVs, fmtM, fmtS, fmtSteep, sideLabel, waveLabel } from "../../src/core/format";
+import {
+  asSentence,
+  fmtDeg,
+  hoursPhrase,
+  fmtDegVs,
+  fmtKn,
+  fmtKnVs,
+  fmtM,
+  fmtS,
+  fmtSteep,
+  sideLabel,
+  waveLabel,
+} from "../../src/core/format";
 import { degToRad, knToMps } from "../../src/core/units";
 
 describe("format", () => {
@@ -64,5 +76,18 @@ describe("values compared with a limit", () => {
 
   it("adds a second decimal when one decimal still rounds onto the limit", () => {
     expect(fmtKnVs(knToMps(24.96), knToMps(25))).toBe("24.96 kn");
+  });
+});
+
+describe("hoursPhrase", () => {
+  it.each([
+    [0, "under 1 h"],
+    [0.49, "under 1 h"],
+    [0.5, "1 h"],
+    [1.49, "1 h"],
+    [1.5, "2 h"],
+    [26.2, "26 h"],
+  ])("writes %f hours as %s", (hours, text) => {
+    expect(hoursPhrase(hours)).toBe(text);
   });
 });
