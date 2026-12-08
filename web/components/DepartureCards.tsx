@@ -37,7 +37,6 @@ export function DepartureCards({ cards, selected, onSelect, chartDrawing, onShow
             </span>
             <span class="reason">{c.safetyBadge.reason}</span>
             <span class="headline">{c.headline}</span>
-            <Fact label="Hazards" value={c.safetyLabel} />
             {c.chips.length > 0 && (
               <span class="chips">
                 {c.chips.map((chip) => (

@@ -67,7 +67,6 @@ describe('a wind-only stretch', () => {
     expect(card?.gapsBadge).toEqual({ label: 'Forecast gaps: 2 h' });
     expect(card?.forecastLabel).toBe('2 of 4 segments with the sea state unknown');
     expect(card?.comparison).toEqual({ label: 'Slower by', value: 'forecast incomplete' });
-    expect(card?.safetyLabel).not.toBe('None');
     expect(card?.headline).toBe(
       'No hazards where the forecast is complete. Sea state unknown for 2 h (wind checks only). No moderate or worse discomfort where the forecast is complete.',
     );
@@ -105,9 +104,9 @@ describe('a wholly missing forecast', () => {
     expect(d?.summary.headline).not.toMatch(/hazard/i);
   });
 
-  it('keeps the card label for no forecast at all', () => {
+  it('keeps the badge label for no forecast at all', () => {
     const card = departureCards(assessmentOf([{ startMs: T0 + H, specs: ['noForecast'] }]), TZ)[0];
-    expect(card?.safetyLabel).toBe('No forecast to assess');
+    expect(card?.safetyBadge.label).toBe('No forecast to assess');
     expect(card?.forecastLabel).toBe('1 of 1 segments without a forecast');
   });
 });

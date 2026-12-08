@@ -29,8 +29,6 @@ export interface DepartureCard {
   readonly comparison: { readonly label: string; readonly value: string };
   readonly headline: string;
   readonly hasHazard: boolean;
-  /** 'None' | 'On 2 segments: strong wind, broaching' (shown after a 'Hazards' label) | the status label when the forecast has gaps. */
-  readonly safetyLabel: string;
   readonly safetyBadge: { readonly label: string; readonly reason: string; readonly className: string };
   readonly gapsBadge: { readonly label: string } | null;
   readonly chips: readonly { readonly text: string; readonly reason: string; readonly className: string }[];
@@ -155,21 +153,6 @@ function forecastLabel(d: Departure): string {
 export const resultHeading = (a: Readonly<Assessment>, timeZone: string): string =>
   `${a.routeName ?? a.routeId}, assessed ${formatTime(a.createdAt, timeZone)}`;
 
-const hazardsLabel = (hazards: Departure['summary']['hazards']): string => {
-  const segments = new Set(hazards.map((h) => h.segmentIndex)).size;
-  const kinds = [...new Set(hazards.map((h) => HAZARD_LABEL[h.kind]))];
-  return `On ${plural(segments, 'segment')}: ${kinds.join(', ')}`;
-};
-
-/**
- * 'None' only when the status finds no hazard and nothing is missing; with gaps or no forecast the status's own
- * label stands, so a card with holes in it never reads as all clear.
- */
-const cardSafetyLabel = (d: Departure): string => {
-  if (d.summary.hazards.length > 0) return hazardsLabel(d.summary.hazards);
-  return d.status.safety === 'none' && d.summary.complete && !d.status.forecastGaps ? 'None' : d.status.safetyLabel;
-};
-
 const discomfortLine = (kind: DiscomfortKind, d: Departure): readonly string[] => {
   const h = d.summary.discomfortHours[kind];
   const parts = ([['moderate', h.moderate], ['high', h.high], ['unknown', h.unknown]] as const)
@@ -209,7 +192,6 @@ function card(d: Departure, timeZone: string): DepartureCard {
     comparison: comparison(s.slowerThanFastestHours),
     headline: s.headline,
     hasHazard: s.hazards.length > 0,
-    safetyLabel: cardSafetyLabel(d),
     safetyBadge: { label: status.safetyLabel, reason: status.safetyReason, className: `badge-${status.safety}` },
     gapsBadge: status.gapsLabel === null ? null : { label: status.gapsLabel },
     chips: status.chips.map((c) => ({ text: c.text, reason: c.reason, className: `chip-${c.level}` })),

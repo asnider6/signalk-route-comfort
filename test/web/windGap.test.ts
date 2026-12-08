@@ -52,7 +52,7 @@ describe('a forecast with waves but no wind, through the whole chain', () => {
     const row = segmentRows(a.departures[0] ?? (d as never), {}, TZ, a.boat)[0];
     expect(row).toMatchObject({ safetyLabel: 'Unknown', safetyClass: 'safety-unknown' });
     const card = departureCards(a, TZ)[0];
-    expect(card?.safetyLabel).toBe('No forecast to assess');
+    expect(card?.safetyBadge.label).toBe('No forecast to assess');
     expect(card?.gapsBadge).not.toBeNull();
     expect(card?.headline).toBe('No forecast to assess for the whole passage.');
     expect(card?.headline).not.toContain('No hazards found throughout');

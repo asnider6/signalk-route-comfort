@@ -54,20 +54,12 @@ describe('departureCards', () => {
     const a = assessmentOf([{ startMs: T0, specs: [calm(), rated({ hazards: [hazard('warning')] })] }]);
     const card = departureCards(a, TZ)[0];
     expect(card?.hasHazard).toBe(true);
-    expect(card?.safetyLabel).toBe('On 1 segment: strong wind');
-  });
-
-  it('counts segments and names each hazard kind once', () => {
-    const a = assessmentOf([
-      { startMs: T0, specs: [rated({ hazards: [hazard('caution', 'strongWind')] }), rated({ hazards: [hazard('warning', 'broaching')] }), rated({ hazards: [hazard('caution', 'strongWind')] })] },
-    ]);
-    expect(departureCards(a, TZ)[0]?.safetyLabel).toBe('On 3 segments: strong wind, broaching');
+    expect(card?.safetyBadge.reason).toContain('strong wind');
   });
 
   it('says None only for a complete forecast with no hazards, and has no hazard mark', () => {
     const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), calm()] }]), TZ)[0];
     expect(card?.hasHazard).toBe(false);
-    expect(card?.safetyLabel).toBe('None');
     expect(card?.gapsBadge).toBeNull();
     expect(card?.safetyBadge).toMatchObject({ label: 'No hazards found', className: 'badge-none' });
   });
@@ -75,15 +67,14 @@ describe('departureCards', () => {
   it('does not read all-clear when there are gaps and no hazards: the status label and a gaps badge show', () => {
     const card = departureCards(assessmentOf([{ startMs: T0, specs: [calm(), 'noForecast'] }]), TZ)[0];
     expect(card?.hasHazard).toBe(false);
-    expect(card?.safetyLabel).not.toBe('None');
-    expect(card?.safetyLabel).toBe('No hazards found');
+    expect(card?.safetyBadge.label).toBe('No hazards found');
     expect(card?.safetyBadge.reason).toBe('No hazards where the forecast is complete');
     expect(card?.gapsBadge).toEqual({ label: 'Forecast gaps: 1 h' });
   });
 
   it('says there is no forecast to assess, not none, when every hour is unknown', () => {
     const card = departureCards(assessmentOf([{ startMs: T0, specs: ['noForecast', 'noForecast'] }]), TZ)[0];
-    expect(card?.safetyLabel).toBe('No forecast to assess');
+    expect(card?.safetyBadge.label).toBe('No forecast to assess');
     expect(card?.safetyBadge.className).toBe('badge-none');
   });
 
@@ -144,7 +135,7 @@ describe('departureCards', () => {
     expect(caution?.safetyBadge).toMatchObject({ label: 'Hazard: caution', className: 'badge-caution' });
     const a = assessmentOf([{ startMs: T0, specs: [rated({ hazards: [hazard('warning')], heel: 'high' }), 'noForecast'] }]);
     const card = departureCards(a, TZ)[0];
-    const labels = [card?.safetyLabel, card?.safetyBadge.label, card?.safetyBadge.reason, card?.gapsBadge?.label, ...(card?.chips.flatMap((c) => [c.text, c.reason]) ?? [])];
+    const labels = [card?.safetyBadge.label, card?.safetyBadge.reason, card?.gapsBadge?.label, ...(card?.chips.flatMap((c) => [c.text, c.reason]) ?? [])];
     expect(labels.join(' ')).not.toMatch(/\bsafe\b/i);
   });
 
