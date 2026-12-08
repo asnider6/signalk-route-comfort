@@ -82,7 +82,7 @@ Running an assessment needs a Signal K user with read/write access. Reading save
 
 **Sail plan.** Each change says where and when, what to do, and why, with flags such as night or a big sea. It also says when a reef is suggested before dusk, and when a reef is kept and why.
 
-![The sail plan for one departure: leave with the second reef, reef further, shake out as the gusts ease, reef before dusk](docs/images/sail-plan.jpg)
+![The sail plan for one departure: leave with full sail, reef as the wind builds, shake out as the gusts ease, and keep a reef through the night](docs/images/sail-plan.jpg)
 
 **Why.** Every figure is labelled with its source: forecast, computed, your settings, Signal K, the boat model, or estimated.
 
