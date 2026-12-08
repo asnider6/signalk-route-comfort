@@ -14,6 +14,7 @@ import type { DiscomfortKind } from "../core/discomfort";
 import type { HazardKind } from "../core/hazards";
 import type { Preset, Thresholds } from "../core/thresholds";
 import type { ForecastMeta } from "../sources/SeaStateSource";
+import { createSerializer } from "./serialize";
 import { SCHEMA_VERSION } from "./schemaVersion";
 import type { PluginSettings } from "./settings";
 
@@ -74,8 +75,10 @@ const gunzipAsync = promisify(gunzip);
 const isGzip = (bytes: Buffer): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
 const decode = async (bytes: Buffer): Promise<string> =>
   isGzip(bytes) ? (await gunzipAsync(bytes)).toString("utf8") : bytes.toString("utf8");
-const idOf = (name: string): string | undefined =>
-  [COMPRESSED, PLAIN].flatMap((ext) => (name.endsWith(ext) ? [name.slice(0, -ext.length)] : []))[0];
+const idOf = (name: string): string | undefined => {
+  const ext = [COMPRESSED, PLAIN].find((e) => name.endsWith(e));
+  return ext === undefined ? undefined : name.slice(0, -ext.length);
+};
 const TEMP = ".tmp";
 
 /** Enough of a shape check that one stray file can't break listing, sorting or pruning. */
@@ -183,16 +186,11 @@ export function createStore(dir: string, maxKept = 50, debug: (message: string) 
     await Promise.all(kept.slice(maxKept).map((old) => remove(old.id)));
   }
 
-  // eslint-disable-next-line functional/no-let -- saves run one at a time
-  let queue: Promise<void> = Promise.resolve();
+  const exclusive = createSerializer();
 
   return {
     // A failed save settles its own caller's promise but never blocks the next one.
-    save: (a) => {
-      const run = queue.then(() => saveNow(a));
-      queue = run.catch(() => undefined);
-      return run;
-    },
+    save: (a) => exclusive(() => saveNow(a)),
     get: (id) => (isAssessmentId(id) ? read(id) : Promise.resolve(undefined)),
     list,
     delete: remove,

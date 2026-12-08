@@ -13,6 +13,8 @@ import { forecastCoverage, segmentHazards, type ForecastGap, type SegmentReport 
 import type { SailChange, SailSchedule } from "../core/sailSchedule";
 import type { LatLon } from "../core/types";
 import { M_PER_NM } from "../core/units";
+import { inSequence, reduceInSequence } from "../sequence";
+import { createSerializer } from "./serialize";
 import type { Assessment } from "./store";
 
 export interface FreeboardWriter {
@@ -261,43 +263,34 @@ function writeItems(a: Assessment, when: string, departure: DepartureReport): re
 export function createFreeboardWriter(resources: FreeboardResources, state: FreeboardState): FreeboardWriter {
   // One write or clear at a time: each loads, changes and saves the whole state, so overlapping runs
   // would lose each other's refs and leave flags on the chart that nothing removes.
-  // eslint-disable-next-line functional/no-let -- plugin lifetime state
-  let queue: Promise<unknown> = Promise.resolve();
-  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = queue.then(fn);
-    queue = run.catch(() => undefined);
-    return run;
-  };
+  const exclusive = createSerializer();
 
   /** Delete a route's refs; returns those that couldn't be deleted for a reason other than "already gone". */
-  const remove = (refs: readonly unknown[]): Promise<readonly string[]> =>
-    refs.reduce<Promise<readonly string[]>>(async (soFar, ref) => {
-      const kept = await soFar;
-      const parsed = parseRef(ref);
-      if (parsed === null) return kept;
-      try {
-        await resources.delete(...parsed);
-        return kept;
-      } catch (e) {
-        return isGone(e) ? kept : [...kept, `${parsed[0]}/${parsed[1]}`];
-      }
-    }, Promise.resolve([]));
+  const remove = async (refs: readonly unknown[]): Promise<readonly string[]> =>
+    (
+      await inSequence(refs, async (ref): Promise<readonly string[]> => {
+        const parsed = parseRef(ref);
+        if (parsed === null) return [];
+        try {
+          await resources.delete(...parsed);
+          return [];
+        } catch (e) {
+          return isGone(e) ? [] : [`${parsed[0]}/${parsed[1]}`];
+        }
+      })
+    ).flat();
 
   /** Write each item in order, stopping at the first failure; what was written is returned either way. */
   const setInOrder = (items: readonly WriteItem[]): Promise<WriteOutcome> =>
-    items.reduce<Promise<WriteOutcome>>(
-      async (soFar, item) => {
-        const outcome = await soFar;
-        if (outcome.failed) return outcome;
-        try {
-          await resources.set(item.type, item.id, item.value);
-          return { ...outcome, written: [...outcome.written, `${item.type}/${item.id}`] };
-        } catch (e) {
-          return { ...outcome, failed: true, error: e };
-        }
-      },
-      Promise.resolve({ written: [], failed: false, error: undefined }),
-    );
+    reduceInSequence<WriteItem, WriteOutcome>(items, { written: [], failed: false, error: undefined }, async (outcome, item) => {
+      if (outcome.failed) return outcome;
+      try {
+        await resources.set(item.type, item.id, item.value);
+        return { ...outcome, written: [...outcome.written, `${item.type}/${item.id}`] };
+      } catch (e) {
+        return { ...outcome, failed: true, error: e };
+      }
+    });
 
   return {
     write: (a, departureIso) =>

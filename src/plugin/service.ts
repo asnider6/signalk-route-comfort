@@ -106,15 +106,7 @@ function segmentCount(points: readonly LatLon[], maxLengthM: number): number {
 }
 
 /** Run a step, answering any error it throws with this status and the error's message. */
-const failingWith = <T>(status: ServiceError["status"], step: () => T): T => {
-  try {
-    return step();
-  } catch (e) {
-    throw serviceError(status, message(e));
-  }
-};
-
-const failingWithAsync = async <T>(status: ServiceError["status"], step: () => Promise<T>): Promise<T> => {
+const failingWith = async <T>(status: ServiceError["status"], step: () => T | Promise<T>): Promise<T> => {
   try {
     return await step();
   } catch (e) {
@@ -174,7 +166,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
-    const base = failingWith(500, () => toAssessConfig(settings, deps.polarText(), deps.boatSources()));
+    const base = await failingWith(500, () => toAssessConfig(settings, deps.polarText(), deps.boatSources()));
 
     const preset: unknown = req.tolerance?.preset ?? settings.tolerance.preset;
     if (typeof preset !== "string" || !PRESETS.includes(preset)) {
@@ -184,7 +176,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
     if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested))) {
       throw serviceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
     }
-    const { overrides, retiredWarnings, thresholds } = failingWith(400, () => {
+    const { overrides, retiredWarnings, thresholds } = await failingWith(400, () => {
       const overrides = overridesToSi({ ...settings.tolerance.overrides, ...req.tolerance?.overrides });
       // Settings already warned about their own retired keys (in base.warnings); only the request's new ones are added.
       const retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
@@ -209,7 +201,7 @@ export function createService(deps: ServiceDeps): AssessmentService {
 
     const mids = midpointsOf(route.points, config.segmentMaxLengthM);
 
-    const grid = await failingWithAsync(502, () =>
+    const grid = await failingWith(502, () =>
       deps.source.prepare(mids, {
         startMs: Math.min(...departuresMs),
         endMs: Math.max(...departuresMs) + settings.maxPassageHours * HOUR_MS,
