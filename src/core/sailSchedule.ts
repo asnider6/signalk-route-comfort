@@ -99,6 +99,8 @@ interface Fold {
   readonly origin: number;
   /** A shake-out was wanted at night and is waiting for daylight. */
   readonly waitingForLight: boolean;
+  /** The `origin` whose kept reef is already recorded, so each reef is explained once. */
+  readonly heldOrigin: number;
 }
 
 const EMPTY: Fold = {
@@ -110,6 +112,7 @@ const EMPTY: Fold = {
   runStart: null,
   origin: -1,
   waitingForLight: false,
+  heldOrigin: -1,
 };
 
 const isKnown = (s: ScheduleSegment): boolean => s.sailing && s.windKnown && s.required !== null;
@@ -154,8 +157,11 @@ const duskSegment = (segments: readonly ScheduleSegment[], runStart: number, i: 
   );
 };
 
-const addHold = (f: Fold, why: string): readonly SailHold[] =>
-  f.holds.some((h) => h.segmentIndex === f.origin) ? f.holds : [...f.holds, { segmentIndex: f.origin, reason: why }];
+/** A kept reef is explained once, dated at the segment where it was first kept. */
+const addHold = (f: Fold, s: ScheduleSegment, why: string): Pick<Fold, "holds" | "heldOrigin"> =>
+  f.heldOrigin === f.origin
+    ? { holds: f.holds, heldOrigin: f.heldOrigin }
+    : { holds: [...f.holds, { segmentIndex: s.index, reason: why }], heldOrigin: f.origin };
 
 const startFold = (f: Fold, s: ScheduleSegment, pos: number, required: number, p: SailPlanConfig): Fold => {
   const first = pos === 0;
@@ -222,7 +228,7 @@ const lighterFold = (
   const keep = (why: string, waiting: boolean): Fold => ({
     ...f,
     carried: [...f.carried, carried],
-    holds: addHold(f, why),
+    ...addHold(f, s, why),
     waitingForLight: waiting,
   });
   const check = checkHold(segments, pos, carried, p);

@@ -109,7 +109,8 @@ describe("sailSchedule", () => {
     expect(s.changes).toEqual([]);
     expect(s.carried[1]).toBe(1);
     expect(s.holds).toHaveLength(1);
-    expect(s.holds[0]?.segmentIndex).toBe(0);
+    // Dated where the reef is first kept, not where it went in.
+    expect(s.holds[0]?.segmentIndex).toBe(1);
     expect(s.holds[0]?.reason).toContain("unknown");
   });
 
@@ -152,6 +153,14 @@ describe("sailSchedule", () => {
     expect(s.changes[0]?.reason).toContain("held until first light");
     expect(s.carried.slice(0, 5)).toEqual([1, 1, 1, 1, 0]);
     expect(s.holds[0]?.reason).toBe("kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light");
+    expect(s.holds[0]?.segmentIndex).toBe(1);
+  });
+
+  it("dates a night hold at night, even when the reef went in during the day", () => {
+    const s = sailSchedule(segs([1, 1, 1, 0, 0, 0, 0, 0], { night: (i) => i >= 3 && i <= 5 }), plan);
+    expect(s.holds.map((h) => [h.segmentIndex, h.reason])).toEqual([
+      [3, "kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light"],
+    ]);
   });
 
   it("starts the plan afresh after an unknown stretch between two sailing runs", () => {
@@ -171,7 +180,7 @@ describe("sailSchedule", () => {
     expect(s.changes).toHaveLength(1);
     expect(s.changes[0]).toMatchObject({ kind: "reef", segmentIndex: 3, fromStep: 1, toStep: 2 });
     expect(s.holds.map((h) => [h.segmentIndex, h.reason])).toEqual([
-      [0, "kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light"],
+      [1, "kept through the night: the Full sail would suit 10 kn apparent, shaking out at first light"],
     ]);
   });
 
