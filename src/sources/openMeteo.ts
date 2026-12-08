@@ -6,6 +6,7 @@ import { interpolateAngleRad, wrap2Pi } from "../core/angles";
 import type { ConditionsLookup, LatLon, PointConditions, WaveKind, WaveSystem } from "../core/types";
 import { degToRad } from "../core/units";
 import { isValidWaveSystem } from "../core/waves";
+import { inSequence } from "../sequence";
 import { createTtlCache } from "./cache";
 import type { ForecastGrid, ModelRun, SeaStateSource } from "./SeaStateSource";
 
@@ -74,6 +75,8 @@ function hourlyOf(loc: unknown, label: string): Hourly {
 }
 
 /** A column as numbers or nulls, the same length as time. Missing columns are all null. */
+const present = <T>(v: T | null | undefined): v is T => v !== null && v !== undefined;
+
 function column(h: Hourly, name: string, n: number): (number | null)[] {
   const raw = h[name];
   const values: unknown[] = Array.isArray(raw) ? raw : [];
@@ -102,8 +105,7 @@ function parseMarine(h: Hourly): Map<number, Pick<Hour, "combinedHsM" | "waves">
   const waveSystemsAt = (i: number): WaveSystem[] =>
     cols.flatMap((c) => {
       const [heightM, periodS, dir] = [c.height[i], c.period[i], c.dir[i]];
-      if (heightM === null || heightM === undefined || periodS === null || periodS === undefined || dir === null || dir === undefined)
-        return [];
+      if (!present(heightM) || !present(periodS) || !present(dir)) return [];
       const s: WaveSystem = { kind: c.kind, heightM, periodS, fromRad: wrap2Pi(degToRad(dir)) };
       // Open-Meteo reports calm partitions as height 0 / period 0: drop anything invalid.
       return isValidWaveSystem(s) ? [s] : [];
@@ -363,10 +365,10 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       const days = Math.min(MARINE_MAX_DAYS, Math.max(1, Math.ceil((window.endMs + HOUR_MS - startOfDay) / DAY_MS)));
       const coverEndMs = startOfDay + days * DAY_MS - HOUR_MS;
 
+      // The first point in each cell stands for the cell; later ones in it are dropped, keeping the order.
       const keyed = points.map((p) => [cellKey(p), p] as const);
-      const wanted = keyed
-        .filter(([key], i) => keyed.findIndex(([k]) => k === key) === i)
-        .map(([key, p]) => [key, requestPoint(p)] as const);
+      const firstIndex = new Map(keyed.map(([key], i) => [key, i] as const).reverse());
+      const wanted = keyed.filter(([key], i) => firstIndex.get(key) === i).map(([key, p]) => [key, requestPoint(p)] as const);
       const looked = wanted.map(([key, p]) => ({ key, p, cached: cells.get(key) }));
       // Coverage is absolute, so a cell fetched before midnight UTC is refetched once it no longer reaches.
       const covers = (cached: Cell | undefined): cached is Cell => cached !== undefined && cached.coverEndMs >= coverEndMs;
@@ -374,12 +376,13 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
       const missing = looked.filter(({ cached }) => !covers(cached)).map(({ key, p }) => [key, p] as const);
 
       const batches = Array.from({ length: Math.ceil(missing.length / BATCH) }, (_, k) => missing.slice(k * BATCH, (k + 1) * BATCH));
-      const fetched = await batches.reduce(async (doneSoFar, batch) => {
-        const done = await doneSoFar;
-        const pts = batch.map(([, p]) => p);
-        const series = await fillFromFallback(pts, await fetchBatch(pts, days), days);
-        return [...done, ...batch.flatMap(([key], j): [string, Series][] => (series[j] === undefined ? [] : [[key, series[j]]]))];
-      }, Promise.resolve<readonly [string, Series][]>([]));
+      const fetched = (
+        await inSequence(batches, async (batch) => {
+          const pts = batch.map(([, p]) => p);
+          const series = await fillFromFallback(pts, await fetchBatch(pts, days), days);
+          return batch.flatMap(([key], j): [string, Series][] => (series[j] === undefined ? [] : [[key, series[j]]]));
+        })
+      ).flat();
 
       const usesFallback = (s: Series): boolean => s.hours.some((h) => h.combinedHsSource !== undefined);
       const [waveRun, windRun, fallbackRun] =
