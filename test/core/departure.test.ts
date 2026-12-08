@@ -34,6 +34,14 @@ describe("summarizeDeparture", () => {
     expect(summarize([seg]).discomfortHours.heel.high).toBe(0);
   });
 
+  it("measures the passage from the departure to the arrival, not from the first segment", () => {
+    // The segments run from NOON to NOON + 2.5 h; leaving an hour earlier makes the passage 3.5 h.
+    const s = summarizeDeparture(NOON - HOUR_MS, [quietSeg(0, 1), quietSeg(1, 1.5)]);
+    expect(s.arrival).toBe(new Date(NOON + 2.5 * HOUR_MS).toISOString());
+    expect(s.totalHours).toBeCloseTo(3.5, 9);
+    expect(s.departure).toBe(new Date(NOON - HOUR_MS).toISOString());
+  });
+
   it("counts night hours from the recommended option's record", () => {
     const s = summarize([segment(0, { hours: 2, options: [rated({ night: true })] }), quietSeg(2)]);
     expect(s.nightHours).toBe(2);
@@ -179,6 +187,18 @@ describe("headline", () => {
   it("a quiet segment breaks a run, and the longest run of a kind wins", () => {
     expect(of([heelSeg(0, "moderate"), quietSeg(1), heelSeg(2, "moderate"), heelSeg(3, "moderate")])).toBe(
       "No hazards found throughout. Moderate heel for 2 h from segment 3.",
+    );
+  });
+
+  it("takes the longest run of a kind whatever its level", () => {
+    expect(of([heelSeg(0, "moderate"), heelSeg(1, "moderate"), quietSeg(2), heelSeg(3, "high")])).toBe(
+      "No hazards found throughout. Moderate heel for 2 h from segment 1.",
+    );
+  });
+
+  it("compares runs by their rounded hours, so 1.2 h and 1.4 h tie and the first wins", () => {
+    expect(of([heelSeg(0, "moderate", 1.2), quietSeg(1), heelSeg(2, "moderate", 1.4)])).toBe(
+      "No hazards found throughout. Moderate heel for 1 h from segment 1.",
     );
   });
 
@@ -477,6 +497,40 @@ describe("departureStatus", () => {
     };
     expect(rest.length).toBeGreaterThan(0);
     expect(departureStatus(s, MODERATE).chips.map((c) => c.kind)).toEqual([first, last]);
+  });
+
+  it("applies the same extent edges to every kind", () => {
+    DISCOMFORT_KINDS.forEach((kind) => {
+      const chip = (hours: number) =>
+        departureStatus(
+          { ...base, discomfortHours: { ...base.discomfortHours, [kind]: { moderate: hours, high: 0, unknown: 0 } } },
+          MODERATE,
+        ).chips[0];
+      expect([kind, chip(1.99)?.extent]).toEqual([kind, "briefly"]);
+      expect([kind, chip(2)?.extent]).toEqual([kind, "part"]);
+      expect([kind, chip(5.99)?.extent]).toEqual([kind, "part"]);
+      expect([kind, chip(6)?.extent]).toEqual([kind, "most"]);
+    });
+  });
+
+  it("never reports a share above 100% if the hours disagree with the passage length", () => {
+    const c = heelChip(withHeel(5, 0, { totalHours: 4 }));
+    expect(c?.share).toBe(1);
+    expect(c?.extent).toBe("most");
+    expect(c?.reason).toContain("100% of the 4 h passage");
+  });
+
+  it("reads the share against the whole passage, forecast gaps included", () => {
+    const c = heelChip(withHeel(3, 0, { ...noForecastFor(5) }));
+    expect(c?.share).toBeCloseTo(0.3, 9);
+  });
+
+  it("does not move the extent cut-offs with the preset", () => {
+    ["conservative", "bold"].forEach((preset) => {
+      expect(heelChip(withHeel(2, 0), resolveThresholds(preset as "conservative" | "bold"))?.extent).toBe("part");
+      expect(heelChip(withHeel(1.99, 0), resolveThresholds(preset as "conservative" | "bold"))?.extent).toBe("briefly");
+      expect(heelChip(withHeel(6, 0), resolveThresholds(preset as "conservative" | "bold"))?.extent).toBe("most");
+    });
   });
 
   it("gives no chips when the passage has no hours", () => {

@@ -91,6 +91,7 @@ export function assessOption(input: RecordInput, t: Thresholds, p: SailPlanConfi
 
 const worstSeverity = (o: AssessedOption): number => Math.max(0, ...o.hazards.map((h) => SEVERITY_RANK[h.severity]));
 
+/** An unknown level ranks with none: a segment with no data on a kind is not preferred or avoided because of it. */
 const worstDiscomfort = (o: AssessedOption): number => Math.max(0, ...DISCOMFORT_KINDS.map((k) => LEVEL_RANK[o.discomfort[k].level]));
 
 /** Negative when a is the better option. */

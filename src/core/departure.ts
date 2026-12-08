@@ -114,7 +114,10 @@ const isRough = (s: SegmentReport, kind: DiscomfortKind): boolean => {
   return level === "moderate" || level === "high";
 };
 
-/** Consecutive segments (by position) at moderate or worse for one kind; a noForecast segment breaks a run. */
+/**
+ * Consecutive segments (by position) at moderate or worse for one kind; a noForecast segment breaks a run. Segments are
+ * numbered from 0 without gaps, so a position plus one is the segment number shown elsewhere.
+ */
 const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): readonly Stretch[] => {
   const runs = segments.reduce<readonly (readonly number[])[]>(
     (acc, s, i) => (!isRough(s, kind) ? [...acc, []] : [...acc.slice(0, -1), [...(acc[acc.length - 1] ?? []), i]]),
@@ -311,7 +314,8 @@ const finiteHours = (x: number): boolean => Number.isFinite(x) && x > 0;
 const chipFor = (kind: DiscomfortKind, h: DiscomfortHours, totalHours: number, t: Thresholds): readonly DiscomfortChip[] => {
   const hours = h.moderate + h.high;
   if (!finiteHours(hours) || !finiteHours(totalHours) || !Number.isFinite(h.high)) return [];
-  const share = hours / totalHours;
+  // The hours are a part of the passage; clamp in case the two were summed from different segments.
+  const share = Math.min(1, hours / totalHours);
   const level = h.high > 0 ? "high" : "moderate";
   const extent = extentOf(share, t);
   const highNote = h.high > 0 ? ` (high for ${hoursPhrase(h.high)})` : "";
