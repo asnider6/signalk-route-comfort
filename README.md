@@ -1,6 +1,8 @@
 # signalk-route-comfort
 
-A [Signal K](https://signalk.org) server plugin for planning a passage. It takes a route you drew in Freeboard-SK and the wind and wave forecasts, and says what conditions on board will be like on each stretch of it, for several departure times side by side, or for every departure in the forecast week. It explains why: which wave system, from which angle, how often it meets the boat, how steep it is. It keeps true safety hazards apart from discomfort, and it suggests when to reef.
+A [Signal K](https://signalk.org) server plugin that reads the sea along a route you drew in Freeboard-SK and answers two questions before you go: **is any of it dangerous for this boat, and which route and departure time fit the limits you set for this trip?**
+
+It looks at each wave system on its own (the wind sea and up to three swells), where it meets the boat and how often, and checks it against seakeeping hazards: breaking seas against your boat's length, broaching and surf-riding, resonant and parametric rolling, and your boat's design category. Those hazards are kept apart from discomfort, and every flag comes with its numbers. Then it lays out routes side by side, or a whole forecast week of departures, against your limits, without ranking them for you.
 
 > **Advisory only.** Results come from forecasts and from provisional rules of thumb. They don't guarantee conditions, and they don't replace a skipper's judgment. The plugin never steers, never sets a course and never talks to an autopilot.
 
@@ -27,15 +29,19 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 
 ## What it does
 
+What it's for:
+
+- **Flags seakeeping hazards for your boat.** Breaking seas measured against your boat's length, broaching where a following sea can make the boat surf, heavy rolling when a steep sea meets the boat at its roll period (synchronous) or half of it (parametric), strong wind, and conditions beyond your boat's design category. Each is a caution or a warning, reported apart from discomfort.
+- **Explains every wave system**, not one blended sea: "2.9 m primary swell at 10.8 s ahead (steepness 0.016)", and cross seas where two systems meet. Every flag gives its reason with numbers. No reason, no flag.
+- **Reports discomfort by kind**: seasickness, slamming, rolling, heel, confused sea. There's no score and no "best departure"; nothing is added together.
+- **Helps you choose.** **Compare routes** runs up to 8 of your saved routes from the same start, side by side against the limits you set for this trip, so you can rule some out. **Week ahead** lays one route's forecast week out as a grid, a departure every 3 hours, with the departures that meet your limits ticked; good windows show as runs of ✓. **From here** does the same for the rest of an active route from the boat's position. It never picks for you.
+
+How it gets there:
+
 - **Times the passage.** It splits the route into short segments and estimates when the boat reaches each one, from your polar file or a fixed fallback speed. Upwind and downwind legs are sailed at the best VMG angle, and both tacks or gybes are rated.
 - **Fetches forecasts** from [Open-Meteo](https://open-meteo.com/): wind, gusts, and the sea broken into wind sea and up to three swells, for the whole passage window.
 - **Describes every segment** in plain language: point of sail, wind, the wave systems that matter and where they hit the boat, the sail you'd carry and how far it heels.
-- **Separates safety from discomfort.** Safety hazards (caution or warning: breaking seas, broaching, heavy rolling, strong wind, outside the boat's design category) are reported apart from discomfort (seasickness, slamming, rolling, heel, confused sea), each by kind. There's no score and no "best departure"; they are never added together.
-- **Starts from where you are.** With a route active in Freeboard-SK, **From here** assesses the rest of it from the boat's position and the current time, and lists the stretches that go over the limits you set for this trip.
-- **Compares routes.** **Compare routes** runs up to 8 of your saved routes from the same start, from here or at a departure time, side by side against your limits, so you can rule some out. It never picks one for you.
-- **Finds weather windows.** **Week ahead** lays one route's whole forecast week out as a grid: a departure every 3 hours on your local clock, one row for safety and one per kind of discomfort, with the departures that meet your limits ticked. Good windows show as runs of ✓.
 - **Suggests a sail plan.** For each departure, when to reef and shake out, from your boat's reef point and your heel tolerance. Reefs come before they're needed, before dusk where it helps, and shake-outs wait out short lulls, the night and strong-wind hazards.
-- **Gives a reason with numbers for every flag**, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)". No reason, no flag.
 - **Builds a boat profile** from your settings, the boat's own Signal K data, a built-in list of boat models, or an estimate, and shows which source each figure came from.
 - **Draws on the chart** when you ask: one departure's flagged segments, forecast gaps and sail changes as Freeboard-SK notes and regions.
 - **Stays light.** Nothing runs in the background. It works only when you ask for an assessment, and caches forecasts, so it suits a Raspberry Pi.
@@ -177,6 +183,9 @@ Forecasts come from [Open-Meteo.com](https://open-meteo.com/):
 The advisory line on every assessment names each model and its run time, or says the run time is unknown. It never guesses one.
 
 ## FAQ
+
+**How is this different from signalk-passage-briefing?**
+[signalk-passage-briefing](https://github.com/meri-imperiumi/signalk-passage-briefing) is a full offshore briefing for the route you're sailing: one comfort rating per hour, sail changes learned from your logbook, bulletins, official alerts, fronts and more. This plugin is narrower: it checks each wave system against seakeeping hazards for your boat, keeps those apart from discomfort, and helps you choose between routes and departure times against your own limits. The two can be used together.
 
 **Which departure is best?**
 The plugin doesn't say, on purpose. A short, rough passage and a long, gentle one aren't comparable on one scale, and only the skipper knows the crew and the boat. It lays the departures out in time order with the same readouts, so you can weigh them. In **Compare routes** and **Week ahead**, ✓ means only that a route or departure meets the limits you set; several can, and none is ranked above another.
