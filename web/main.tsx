@@ -9,6 +9,7 @@ if (root !== null) {
     <App
       api={createApi(window.fetch.bind(window))}
       nowMs={Date.now()}
+      now={() => Date.now()}
       timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       storage={window.localStorage}
     />,

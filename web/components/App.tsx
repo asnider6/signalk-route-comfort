@@ -1,6 +1,6 @@
 /**
  * The page: pick a route and departures, run, then compare departures and read each segment.
- * All state lives here and flows down as props; what to show comes from the pure view model.
+ * App owns the page's shared state and composes the per-mode hooks; what to show comes from the pure view model.
  */
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Limits } from "../../src/core/limits";
@@ -44,6 +44,8 @@ export interface AppProps {
   readonly api: Api;
   /** When the page opened; the departure inputs start from here. */
   readonly nowMs: number;
+  /** The clock, for the week's plan; read when the plan is shown and when the week is run. */
+  readonly now: () => number;
   readonly timeZone: string;
   /** Where the skipper's limits are remembered. */
   readonly storage: Pick<Storage, "getItem" | "setItem">;
@@ -55,7 +57,7 @@ interface OnChart {
   readonly routeId: string;
 }
 
-export function App({ api, nowMs, timeZone, storage }: AppProps) {
+export function App({ api, nowMs, now, timeZone, storage }: AppProps) {
   const [routes, setRoutes] = useState<readonly RouteChoice[]>([]);
   const [routeId, setRouteId] = useState("");
   const [here, setHere] = useState<Here | null>(null);
@@ -172,6 +174,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     runner.setError(null);
     clearResult();
     week.clear();
+    if (m === "week") week.refreshPlan();
   };
 
   /**
@@ -209,7 +212,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     defaultRouteId: activeRouteId === "" ? routeId : activeRouteId,
     speedMps,
     timeZone,
-    nowMs,
+    now,
     runAssess: (body) => runAssess(body, null, true),
     clearResult: () => clearResult(),
   });
@@ -280,16 +283,16 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     <main class="route-comfort">
       <h1>Route Comfort</h1>
       <div class="mode-switch" role="group" aria-label="Mode">
-        <button type="button" aria-pressed={mode === "here"} onClick={() => chooseMode("here")}>
+        <button type="button" aria-pressed={mode === "here"} disabled={busy} onClick={() => chooseMode("here")}>
           From here
         </button>
-        <button type="button" aria-pressed={mode === "plan"} onClick={() => chooseMode("plan")}>
+        <button type="button" aria-pressed={mode === "plan"} disabled={busy} onClick={() => chooseMode("plan")}>
           Plan a departure
         </button>
-        <button type="button" aria-pressed={mode === "compare"} onClick={() => chooseMode("compare")}>
+        <button type="button" aria-pressed={mode === "compare"} disabled={busy} onClick={() => chooseMode("compare")}>
           Compare routes
         </button>
-        <button type="button" aria-pressed={mode === "week"} onClick={() => chooseMode("week")}>
+        <button type="button" aria-pressed={mode === "week"} disabled={busy} onClick={() => chooseMode("week")}>
           Week ahead
         </button>
       </div>

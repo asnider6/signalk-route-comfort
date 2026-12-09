@@ -20,6 +20,8 @@ export interface WeekState {
   run(): Promise<void>;
   toggle(departureIso: string): Promise<void>;
   clear(): void;
+  /** Plans the week from the clock as it is now. */
+  refreshPlan(): void;
 }
 
 export function useWeek(o: {
@@ -30,20 +32,23 @@ export function useWeek(o: {
   readonly defaultRouteId: string;
   readonly speedMps: number | null;
   readonly timeZone: string;
-  readonly nowMs: number;
+  /** The clock, read when the plan is shown and again when the week is run. */
+  readonly now: () => number;
   /** Resolves to whether the assessment succeeded; a failure leaves the earlier result showing. */
   readonly runAssess: (body: AssessBody) => Promise<boolean>;
   readonly clearResult: () => void;
 }): WeekState {
-  const { api, runner, limits, routes, defaultRouteId, speedMps, timeZone, nowMs, runAssess, clearResult } = o;
+  const { api, runner, limits, routes, defaultRouteId, speedMps, timeZone, now, runAssess, clearResult } = o;
   const [chosen, setChosen] = useState<string | null>(null);
   /** The survey with the route it was made for, which the default route may no longer be. */
   const [surveyed, setSurveyed] = useState<{ readonly routeId: string; readonly survey: Survey } | null>(null);
+  /** The time the shown plan starts from. */
+  const [planNowMs, setPlanNowMs] = useState(() => now());
   const [opened, setOpened] = useState<readonly string[]>([]);
 
   const routeId = chosen ?? defaultRouteId;
   const lengthM = routes.find((r) => r.id === routeId)?.lengthM ?? null;
-  const plan = useMemo(() => weekPlan({ nowMs, timeZone, lengthM, speedMps }), [nowMs, timeZone, lengthM, speedMps]);
+  const plan = useMemo(() => weekPlan({ nowMs: planNowMs, timeZone, lengthM, speedMps }), [planNowMs, timeZone, lengthM, speedMps]);
   const survey = surveyed?.survey ?? null;
   const grid = useMemo(() => (survey === null ? null : weekGrid(survey, limits, timeZone)), [survey, limits, timeZone]);
 
@@ -56,6 +61,7 @@ export function useWeek(o: {
     routeId,
     setRouteId: (id) => {
       setChosen(id);
+      setPlanNowMs(now());
       clear();
       clearResult();
     },
@@ -65,9 +71,17 @@ export function useWeek(o: {
     grid,
     opened,
     run: async () => {
+      const nowMs = now();
+      const current = weekPlan({ nowMs, timeZone, lengthM, speedMps });
+      setPlanNowMs(nowMs);
+      clear();
+      clearResult();
       await runner.run(async () => {
-        setSurveyed({ routeId, survey: await api.survey({ routeIds: [routeId], from: { departures: plan.departures } }) });
+        setSurveyed({ routeId, survey: await api.survey({ routeIds: [routeId], from: { departures: current.departures } }) });
       });
+    },
+    refreshPlan: () => {
+      setPlanNowMs(now());
     },
     toggle: async (departureIso) => {
       const next = toggleOpened(opened, departureIso);

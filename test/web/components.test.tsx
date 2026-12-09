@@ -97,7 +97,7 @@ function fakeApi(over: Partial<Api> = {}, chartDrawing: boolean | Error = false)
 }
 
 async function runAssessment(api: Api): Promise<void> {
-  render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+  render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
   await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
   fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
   await screen.findByRole("list", { name: "Departures" });
@@ -242,7 +242,7 @@ describe("App", () => {
 
   it("shows an error from the plugin instead of swallowing it", async () => {
     const { api } = fakeApi({ assess: () => Promise.reject(new Error("Route r1 has fewer than two distinct points")) });
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Route r1 has fewer than two distinct points");
@@ -251,7 +251,7 @@ describe("App", () => {
 
   it("switching mode clears the error", async () => {
     const { api } = fakeApi({ assess: () => Promise.reject(new Error("Forecast unavailable")) });
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
     await screen.findByRole("alert");
@@ -264,6 +264,7 @@ describe("App", () => {
       <App
         api={fakeApi({ listRoutes: () => Promise.reject(new Error("The server answered 500")) }).api}
         nowMs={NOW}
+        now={() => NOW}
         timeZone={TZ}
         storage={memoryStorage().storage}
       />,
@@ -273,7 +274,7 @@ describe("App", () => {
 
   it("sends no departures when all are removed, so the plugin uses its own offsets", async () => {
     const { api, calls } = fakeApi();
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     const removeButtons = (): HTMLElement[] => screen.queryAllByRole("button", { name: /Remove departure/ });
     while (removeButtons().length > 0) fireEvent.click(removeButtons()[0] as HTMLElement);
@@ -505,7 +506,7 @@ describe("DepartureCards with nothing to show", () => {
 
 describe("From here", () => {
   const open = async (api: Api, storage = memoryStorage()) => {
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={storage.storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={storage.storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     return storage;
   };
@@ -532,6 +533,7 @@ describe("From here", () => {
       <App
         api={fakeApi({ here: () => new Promise<Here>(() => undefined) }).api}
         nowMs={NOW}
+        now={() => NOW}
         timeZone={TZ}
         storage={memoryStorage().storage}
       />,
@@ -546,6 +548,7 @@ describe("From here", () => {
       <App
         api={fakeApi({ here: () => new Promise<Here>(() => undefined) }).api}
         nowMs={NOW}
+        now={() => NOW}
         timeZone={TZ}
         storage={memoryStorage().storage}
       />,
@@ -674,7 +677,7 @@ describe("Compare routes", () => {
   };
 
   const open = async (api: Api, storage = memoryStorage()) => {
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={storage.storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={storage.storage} />);
     await screen.findByRole("button", { name: "Run from here" });
     fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
     return storage;
@@ -695,7 +698,7 @@ describe("Compare routes", () => {
 
   it("offers From here only when the boat has a position", async () => {
     const f = setup({ here: () => Promise.resolve({ position: null, activeRoute: null }) });
-    render(<App api={f.api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={f.api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
     expect(screen.queryByRole("radio", { name: "From here" })).toBeNull();
@@ -715,7 +718,7 @@ describe("Compare routes", () => {
 
   it("can't tick a ninth route", async () => {
     const f = setup({ here: () => Promise.resolve({ position: null, activeRoute: null }) }, NINE);
-    render(<App api={f.api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={f.api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Nine 0" });
     fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
     NINE.slice(0, 8).forEach((r) => fireEvent.click(screen.getByRole("checkbox", { name: r.name })));
@@ -885,7 +888,7 @@ describe("Week ahead", () => {
   };
 
   const open = async (api: Api) => {
-    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    render(<App api={api} nowMs={NOW} now={() => NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("button", { name: "Run from here" });
     fireEvent.click(screen.getByRole("button", { name: "Week ahead" }));
   };
@@ -1019,5 +1022,57 @@ describe("Week ahead", () => {
     await open(f.api);
     await show();
     expect(hourButtons()[0]?.getAttribute("aria-label")).toMatch(/^Open (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \d\d:00$/);
+  });
+
+  it("disables the mode buttons while an assessment is running", async () => {
+    const pending: { release: () => void } = { release: () => undefined };
+    const f = setup();
+    const api: Api = {
+      ...f.api,
+      assess: (b) => new Promise((resolve) => (pending.release = () => resolve(f.a))).then(() => f.api.assess(b)),
+    };
+    await open(api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "From here" }).disabled).toBe(true));
+    const modes = ["From here", "Plan a departure", "Compare routes", "Week ahead"];
+    expect(modes.map((m) => screen.getByRole<HTMLButtonElement>("button", { name: m }).disabled)).toEqual([true, true, true, true]);
+    pending.release();
+    await screen.findByRole("list", { name: "Departures" });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "From here" }).disabled).toBe(false));
+  });
+
+  it("plans the departures from the time Show the week is pressed", async () => {
+    const clock = { ms: NOW };
+    const f = setup();
+    render(<App api={f.api} nowMs={NOW} now={() => clock.ms} timeZone={TZ} storage={memoryStorage().storage} />);
+    await screen.findByRole("button", { name: "Run from here" });
+    fireEvent.click(screen.getByRole("button", { name: "Week ahead" }));
+    clock.ms = NOW + 24 * 3_600_000;
+    await show();
+    const from = f.bodies[0]?.from;
+    const first = typeof from === "object" ? from.departures[0] : undefined;
+    expect(first).toBe("2026-12-04T17:00:00.000Z");
+  });
+
+  it("shows the week again with no cards and no pressed buttons", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.click(screen.getByRole("button", { name: "Show the week" }));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Departures" })).toBeNull());
+    await screen.findByRole("table", { name: "Week ahead" });
+    expect(screen.queryByRole("list", { name: "Departures" })).toBeNull();
+    expect(hourButtons().filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(0);
+  });
+
+  it("labels each Limits cell", async () => {
+    const f = setup();
+    await open(f.api);
+    const grid = await show();
+    const cell = within(grid).getByRole("rowheader", { name: "Limits" }).nextElementSibling;
+    expect(cell?.getAttribute("aria-label")).toBe("Meets your limits");
   });
 });
