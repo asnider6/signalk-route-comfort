@@ -5,58 +5,29 @@
 import { randomUUID } from "node:crypto";
 import { assessRoute } from "../core/assess";
 import { DISCOMFORT_SOURCE } from "../core/discomfort";
-import { routeFromHere, type JoinRule } from "../core/fromHere";
-import { distanceM } from "../core/geo";
+import { type JoinRule } from "../core/fromHere";
 import { HAZARD_SOURCE } from "../core/hazards";
-import { isRouteError, segmentRoute } from "../core/segment";
-import { resolveThresholds, type Preset } from "../core/thresholds";
 import type { LatLon } from "../core/types";
 import type { ForecastMeta, SeaStateSource } from "../sources/SeaStateSource";
 import type { FreeboardWriter } from "./freeboard";
 import type { Here } from "./here";
 import {
-  MAX_DEPARTURES,
-  overridesToSi,
-  retiredOverrideWarnings,
-  toAssessConfig,
-  type BoatSourcesRead,
-  type PluginSettings,
-  type UserThresholds,
-} from "./settings";
+  configFor,
+  failingWith,
+  isServiceError,
+  joinRuleFor,
+  MAX_SEGMENTS,
+  pointsToAssess,
+  serviceError,
+  type AssessRequest,
+  type FixedStart,
+  type ServiceError,
+} from "./inputs";
+import { MAX_DEPARTURES, type BoatSourcesRead, type PluginSettings } from "./settings";
 import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from "./store";
 
 const HOUR_MS = 3_600_000;
-/** Segments per route: about 1000 nm at the default 5 nm segments, and a fair day's work for a Pi. */
-export const MAX_SEGMENTS = 1000;
-const PRESETS: readonly string[] = ["conservative", "moderate", "bold"];
-
-/** An error with the HTTP status the REST layer should answer with. */
-export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: 400 | 404 | 409 | 429 | 500 | 502 | 503 };
-
-export const serviceError = (status: ServiceError["status"], message: string): ServiceError =>
-  Object.assign(new Error(message), { name: "ServiceError" as const, status });
-
-export const isServiceError = (e: unknown): e is ServiceError => e instanceof Error && e.name === "ServiceError";
-
-/** A start from a position already resolved: replays an earlier "here" assessment at the same point and time. */
-export interface FixedStart {
-  readonly position: LatLon;
-  /** ISO 8601. */
-  readonly departure: string;
-  readonly routePointIndex: number;
-  readonly reverse: boolean;
-}
-
-export interface AssessRequest {
-  /** Required unless `from` is "here" and a route is active. */
-  routeId?: string;
-  /** ISO 8601. Defaults to now + each of the departureOffsetsHours setting. Not together with `from`. */
-  departures?: string[];
-  /** Start from the boat's position now, or from a fixed start; the rest of the route is assessed. */
-  from?: "here" | FixedStart;
-  /** Over the settings: the preset replaces theirs, the overrides (user units) are merged over theirs. */
-  tolerance?: { preset?: Preset; overrides?: Partial<UserThresholds> };
-}
+export { isServiceError, MAX_SEGMENTS, serviceError, type AssessRequest, type FixedStart, type ServiceError };
 
 export interface AssessmentService {
   assess(req: AssessRequest): Promise<Assessment>;
@@ -84,8 +55,6 @@ export interface ServiceDeps {
   freeboard: FreeboardWriter;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 /** "2026-12-03T06:00:00.000Z" → "2026-12-03 06:00 UTC". */
 const fmtRun = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
@@ -112,33 +81,6 @@ function departureTimes(req: AssessRequest, settings: PluginSettings, nowMs: num
     return ms;
   });
 }
-
-/** How many segments segmentRoute would make, without making them. */
-function segmentCount(points: readonly LatLon[], maxLengthM: number): number {
-  return points.slice(1).reduce((n, b, i) => {
-    const a = points[i];
-    return a === undefined ? n : n + Math.ceil(distanceM(a, b) / maxLengthM);
-  }, 0);
-}
-
-/** Run a step, answering any error it throws with this status and the error's message. */
-const failingWith = async <T>(status: ServiceError["status"], step: () => T | Promise<T>): Promise<T> => {
-  try {
-    return await step();
-  } catch (e) {
-    throw serviceError(status, message(e));
-  }
-};
-
-/** The midpoint of each segment; a route the segmenter rejects is the request's fault. */
-const midpointsOf = (points: LatLon[], maxLengthM: number): LatLon[] => {
-  try {
-    return segmentRoute(points, maxLengthM).map((s) => s.mid);
-  } catch (e) {
-    if (isRouteError(e)) throw serviceError(400, e.message);
-    throw e;
-  }
-};
 
 const isLatLon = (v: unknown): v is LatLon =>
   typeof v === "object" && v !== null && Number.isFinite((v as Partial<LatLon>).lat) && Number.isFinite((v as Partial<LatLon>).lon);
@@ -185,15 +127,11 @@ async function resolveStart(
   const routeId = given ?? active?.routeId;
   if (routeId === undefined) throw serviceError(409, "No active route; pick a route");
   const following = active !== null && active.routeId === routeId ? active : null;
-  const rule: JoinRule =
-    following !== null && following.nextPoint !== null
-      ? { kind: "nextPoint", nextPoint: following.nextPoint, reverse: following.reverse }
-      : { kind: "nearest" };
   return {
     routeId,
     position: here.position,
     departureMs: nowMs,
-    rule,
+    rule: joinRuleFor(here, routeId),
     activeName: following === null ? undefined : (following.name ?? routeId),
   };
 }
@@ -238,25 +176,8 @@ export function createService(deps: ServiceDeps): AssessmentService {
     const asked: unknown = (req as Partial<AssessRequest> | null)?.routeId;
     if (req.from === undefined && (typeof asked !== "string" || asked === "")) throw serviceError(400, "routeId is required");
 
-    // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
-    const base = await failingWith(500, () => toAssessConfig(settings, deps.polarText(), deps.boatSources()));
-
-    const preset: unknown = req.tolerance?.preset ?? settings.tolerance.preset;
-    if (typeof preset !== "string" || !PRESETS.includes(preset)) {
-      throw serviceError(400, `tolerance.preset must be one of ${PRESETS.join(", ")}, got ${JSON.stringify(preset)}`);
-    }
-    const requested: unknown = req.tolerance?.overrides;
-    if (requested !== undefined && (typeof requested !== "object" || requested === null || Array.isArray(requested))) {
-      throw serviceError(400, `tolerance.overrides must be an object, got ${JSON.stringify(requested)}`);
-    }
-    const { overrides, retiredWarnings, thresholds } = await failingWith(400, () => {
-      const overrides = overridesToSi({ ...settings.tolerance.overrides, ...req.tolerance?.overrides });
-      // Settings already warned about their own retired keys (in base.warnings); only the request's new ones are added.
-      const retiredWarnings = retiredOverrideWarnings(req.tolerance?.overrides).filter((w) => !base.warnings.includes(w));
-      return { overrides, retiredWarnings, thresholds: resolveThresholds(preset as Preset, overrides) };
-    });
-    const config = { ...base.config, thresholds };
+    const { config, preset, overrides, warnings } = await configFor(req.tolerance, deps);
 
     const nowMs = deps.now();
     const start = req.from === undefined ? undefined : await resolveStart(req, req.from, deps, nowMs);
@@ -270,19 +191,11 @@ export function createService(deps: ServiceDeps): AssessmentService {
         start?.activeName === undefined ? `No route "${routeId}"` : `The active route "${start.activeName}" is not on the server`,
       );
     }
-    const joined = start === undefined ? undefined : await failingWith(400, () => routeFromHere(start.position, found.points, start.rule));
-    const route = { name: found.name, points: joined === undefined ? found.points : [...joined.points] };
-
-    const count = segmentCount(route.points, config.segmentMaxLengthM);
-    if (count > MAX_SEGMENTS) {
-      const nm = Number((config.segmentMaxLengthM / 1852).toFixed(2));
-      throw serviceError(
-        400,
-        `Route needs ${count} segments at ${nm} nm; at most ${MAX_SEGMENTS}. ` + "Split the route, or use longer segments (segmentMaxNm).",
-      );
-    }
-
-    const mids = midpointsOf(route.points, config.segmentMaxLengthM);
+    const { points, mids, join } = pointsToAssess(
+      found.points,
+      start === undefined ? undefined : { position: start.position, rule: start.rule },
+      config.segmentMaxLengthM,
+    );
 
     const grid = await failingWith(502, () =>
       deps.source.prepare(mids, {
@@ -291,25 +204,25 @@ export function createService(deps: ServiceDeps): AssessmentService {
       }),
     );
 
-    const result = assessRoute(route.points, departuresMs, config, grid.lookup);
+    const result = assessRoute(points, departuresMs, config, grid.lookup);
     const assessment: Assessment = {
       schemaVersion: SCHEMA_VERSION,
       id: randomUUID(),
       routeId,
-      routeName: route.name,
+      routeName: found.name,
       createdAt: new Date(nowMs).toISOString(),
       inputs: {
         departures: departuresMs.map((ms) => new Date(ms).toISOString()),
-        preset: preset as Preset,
+        preset,
         overrides,
         boat: settings.boat,
-        ...(start === undefined || joined === undefined
+        ...(start === undefined || join === undefined
           ? {}
-          : { from: { position: start.position, routePointIndex: joined.join.routePointIndex, reverse: joined.join.reverse } }),
+          : { from: { position: start.position, routePointIndex: join.routePointIndex, reverse: join.reverse } }),
       },
       forecast: grid.meta,
       advisory: advisoryText(grid.meta),
-      warnings: [...base.warnings, ...retiredWarnings],
+      warnings: [...warnings],
       boat: config.boat,
       sources: { hazards: { ...HAZARD_SOURCE }, discomfort: { ...DISCOMFORT_SOURCE } },
       departures: result.departures,
