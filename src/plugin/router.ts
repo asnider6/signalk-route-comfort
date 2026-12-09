@@ -4,6 +4,7 @@
  */
 import type { PluginRouter } from "@signalk/server-api";
 import type { Request, Response } from "express";
+import type { Here } from "./here";
 import { isServiceError, serviceError, type AssessRequest, type AssessmentService } from "./service";
 import type { PluginSettings } from "./settings";
 import type { AssessmentStore } from "./store";
@@ -17,7 +18,7 @@ export function registerRoutes(
   router: PluginRouter,
   service: AssessmentService,
   store: AssessmentStore,
-  settings: () => PluginSettings,
+  reads: { readonly settings: () => PluginSettings; readonly here: () => Promise<Here> },
 ): void {
   router.access("readwrite").post("/assess", (req: Request, res: Response) => {
     const body: unknown = req.body;
@@ -75,10 +76,20 @@ export function registerRoutes(
   // What this plugin may do, so the web app can hide what is turned off.
   router.access("readonly").get("/capabilities", (_req: Request, res: Response) => {
     try {
-      res.json({ chartDrawing: settings().writeFreeboard });
+      res.json({ chartDrawing: reads.settings().writeFreeboard });
     } catch (e) {
       fail(res, e);
     }
+  });
+
+  // Where the boat is and the route it follows; read from Signal K each time, never stored.
+  router.access("readonly").get("/here", (_req: Request, res: Response) => {
+    reads
+      .here()
+      .then((h) => res.json(h))
+      .catch((e: unknown) => {
+        fail(res, e);
+      });
   });
 
   router.access("readwrite").post("/assessments/:id/chart", (req: Request, res: Response) => {

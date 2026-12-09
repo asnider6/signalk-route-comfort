@@ -9,6 +9,7 @@ import type { Plugin, PluginRouter, ServerAPI } from "@signalk/server-api";
 import type { LatLon } from "./core/types";
 import { loadBoatModels, modelSource, type BoatModels } from "./plugin/boatModels";
 import { createFreeboardWriter, type FreeboardState } from "./plugin/freeboard";
+import { readHere } from "./plugin/here";
 import { createAssessmentProvider } from "./plugin/resourceProvider";
 import { registerRoutes } from "./plugin/router";
 import { readSignalKBoat } from "./plugin/signalKBoat";
@@ -210,7 +211,14 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     },
 
     registerWithRouter(router: PluginRouter) {
-      registerRoutes(router, service, store, () => current().settings);
+      registerRoutes(router, service, store, {
+        settings: () => current().settings,
+        here: () =>
+          readHere(
+            (path) => app.getSelfPath(path),
+            () => app.getCourse(),
+          ),
+      });
     },
   };
 }

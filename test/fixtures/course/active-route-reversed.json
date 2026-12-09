@@ -1,0 +1,21 @@
+{
+  "startTime": "2026-12-08T15:00:00.000Z",
+  "targetArrivalTime": null,
+  "arrivalCircle": 0,
+  "activeRoute": {
+    "href": "/resources/routes/c1a4d0f2-6b0e-4e7a-9f55-3b1d2a9e7c10",
+    "name": "Shilshole to Neah Bay",
+    "reverse": true,
+    "pointIndex": 1,
+    "pointTotal": 4
+  },
+  "nextPoint": {
+    "type": "RoutePoint",
+    "position": { "latitude": 48.15, "longitude": -123.43 },
+    "name": "WP2"
+  },
+  "previousPoint": {
+    "type": "VesselPosition",
+    "position": { "latitude": 48.37, "longitude": -124.61 }
+  }
+}

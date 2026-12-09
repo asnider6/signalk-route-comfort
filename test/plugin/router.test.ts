@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
+import type { Here } from "../../src/plugin/here";
 import { registerRoutes } from "../../src/plugin/router";
 import { serviceError, type AssessmentService } from "../../src/plugin/service";
 import { createStore } from "../../src/plugin/store";
@@ -13,7 +14,10 @@ import { assessment, departureOf, NOON_MS } from "../helpers/assessment";
 import { segment } from "../helpers/reports";
 import { pluginRouter } from "../helpers/pluginRouter";
 
-function setup(settings: PluginSettings = DEFAULT_SETTINGS) {
+function setup(
+  settings: PluginSettings = DEFAULT_SETTINGS,
+  here: () => Promise<Here> = () => Promise.resolve({ position: null, activeRoute: null }),
+) {
   const chart: string[] = [];
   const store = createStore(mkdtempSync(join(tmpdir(), "route-comfort-")));
   const service: AssessmentService = {
@@ -37,7 +41,7 @@ function setup(settings: PluginSettings = DEFAULT_SETTINGS) {
   };
   const levels: string[] = [];
   const router = pluginRouter(levels);
-  registerRoutes(router, service, store, () => settings);
+  registerRoutes(router, service, store, { settings: () => settings, here });
   const app = express();
   app.use(express.json());
   app.use(router);
@@ -45,6 +49,18 @@ function setup(settings: PluginSettings = DEFAULT_SETTINGS) {
 }
 
 describe("registerRoutes", () => {
+  it("GET /here answers what the boat reports", async () => {
+    const here: Here = {
+      position: { lat: 47.7, lon: -122.4 },
+      activeRoute: { routeId: "r1", name: "Run", reverse: true, nextPoint: { lat: 48, lon: -123 } },
+    };
+    const { app, levels } = setup(DEFAULT_SETTINGS, () => Promise.resolve(here));
+    const res = await request(app).get("/here");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(here);
+    expect(levels).toContain("GET /here readonly");
+  });
+
   it("POST /assess returns the new assessment and its id", async () => {
     const { app } = setup();
     const res = await request(app).post("/assess").send({ routeId: "route-a" });
@@ -134,6 +150,7 @@ describe("registerRoutes", () => {
       "GET /assessments/:id readonly",
       "GET /assessments readonly",
       "GET /capabilities readonly",
+      "GET /here readonly",
       "POST /assessments/:id/chart readwrite",
       "DELETE /chart/:routeId readwrite",
     ]);
