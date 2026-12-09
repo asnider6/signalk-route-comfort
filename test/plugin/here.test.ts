@@ -1,4 +1,4 @@
-// Built from the signalk-server course API source: on a reversed route pointIndex counts along the direction of travel, so nextPoint is coordinates[pointTotal - 1 - pointIndex].
+// The course fixtures were recorded from a real signalk-server: on a reversed route pointIndex counts along the direction of travel, so nextPoint is coordinates[pointTotal - 1 - pointIndex].
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CourseInfo } from "@signalk/server-api";
@@ -19,10 +19,10 @@ describe("readHere", () => {
     expect(here).toEqual({
       position: { lat: 47.7, lon: -122.4 },
       activeRoute: {
-        routeId: "c1a4d0f2-6b0e-4e7a-9f55-3b1d2a9e7c10",
-        name: "Shilshole to Neah Bay",
+        routeId: "89a6fe00-3c4a-4bdc-bc3b-1113c2b66a23",
+        name: "Neah Bay to Newport via 100 nm offshore (fixture)",
         reverse: false,
-        nextPoint: { lat: 48.14, lon: -122.76 },
+        nextPoint: { lat: 48.375, lon: -124.61 },
       },
     });
   });
@@ -30,10 +30,10 @@ describe("readHere", () => {
   it("reads a reversed route, steering for the point the server reports", async () => {
     const here = await readHere(selfPath(POSITION), () => Promise.resolve(course("active-route-reversed.json")));
     expect(here.activeRoute).toEqual({
-      routeId: "c1a4d0f2-6b0e-4e7a-9f55-3b1d2a9e7c10",
-      name: "Shilshole to Neah Bay",
+      routeId: "89a6fe00-3c4a-4bdc-bc3b-1113c2b66a23",
+      name: "Neah Bay to Newport via 100 nm offshore (fixture)",
       reverse: true,
-      nextPoint: { lat: 48.15, lon: -123.43 },
+      nextPoint: { lat: 44.615, lon: -124.08 },
     });
   });
 
