@@ -1,4 +1,4 @@
-import { MAX_OPENED, type WeekCell, type WeekGrid as Grid } from "../week";
+import { MAX_OPENED, type WeekCell, type WeekColumn, type WeekGrid as Grid } from "../week";
 
 export interface WeekGridProps {
   readonly grid: Grid;
@@ -12,6 +12,12 @@ export interface WeekGridProps {
 }
 
 const VERDICT_CLASS: Readonly<Record<WeekCell["verdict"], string>> = { within: "", over: "cell-over", cantTell: "cell-cant-tell" };
+
+const MEETS_LABEL: Readonly<Record<WeekColumn["meetsGlyph"], string>> = {
+  "✓": "Meets your limits",
+  "?": "Can't tell",
+  "·": "Doesn't meet your limits",
+};
 
 const cellClass = (cell: WeekCell): string => `level-${cell.level} ${VERDICT_CLASS[cell.verdict]}`.trim();
 
@@ -79,7 +85,9 @@ export function WeekGrid({ grid, advisory, warnings, opened, busy, onToggle }: W
             <tr>
               <th scope="row">Limits</th>
               {grid.columns.map((c) => (
-                <td key={c.departureIso}>{c.meetsGlyph}</td>
+                <td key={c.departureIso} aria-label={MEETS_LABEL[c.meetsGlyph]}>
+                  {c.meetsGlyph}
+                </td>
               ))}
             </tr>
           </tbody>

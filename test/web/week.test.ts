@@ -122,6 +122,12 @@ describe("weekGrid", () => {
     expect(grid.columns.map((c) => c.meetsGlyph)).toEqual(["?", "✓"]);
   });
 
+  it("reads a column with an incomplete forecast and no row over as ? rather than ·", () => {
+    const ok = summaryOf(hours(6, calm()));
+    const grid = weekGrid(surveyOf([cellAt({ ...ok, complete: false })]), any, TZ);
+    expect(grid.columns.map((c) => c.meetsGlyph)).toEqual(["?"]);
+  });
+
   it("re-marks on new limits from the same survey", () => {
     const survey = surveyOf([cellAt(summaryOf(hours(6, rated({ levels: { slamming: "moderate" } }))))]);
     const strict: Limits = { ...DEFAULT_LIMITS, discomfort: { ...DEFAULT_LIMITS.discomfort, slamming: "low" } };

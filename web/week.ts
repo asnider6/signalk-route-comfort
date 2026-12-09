@@ -149,10 +149,10 @@ const readableOf = (cell: SurveyCell, column: CompareColumn | undefined): readon
     ? [{ column, summary: cell.summary, departure: cell.departure }]
     : [];
 
-const meetsGlyphOf = (column: Assessed): WeekColumn["meetsGlyph"] => {
+const meetsGlyphOf = (column: Assessed, summary: DepartureSummary): WeekColumn["meetsGlyph"] => {
   if (column.meets) return "✓";
   const verdicts = [column.hazards, ...DISCOMFORT_KINDS.map((k) => column.discomfort[k])].map((c) => c.verdict);
-  return !verdicts.includes("over") && verdicts.includes("cantTell") ? "?" : "·";
+  return !verdicts.includes("over") && (verdicts.includes("cantTell") || !summary.complete) ? "?" : "·";
 };
 
 const hourOf = (iso: string, timeZone: string): string =>
@@ -184,7 +184,11 @@ export const weekGrid = (survey: Survey, limits: Limits, timeZone: string): Week
       readable.map((r) => r.departure),
       timeZone,
     ),
-    columns: readable.map((r) => ({ departureIso: r.departure, hour: hourOf(r.departure, timeZone), meetsGlyph: meetsGlyphOf(r.column) })),
+    columns: readable.map((r) => ({
+      departureIso: r.departure,
+      hour: hourOf(r.departure, timeZone),
+      meetsGlyph: meetsGlyphOf(r.column, r.summary),
+    })),
     rows: [
       { label: "Hazards", cells: readable.map((r) => weekCell(r.column.hazards, hazardLevel(r.summary))) },
       ...DISCOMFORT_KINDS.map((k) => ({
