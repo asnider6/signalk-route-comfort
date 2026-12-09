@@ -56,7 +56,14 @@ const passageCell = (summary: DepartureSummary): CompareCell => ({
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+const HOURS_EPSILON = 1e-6;
+const UNKNOWN_TEXT = "unknown";
+
+/** No hour of the row is known: the forecast covers none of it. */
+const noneKnown = (unknownHours: number, totalHours: number): boolean => unknownHours >= totalHours - HOURS_EPSILON;
+
 const hazardText = (summary: DepartureSummary): string => {
+  if (summary.hazards.length === 0 && noneKnown(summary.unknownHours, summary.totalHours)) return UNKNOWN_TEXT;
   const warnings = summary.hazards.filter((h) => h.severity === "warning").length;
   const cautions = summary.hazards.length - warnings;
   const parts = [...(warnings > 0 ? [plural(warnings, "warning")] : []), ...(cautions > 0 ? [plural(cautions, "caution")] : [])];
@@ -74,16 +81,17 @@ const markedCell = (text: string, verdict: { readonly verdict: CellVerdict; read
   verdict: verdict.verdict,
 });
 
-const discomfortText = (hours: DepartureSummary["discomfortHours"][DiscomfortKind]): string => {
+const discomfortText = (hours: DepartureSummary["discomfortHours"][DiscomfortKind], totalHours: number): string => {
   if (hours.high > 0) return `high ${formatDuration(hours.high)}`;
-  return hours.moderate > 0 ? `moderate ${formatDuration(hours.moderate)}` : "low";
+  if (hours.moderate > 0) return `moderate ${formatDuration(hours.moderate)}`;
+  return noneKnown(hours.unknown, totalHours) ? UNKNOWN_TEXT : "low";
 };
 
 const openBody = (cell: Extract<SurveyCell, { summary: DepartureSummary }>): AssessBody =>
   cell.start === null ? { routeId: cell.routeId, departures: [cell.departure] } : { routeId: cell.routeId, from: cell.start };
 
-const columnOf = (cell: SurveyCell, limits: Limits): CompareColumn => {
-  const name = cell.routeName ?? cell.routeId;
+const columnOf = (cell: SurveyCell, limits: Limits, names: Readonly<Record<string, string>>): CompareColumn => {
+  const name = cell.routeName ?? names[cell.routeId] ?? cell.routeId;
   if ("error" in cell) return { kind: "error", routeId: cell.routeId, name, error: cell.error };
   const checked = checkLimits(cell.summary, limits);
   return {
@@ -93,14 +101,19 @@ const columnOf = (cell: SurveyCell, limits: Limits): CompareColumn => {
     passage: passageCell(cell.summary),
     hazards: markedCell(hazardText(cell.summary), checked.hazards),
     discomfort: Object.fromEntries(
-      DISCOMFORT_KINDS.map((k) => [k, markedCell(discomfortText(cell.summary.discomfortHours[k]), checked.discomfort[k])]),
+      DISCOMFORT_KINDS.map((k) => [
+        k,
+        markedCell(discomfortText(cell.summary.discomfortHours[k], cell.summary.totalHours), checked.discomfort[k]),
+      ]),
     ) as Readonly<Record<DiscomfortKind, CompareCell>>,
     meets: checked.meets && cell.summary.complete,
     open: openBody(cell),
   };
 };
 
-export const compareColumns = (survey: Survey, limits: Limits): readonly CompareColumn[] => survey.cells.map((c) => columnOf(c, limits));
+/** `names` are the route names the app knows by id, for a route the server could no longer name. */
+export const compareColumns = (survey: Survey, limits: Limits, names: Readonly<Record<string, string>> = {}): readonly CompareColumn[] =>
+  survey.cells.map((c) => columnOf(c, limits, names));
 
 const hereParts = (first: SurveyCell | undefined, timeZone: string): readonly string[] =>
   first === undefined ? ["From here"] : ["From here", formatClock(first.departure, timeZone)];

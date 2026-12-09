@@ -3,7 +3,8 @@ import { summarizeDeparture, withTimeDifferences, type DepartureSummary } from "
 import { DEFAULT_LIMITS, type Limits } from "../../src/core/limits";
 import type { FixedStart } from "../../src/plugin/inputs";
 import type { Survey, SurveyCell } from "../../src/plugin/survey";
-import { compareColumns, compareHeading, initialTicked, surveyBody, toggleRoute, type CompareColumn } from "../../web/compare";
+import { compareColumns, compareHeading, initialTicked, MAX_ROUTES, surveyBody, toggleRoute, type CompareColumn } from "../../web/compare";
+import { MAX_SURVEY_ROUTES } from "../../src/plugin/survey";
 import { calm, rated, run, T0, TZ, type SegmentSpec } from "../helpers/web";
 import { hazard } from "../helpers/reports";
 
@@ -110,6 +111,26 @@ describe("compareColumns", () => {
     expect(cols[0]).toMatchObject({ error: "no forecast" });
   });
 
+  it("names an error column from the names the app knows when the server gives none", () => {
+    const ok = cellOf(summaryOf(hours(2, calm())), { routeId: "a" });
+    const gone: SurveyCell = { routeId: "b", routeName: null, departure: ok.departure, error: "gone" };
+    const unknown: SurveyCell = { routeId: "c", routeName: null, departure: ok.departure, error: "gone" };
+    const cols = compareColumns(surveyOf([gone, unknown, ok]), DEFAULT_LIMITS, { b: "Known route", a: "Ignored" });
+    expect(cols.map((c) => c.name)).toEqual(["Known route", "c", "Route one"]);
+  });
+
+  it("says unknown, not a level, for a row with no known hour", () => {
+    const col = only(cellOf(summaryOf(hours(4, "noForecast"))));
+    expect(col.discomfort.roll).toEqual({ text: "unknown", note: "unknown 4 h 00 min", verdict: "cantTell" });
+    expect(col.hazards).toEqual({ text: "unknown", note: "unknown 4 h 00 min", verdict: "cantTell" });
+  });
+
+  it("keeps naming the level where some hours are known", () => {
+    const col = only(cellOf(summaryOf([...hours(2, "noForecast"), calm()])));
+    expect(col.discomfort.roll.text).toBe("low");
+    expect(col.hazards.text).toBe("none");
+  });
+
   it("opens a here column from its start and an in-port column at its departure", () => {
     const start: FixedStart = {
       position: { lat: 47.6, lon: -122.4 },
@@ -157,5 +178,11 @@ describe("toggleRoute", () => {
   it("starts with the active route, if any", () => {
     expect(initialTicked("")).toEqual([]);
     expect(initialTicked("a")).toEqual(["a"]);
+  });
+});
+
+describe("MAX_ROUTES", () => {
+  it("matches the most routes the plugin surveys", () => {
+    expect(MAX_ROUTES).toBe(MAX_SURVEY_ROUTES);
   });
 });
