@@ -3,6 +3,7 @@
  * Every row is within, over, or can't tell (forecast gaps); over beats can't tell. No score, no ranking.
  */
 import type { DepartureSummary, SegmentHazard } from "./departure";
+import { HAZARD_ORDER, type HazardSeverity, type HazardKind } from "./hazards";
 import { DISCOMFORT_KINDS, LEVEL_RANK, type DiscomfortKind, type Level } from "./discomfort";
 import { runsBy } from "./runs";
 import { forecastCoverage, GAP_TEXT, segmentHazards, type SegmentReport } from "./report";
@@ -83,7 +84,9 @@ export type LimitRun =
       readonly status: "over";
       readonly startTime: string;
       readonly endTime: string;
+      /** The worst hazard of the run (highest magnitude, the first on a tie). */
       readonly hazard: SegmentHazard;
+      readonly segmentCount: number;
     }
   | {
       /** The safety checks could not run over this stretch (a forecast gap). */
@@ -123,18 +126,35 @@ const discomfortRuns = (segments: readonly SegmentReport[], kind: DiscomfortKind
     ];
   });
 
+/** A hazard kind's severity on a segment, or null: a segment has at most one hazard per kind. */
+const hazardOf = (s: SegmentReport, kind: HazardKind): SegmentHazard | undefined =>
+  segmentHazards(s)
+    .map((h): SegmentHazard => ({ ...h, segmentIndex: s.index, startTime: s.startTime }))
+    .find((h) => h.kind === kind);
+
+/** Consecutive segments with the same hazard kind and severity over the limit make one run, shown by its worst segment. */
 const hazardRuns = (segments: readonly SegmentReport[], limit: HazardLimit): readonly LimitRun[] =>
-  segments.flatMap((s) =>
-    segmentHazards(s)
-      .filter((h) => hazardIsOver(h, limit))
-      .map((h): LimitRun => ({
-        row: "hazard",
-        status: "over",
-        startTime: s.startTime,
-        endTime: s.endTime,
-        hazard: { ...h, segmentIndex: s.index, startTime: s.startTime },
-      })),
-  );
+  HAZARD_ORDER.flatMap((kind) => {
+    const key = (s: SegmentReport): HazardSeverity | null => {
+      const h = hazardOf(s, kind);
+      return h !== undefined && hazardIsOver(h, limit) ? h.severity : null;
+    };
+    return runsBy(segments, key).flatMap((r): readonly LimitRun[] => {
+      if (r.key === null) return [];
+      const hazards = r.items.flatMap((s) => hazardOf(s, kind) ?? []);
+      const worst = hazards.reduce((best, h) => (h.magnitude > best.magnitude ? h : best));
+      return [
+        {
+          row: "hazard",
+          status: "over",
+          startTime: (r.items[0] as SegmentReport).startTime,
+          endTime: (r.items[r.items.length - 1] as SegmentReport).endTime,
+          hazard: worst,
+          segmentCount: r.items.length,
+        },
+      ];
+    });
+  });
 
 /** One run per stretch of consecutive segments with the same forecast gap: the hazard checks could not be made there. */
 const hazardGapRuns = (segments: readonly SegmentReport[]): readonly LimitRun[] =>

@@ -36,10 +36,11 @@ export const combinedOnly = (hsM: number, option: Partial<SailedOption> = {}): A
   return assessOption({ ...input, conditions: { ...input.conditions, waves: null, combinedHsM: hsM } }, MODERATE, defaultSailPlanConfig());
 };
 
-export const hazard = (severity: Hazard["severity"], kind: Hazard["kind"] = "strongWind"): Hazard => ({
+export const hazard = (severity: Hazard["severity"], kind: Hazard["kind"] = "strongWind", magnitude = 1, reason = "r"): Hazard => ({
   kind,
   severity,
-  reason: "r",
+  reason,
+  magnitude,
 });
 
 /** An option with hand-set hazards and heel level, so the test does not depend on thresholds. */

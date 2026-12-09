@@ -2,7 +2,7 @@
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL } from "../src/core/discomfort";
 import { HAZARD_LABEL, SEVERITY_TITLE } from "../src/core/hazards";
 import type { SegmentReport } from "../src/core/report";
-import { limitRuns, type DiscomfortLimit, type HazardLimit, type Limits } from "../src/core/limits";
+import { limitRuns, type DiscomfortLimit, type HazardLimit, type LimitRun, type Limits } from "../src/core/limits";
 import { sentenceCase } from "./text";
 import { formatClock, type Departure } from "./view";
 
@@ -24,6 +24,13 @@ const weekday = (iso: string, timeZone: string): string =>
 
 const NOTHING_OVER = "Nothing over your limits.";
 
+const hazardLine = (r: Extract<LimitRun, { row: "hazard"; status: "over" }>, at: (iso: string) => string): string => {
+  const head = `${SEVERITY_TITLE[r.hazard.severity]}, ${HAZARD_LABEL[r.hazard.kind]}`;
+  return r.segmentCount === 1
+    ? `${at(r.startTime)} ${head}: ${r.hazard.reason}`
+    : `${at(r.startTime)}–${at(r.endTime)} ${head}, ${r.segmentCount} segments; worst: ${r.hazard.reason}`;
+};
+
 /** Each stretch over a limit or unknown, in time order; the weekday is added to a time on another day than the departure. */
 export function overLimitLines(d: Departure, limits: Limits, timeZone: string): readonly string[] {
   const departureDay = dateKey(d.summary.departure, timeZone);
@@ -31,9 +38,7 @@ export function overLimitLines(d: Departure, limits: Limits, timeZone: string): 
     `${dateKey(iso, timeZone) === departureDay ? "" : `${weekday(iso, timeZone)} `}${formatClock(iso, timeZone)}`;
   const lines = limitRuns(d.segments, limits).map((r) => {
     if (r.row === "hazard") {
-      return r.status === "unknown"
-        ? `${at(r.startTime)}–${at(r.endTime)} Safety checks unknown: ${r.reason}`
-        : `${at(r.startTime)} ${SEVERITY_TITLE[r.hazard.severity]}, ${HAZARD_LABEL[r.hazard.kind]}: ${r.hazard.reason}`;
+      return r.status === "unknown" ? `${at(r.startTime)}–${at(r.endTime)} Safety checks unknown: ${r.reason}` : hazardLine(r, at);
     }
     return `${at(r.startTime)}–${at(r.endTime)} ${sentenceCase(DISCOMFORT_LABEL[r.row])} ${r.status === "over" ? r.worst : "unknown"}: ${r.reason}`;
   });

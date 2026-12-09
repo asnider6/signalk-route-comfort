@@ -37,6 +37,12 @@ describe("overLimitLines", () => {
     expect(overLimitLines(d, DEFAULT_LIMITS, TZ)).toEqual(["18:00 Safety warning, strong wind: r"]);
   });
 
+  it("merges a run of hazard segments into one line with its worst reason", () => {
+    const hz = (m: number, reason: string) => rated({ hazards: [hazard("warning", "strongWind", m, reason)] });
+    const d = departureOf([calm(), calm(), calm(), calm(), calm(), calm(), hz(1, "mild"), hz(3, "worst"), hz(2, "other")]);
+    expect(overLimitLines(d, DEFAULT_LIMITS, TZ)).toEqual(["18:00–21:00 Safety warning, strong wind, 3 segments; worst: worst"]);
+  });
+
   it("says nothing is over when it is not", () => {
     expect(overLimitLines(departureOf([calm(), calm()]), DEFAULT_LIMITS, TZ)).toEqual(["Nothing over your limits."]);
   });

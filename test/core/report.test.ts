@@ -193,7 +193,13 @@ describe("scheduleSegments windPhrase", () => {
 });
 
 describe("scheduleSegments windHazard", () => {
-  const strong = { kind: "strongWind", severity: "warning", reason: "Wind 37 kn gusting 45 kn; hard on the rig", source: "s" } as const;
+  const strong = {
+    kind: "strongWind",
+    severity: "warning",
+    reason: "Wind 37 kn gusting 45 kn; hard on the rig",
+    magnitude: 1,
+    source: "s",
+  } as const;
 
   it("is set from a strong wind hazard on the other tack, and null without one", () => {
     const shown = rated({ tack: "port" });
@@ -214,7 +220,13 @@ describe("scheduleSegments windHazard", () => {
 
 describe("scheduleSegments flags", () => {
   const withSea = (o: AssessedOption, totalHsM: number): AssessedOption => ({ ...o, conditions: { ...o.conditions, totalHsM } });
-  const broaching = { kind: "broaching", severity: "caution", reason: "Following sea 2.1 m at 6.0 s; boat 7 kn", source: "s" } as const;
+  const broaching = {
+    kind: "broaching",
+    severity: "caution",
+    reason: "Following sea 2.1 m at 6.0 s; boat 7 kn",
+    magnitude: 1,
+    source: "s",
+  } as const;
 
   it("flags night, the worst sea and every hazard across both tacks, each with its numbers", () => {
     const shown = withSea(rated({ night: true, tack: "port", levels: { roll: "moderate" } }), 1.2);

@@ -439,6 +439,8 @@ describe("DiscomfortStrip sail lane", () => {
     expect(lane?.getAttribute("aria-label")).toBe("Sail by segment: segments 1–2 Full sail");
     expect(lane?.querySelector(".sail-0 title")?.textContent).toBe("Sail plan: Full sail");
     const items = [...container.querySelectorAll('.legend[aria-label="Sail steps"] li')].map((li) => li.textContent.trim());
+    expect(container.querySelector('.strip-scroll .legend[aria-label="Sail steps"]')).toBeNull();
+    expect(container.querySelector('figcaption .legend[aria-label="Sail steps"]')).not.toBeNull();
     expect(items).toEqual([
       "Full sail (plain)",
       "First reef (bottom line)",

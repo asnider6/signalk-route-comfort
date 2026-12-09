@@ -202,8 +202,17 @@ export function clockTicks(segments: readonly SegmentReport[], width: number, ti
     .map((ms) => ({ x: oneDp(((ms - t0) / span) * width), label: String(hourOf(ms, timeZone)).padStart(2, "0") }));
 }
 
-/** 24 hours fill the view; a longer passage is wider and scrolls. */
-export const stripWidth = (totalHours: number): number => STRIP_WIDTH * Math.max(1, totalHours / 24);
+/** The least width, in px, that 24 hours get, so ticks stay legible and a narrow screen scrolls. */
+export const MIN_DAY_PX = 320;
+
+/**
+ * CSS width of the strip: 24 hours fill the scroller beside the label column, but never less than MIN_DAY_PX per 24 hours;
+ * a longer passage is proportionally wider and scrolls.
+ */
+export const stripWidthCss = (totalHours: number, labelRoom: string): string => {
+  const days = Math.max(1, totalHours / 24);
+  return `max(calc((100% - ${labelRoom}) * ${days} + ${labelRoom}), calc(${MIN_DAY_PX * days}px + ${labelRoom}))`;
+};
 
 const HOUR_MS = 3_600_000;
 

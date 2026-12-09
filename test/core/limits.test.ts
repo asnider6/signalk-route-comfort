@@ -81,6 +81,31 @@ describe("checkLimits", () => {
   });
 });
 
+describe("limitRuns hazard merging", () => {
+  const hz = (i: number, severity: "warning" | "caution", magnitude: number, reason: string) =>
+    segment(i, { options: [rated({ hazards: [hazard(severity, "strongWind", magnitude, reason)] })] });
+  const hazardRuns = (segs: ReturnType<typeof segment>[], limits = limitsOf()) => limitRuns(segs, limits).filter((r) => r.row === "hazard");
+
+  it("consecutive segments of one kind and severity make one run, shown by its worst segment", () => {
+    const runs = hazardRuns([hz(0, "warning", 10, "a"), hz(1, "warning", 14, "b"), hz(2, "warning", 12, "c")]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ segmentCount: 3, hazard: { reason: "b", segmentIndex: 1 } });
+  });
+
+  it("the first segment wins a tie", () => {
+    const runs = hazardRuns([hz(0, "warning", 10, "a"), hz(1, "warning", 10, "b")]);
+    expect(runs[0]).toMatchObject({ hazard: { reason: "a" } });
+  });
+
+  it("a segment without the hazard splits the run", () => {
+    expect(hazardRuns([hz(0, "warning", 1, "a"), segment(1), hz(2, "warning", 1, "c")])).toHaveLength(2);
+  });
+
+  it("a warning and a caution stay apart", () => {
+    expect(hazardRuns([hz(0, "warning", 1, "a"), hz(1, "caution", 1, "b")], limitsOf({}, "none"))).toHaveLength(2);
+  });
+});
+
 describe("limitRuns", () => {
   const low = limitsOf({ heel: "low" });
 

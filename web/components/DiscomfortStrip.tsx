@@ -1,5 +1,5 @@
 import type { Limits } from "../../src/core/limits";
-import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripHours, stripWidth } from "../chart";
+import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripHours, stripWidthCss } from "../chart";
 import { overCells } from "../limitsView";
 import type { Departure } from "../view";
 
@@ -58,7 +58,7 @@ export function DiscomfortStrip({ departure, limits, timeZone }: DiscomfortStrip
   return (
     <figure class="strip" aria-label="Discomfort over time">
       <div class="strip-scroll">
-        <div class="strip-inner" style={{ width: `calc(${stripWidth(totalHours)}px + ${LABEL_ROOM})` }}>
+        <div class="strip-inner" style={{ width: stripWidthCss(totalHours, LABEL_ROOM) }}>
           <svg width="0" height="0" aria-hidden="true" focusable="false" class="defs">
             <defs>
               <pattern id="hatch-unknown" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -140,18 +140,6 @@ export function DiscomfortStrip({ departure, limits, timeZone }: DiscomfortStrip
               ))}
             </svg>
           </div>
-          <ul class="legend" aria-label="Sail steps">
-            {/* Keyed by position: steps past the sixth reuse a class. */}
-            {sail.steps.map((s, i) => (
-              <li key={i} class={s.className}>
-                <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? "solid"})
-              </li>
-            ))}
-            <li class="sail-motoring">
-              <span class="swatch" aria-hidden="true" /> motoring (empty)
-            </li>
-            {sail.steps.length > SAIL_PATTERN_COUNT && <li class="legend-note">Patterns repeat past the sixth step.</li>}
-          </ul>
           <div class="lane-row">
             <span class="lane-label">Hazards</span>
             <svg class="hazard-lane" role="img" aria-label={hazardSummary}>
@@ -185,6 +173,18 @@ export function DiscomfortStrip({ departure, limits, timeZone }: DiscomfortStrip
               <span class="swatch" aria-hidden="true" /> {text}
             </li>
           ))}
+        </ul>
+        <ul class="legend" aria-label="Sail steps">
+          {/* Keyed by position: steps past the sixth reuse a class. */}
+          {sail.steps.map((s, i) => (
+            <li key={i} class={s.className}>
+              <span class="swatch" aria-hidden="true" /> {s.name} ({SAIL_PATTERN[s.className] ?? "solid"})
+            </li>
+          ))}
+          <li class="sail-motoring">
+            <span class="swatch" aria-hidden="true" /> motoring (empty)
+          </li>
+          {sail.steps.length > SAIL_PATTERN_COUNT && <li class="legend-note">Patterns repeat past the sixth step.</li>}
         </ul>
         Discomfort by kind over the passage. Crosshatch means unknown, in the hazard lane too. A tick marks a safety hazard. An outline
         marks a stretch over your limits.

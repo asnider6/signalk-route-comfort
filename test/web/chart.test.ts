@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
-import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripWidth } from "../../web/chart";
+import { clockTicks, discomfortLanes, sailLane, stripWidthCss } from "../../web/chart";
 import type { Departure } from "../../web/view";
 import { hazard } from "../helpers/reports";
 import { assessmentOf, calm, rated, run, T0, TZ } from "../helpers/web";
@@ -174,9 +174,11 @@ describe("clockTicks", () => {
   });
 });
 
-describe("stripWidth", () => {
-  it("fills the view for a day or less and scrolls beyond", () => {
-    expect(stripWidth(12)).toBe(STRIP_WIDTH);
-    expect(stripWidth(48)).toBe(2 * STRIP_WIDTH);
+describe("stripWidthCss", () => {
+  const css = (days: number, px: number): string => `max(calc((100% - 7.5rem) * ${days} + 7.5rem), calc(${px}px + 7.5rem))`;
+  it("fills the view for 24 hours or less, and scales with a longer passage", () => {
+    expect(stripWidthCss(12, "7.5rem")).toBe(css(1, 320));
+    expect(stripWidthCss(24, "7.5rem")).toBe(css(1, 320));
+    expect(stripWidthCss(48, "7.5rem")).toBe(css(2, 640));
   });
 });
