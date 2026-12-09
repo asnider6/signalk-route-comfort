@@ -174,14 +174,26 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     week.clear();
   };
 
-  /** Assess one route as the request says; a result under a comparison leaves the comparison in place. */
-  const runAssess = (body: AssessBody, openedId: string | null = null): Promise<void> =>
+  /**
+   * Assess one route as the request says; a result under a comparison leaves the comparison in place. Resolves to whether it
+   * succeeded. With `keepOnFailure`, a failed run puts the earlier result back instead of leaving none.
+   */
+  const runAssess = (body: AssessBody, openedId: string | null = null, keepOnFailure = false): Promise<boolean> =>
     runner.run(async () => {
+      const before = { result, selected, tacks, openedRouteId };
       setOpenedRouteId(null);
       setResult(null);
       setSelected(null);
       setTacks({});
-      const a = await api.assess(body);
+      const a = await api.assess(body).catch((e: unknown) => {
+        if (keepOnFailure) {
+          setResult(before.result);
+          setSelected(before.selected);
+          setTacks(before.tacks);
+          setOpenedRouteId(before.openedRouteId);
+        }
+        throw e;
+      });
       setResultFromHere(body.from !== undefined);
       setResult(a);
       setOpenedRouteId(openedId);
@@ -198,14 +210,15 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     speedMps,
     timeZone,
     nowMs,
-    runAssess: (body) => runAssess(body),
+    runAssess: (body) => runAssess(body, null, true),
     clearResult: () => clearResult(),
   });
 
-  const run = (): Promise<void> =>
-    runAssess(
+  const run = async (): Promise<void> => {
+    await runAssess(
       assessBody({ mode, chosen: hereRoute, activeRouteId, planRouteId: routeId, departures: requestDepartures(inputs, timeZone) }),
     );
+  };
 
   const hasPosition = (here?.position ?? null) !== null;
 
@@ -376,7 +389,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
       {mode === "week" && week.survey !== null && week.grid !== null && (
         <>
           <h2>
-            {weekRoutes.find((r) => r.id === week.routeId)?.name ?? week.routeId} · forecast run {runText(week.survey.forecast.runTime)}
+            {weekRoutes.find((r) => r.id === week.surveyedRouteId)?.name ?? week.surveyedRouteId} · forecast run{" "}
+            {runText(week.survey.forecast.runTime)}
           </h2>
           <WeekGrid
             grid={week.grid}

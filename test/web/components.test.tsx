@@ -948,6 +948,26 @@ describe("Week ahead", () => {
     expect(screen.getByRole("table", { name: "Week ahead" })).toBeTruthy();
   });
 
+  it("keeps the earlier cards and pressed buttons when opening another departure fails", async () => {
+    const f = setup();
+    let n = 0;
+    const api: Api = { ...f.api, assess: (b) => (++n === 2 ? Promise.reject(new Error("Boom")) : f.api.assess(b)) };
+    await open(api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.click(hourButtons()[1] as HTMLElement);
+    expect((await screen.findByRole("alert")).textContent).toContain("Boom");
+    expect(screen.getByRole("list", { name: "Departures" })).toBeTruthy();
+    expect(hourButtons().map((b) => b.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      ...hourButtons()
+        .slice(2)
+        .map(() => "false"),
+    ]);
+  });
+
   it("sends nothing when the passage is longer than the forecast", async () => {
     const f = setup({ listRoutes: () => Promise.resolve(SHORT.map((r) => ({ ...r, lengthM: 5_000_000_000 }))) });
     await open(f.api);

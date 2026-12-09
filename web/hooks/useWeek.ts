@@ -11,6 +11,8 @@ export interface WeekState {
   setRouteId(id: string): void;
   readonly plan: WeekPlan;
   readonly survey: Survey | null;
+  /** The route the survey was made for; null before a survey. */
+  readonly surveyedRouteId: string | null;
   /** From the survey and the limits; null before a survey. */
   readonly grid: WeekGrid | null;
   /** Opened departures, in time order. */
@@ -29,21 +31,24 @@ export function useWeek(o: {
   readonly speedMps: number | null;
   readonly timeZone: string;
   readonly nowMs: number;
-  readonly runAssess: (body: AssessBody) => Promise<void>;
+  /** Resolves to whether the assessment succeeded; a failure leaves the earlier result showing. */
+  readonly runAssess: (body: AssessBody) => Promise<boolean>;
   readonly clearResult: () => void;
 }): WeekState {
   const { api, runner, limits, routes, defaultRouteId, speedMps, timeZone, nowMs, runAssess, clearResult } = o;
   const [chosen, setChosen] = useState<string | null>(null);
-  const [survey, setSurvey] = useState<Survey | null>(null);
+  /** The survey with the route it was made for, which the default route may no longer be. */
+  const [surveyed, setSurveyed] = useState<{ readonly routeId: string; readonly survey: Survey } | null>(null);
   const [opened, setOpened] = useState<readonly string[]>([]);
 
   const routeId = chosen ?? defaultRouteId;
   const lengthM = routes.find((r) => r.id === routeId)?.lengthM ?? null;
   const plan = useMemo(() => weekPlan({ nowMs, timeZone, lengthM, speedMps }), [nowMs, timeZone, lengthM, speedMps]);
+  const survey = surveyed?.survey ?? null;
   const grid = useMemo(() => (survey === null ? null : weekGrid(survey, limits, timeZone)), [survey, limits, timeZone]);
 
   const clear = (): void => {
-    setSurvey(null);
+    setSurveyed(null);
     setOpened([]);
   };
 
@@ -56,18 +61,21 @@ export function useWeek(o: {
     },
     plan,
     survey,
+    surveyedRouteId: surveyed?.routeId ?? null,
     grid,
     opened,
-    run: () =>
-      runner.run(async () => {
-        setSurvey(await api.survey({ routeIds: [routeId], from: { departures: plan.departures } }));
-      }),
+    run: async () => {
+      await runner.run(async () => {
+        setSurveyed({ routeId, survey: await api.survey({ routeIds: [routeId], from: { departures: plan.departures } }) });
+      });
+    },
     toggle: async (departureIso) => {
       const next = toggleOpened(opened, departureIso);
-      if (next === opened) return;
-      setOpened(next);
-      if (next.length === 0) clearResult();
-      else await runAssess(weekOpenBody(routeId, next));
+      if (next === opened || surveyed === null) return;
+      if (next.length === 0) {
+        setOpened(next);
+        clearResult();
+      } else if (await runAssess(weekOpenBody(surveyed.routeId, next))) setOpened(next);
     },
     clear,
   };
