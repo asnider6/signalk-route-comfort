@@ -71,3 +71,12 @@ export function assessRoute(points: LatLon[], departuresMs: number[], config: As
     }),
   };
 }
+
+/** One summary per departure, in the order given. No time differences: the caller sets them across whatever it compares. */
+export const routeSummaries = (
+  points: LatLon[],
+  departuresMs: number[],
+  config: AssessConfig,
+  lookup: ConditionsLookup,
+): readonly DepartureSummary[] =>
+  assessRoute(points, departuresMs, config, lookup).departures.map((d) => ({ ...d.summary, slowerThanFastestHours: null }));

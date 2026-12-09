@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assessRoute, type AssessConfig } from "../../src/core/assess";
+import { assessRoute, routeSummaries, type AssessConfig } from "../../src/core/assess";
 import type { BoatProfile } from "../../src/core/boat";
 import { DISCOMFORT_KINDS, LEVEL_RANK } from "../../src/core/discomfort";
 import { parsePolar } from "../../src/core/polar";
@@ -265,5 +265,19 @@ describe("design category envelope", () => {
 
   it("category A does not", () => {
     expect(envelope(PS37_PROFILE)).toHaveLength(0);
+  });
+});
+
+describe("Neah Bay to Newport, a survey", () => {
+  it("60 departures, summaries only, stay fast and small", () => {
+    const first = fixture.departuresMs[RECORDED_RUN] ?? Number.NaN;
+    const departures = Array.from({ length: 60 }, (_, i) => first + i * 3 * 3600_000);
+    const started = performance.now();
+    const summaries = routeSummaries([...fixture.routePoints], departures, configFor(PS37_PROFILE), fixture.lookupFor(RECORDED_RUN));
+    const elapsedMs = performance.now() - started;
+    const bytes = JSON.stringify(summaries).length;
+    expect(summaries.length).toBe(60);
+    expect(elapsedMs).toBeLessThan(2000);
+    expect(bytes).toBeLessThan(200_000);
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assessRoute, type AssessConfig } from "../../src/core/assess";
+import { assessRoute, routeSummaries, type AssessConfig } from "../../src/core/assess";
 import { parsePolar } from "../../src/core/polar";
 import { segmentMaxLengthM } from "../../src/core/segment";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
@@ -246,5 +246,20 @@ describe("assessRoute: the sail plan", () => {
     const d = assessRoute(route, [T0], config, noWaves).departures[0];
     expect(d?.sailPlan.unknown).toEqual([]);
     expect(d?.sailPlan.carried.every((c) => c !== null)).toBe(true);
+  });
+});
+
+describe("routeSummaries", () => {
+  const points = loadFixtureRoute("puget-sound");
+  const summaries = routeSummaries(points, departures, config, constant);
+
+  it("gives each departure's summary, as the full assessment does", () => {
+    const full = assessRoute(points, departures, config, constant).departures;
+    expect(summaries).toHaveLength(departures.length);
+    expect(summaries).toEqual(full.map((d) => ({ ...d.summary, slowerThanFastestHours: null })));
+  });
+
+  it("leaves the time difference for the caller to set", () => {
+    expect(summaries.map((s) => s.slowerThanFastestHours)).toEqual(departures.map(() => null));
   });
 });
