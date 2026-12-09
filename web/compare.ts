@@ -1,0 +1,122 @@
+/** The compare grid as data: one column per route (or departure), one cell per row, marked against the skipper's limits. Pure. */
+import { DISCOMFORT_KINDS, type DiscomfortKind } from "../src/core/discomfort";
+import type { DepartureSummary } from "../src/core/departure";
+import { checkLimits, type Limits } from "../src/core/limits";
+import type { Survey, SurveyCell } from "../src/plugin/survey";
+import type { AssessBody, SurveyBody } from "./api";
+import { runText } from "./fromHere";
+import { formatClock, formatDuration, formatTime } from "./view";
+
+export type CompareStart = "here" | { readonly departureIso: string };
+export type CellVerdict = "within" | "over" | "cantTell";
+
+export interface CompareCell {
+  readonly text: string;
+  /** "over your limit", "unknown 5 h 00 min", or null. */
+  readonly note: string | null;
+  /** Null on the passage row. */
+  readonly verdict: CellVerdict | null;
+}
+
+export type CompareColumn =
+  | {
+      readonly kind: "assessed";
+      readonly routeId: string;
+      readonly name: string;
+      readonly passage: CompareCell;
+      readonly hazards: CompareCell;
+      readonly discomfort: Readonly<Record<DiscomfortKind, CompareCell>>;
+      readonly meets: boolean;
+      /** The request that opens this column as a full assessment. */
+      readonly open: AssessBody;
+    }
+  | { readonly kind: "error"; readonly routeId: string; readonly name: string; readonly error: string };
+
+/** The most routes the plugin surveys at once. */
+const MAX_ROUTES = 8;
+const OVER_LIMIT = "over your limit";
+const MINUTE_HOURS = 1 / 60;
+
+export const surveyBody = (routeIds: readonly string[], start: CompareStart): SurveyBody => ({
+  routeIds,
+  from: start === "here" ? "here" : { departures: [start.departureIso] },
+});
+
+const slowerNote = (slower: number | null): string | null => {
+  if (slower === null) return "forecast incomplete";
+  return slower < MINUTE_HOURS ? null : `+${formatDuration(slower)}`;
+};
+
+const passageCell = (summary: DepartureSummary): CompareCell => ({
+  text: formatDuration(summary.totalHours),
+  note: slowerNote(summary.slowerThanFastestHours),
+  verdict: null,
+});
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const hazardText = (summary: DepartureSummary): string => {
+  const warnings = summary.hazards.filter((h) => h.severity === "warning").length;
+  const cautions = summary.hazards.length - warnings;
+  const parts = [...(warnings > 0 ? [plural(warnings, "warning")] : []), ...(cautions > 0 ? [plural(cautions, "caution")] : [])];
+  return parts.length === 0 ? "none" : parts.join(", ");
+};
+
+const verdictNote = (verdict: { readonly verdict: CellVerdict; readonly unknownHours?: number }): string | null => {
+  if (verdict.verdict === "over") return OVER_LIMIT;
+  return verdict.verdict === "cantTell" ? `unknown ${formatDuration(verdict.unknownHours ?? 0)}` : null;
+};
+
+const markedCell = (text: string, verdict: { readonly verdict: CellVerdict; readonly unknownHours?: number }): CompareCell => ({
+  text,
+  note: verdictNote(verdict),
+  verdict: verdict.verdict,
+});
+
+const discomfortText = (hours: DepartureSummary["discomfortHours"][DiscomfortKind]): string => {
+  if (hours.high > 0) return `high ${formatDuration(hours.high)}`;
+  return hours.moderate > 0 ? `moderate ${formatDuration(hours.moderate)}` : "low";
+};
+
+const openBody = (cell: Extract<SurveyCell, { summary: DepartureSummary }>): AssessBody =>
+  cell.start === null ? { routeId: cell.routeId, departures: [cell.departure] } : { routeId: cell.routeId, from: cell.start };
+
+const columnOf = (cell: SurveyCell, limits: Limits): CompareColumn => {
+  const name = cell.routeName ?? cell.routeId;
+  if ("error" in cell) return { kind: "error", routeId: cell.routeId, name, error: cell.error };
+  const checked = checkLimits(cell.summary, limits);
+  return {
+    kind: "assessed",
+    routeId: cell.routeId,
+    name,
+    passage: passageCell(cell.summary),
+    hazards: markedCell(hazardText(cell.summary), checked.hazards),
+    discomfort: Object.fromEntries(
+      DISCOMFORT_KINDS.map((k) => [k, markedCell(discomfortText(cell.summary.discomfortHours[k]), checked.discomfort[k])]),
+    ) as Readonly<Record<DiscomfortKind, CompareCell>>,
+    meets: checked.meets && cell.summary.complete,
+    open: openBody(cell),
+  };
+};
+
+export const compareColumns = (survey: Survey, limits: Limits): readonly CompareColumn[] => survey.cells.map((c) => columnOf(c, limits));
+
+const hereParts = (first: SurveyCell | undefined, timeZone: string): readonly string[] =>
+  first === undefined ? ["From here"] : ["From here", formatClock(first.departure, timeZone)];
+
+/** "From here · 06:10 · forecast run 2026-12-08 00:00 UTC", or "Departing Tue, Dec 8, 06:00 · forecast run …". */
+export const compareHeading = (survey: Survey, start: CompareStart, timeZone: string): string => {
+  const first = survey.cells[0];
+  const when = start === "here" ? hereParts(first, timeZone) : [`Departing ${formatTime(start.departureIso, timeZone)}`];
+  const run = `forecast run ${runText(survey.forecast.runTime)}`;
+  return [...when, run].join(" · ");
+};
+
+/** Tick or untick a route; ticking adds it at the end. Ticking a ninth does nothing. */
+export const toggleRoute = (ticked: readonly string[], id: string): readonly string[] => {
+  if (ticked.includes(id)) return ticked.filter((t) => t !== id);
+  return ticked.length >= MAX_ROUTES ? ticked : [...ticked, id];
+};
+
+/** The routes ticked at first: the active route, if there is one. */
+export const initialTicked = (activeRouteId: string): readonly string[] => (activeRouteId === "" ? [] : [activeRouteId]);

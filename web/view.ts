@@ -108,7 +108,7 @@ export function formatDuration(hours: number): string {
   return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, "0")} min`;
 }
 
-const formatTime = (iso: string, timeZone: string): string =>
+export const formatTime = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-US", {
     timeZone,
     weekday: "short",

@@ -109,3 +109,19 @@ describe("createApi from here", () => {
     expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/here");
   });
 });
+
+describe("survey", () => {
+  it("posts the request as JSON and returns the survey", async () => {
+    const survey = { forecast: {}, advisory: "", warnings: [], cells: [] };
+    const { fetch, calls } = fakeFetch(200, survey);
+    await expect(createApi(fetch).survey({ routeIds: ["a", "b"], from: "here" })).resolves.toEqual(survey);
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/survey");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ routeIds: ["a", "b"], from: "here" });
+  });
+
+  it("surfaces the server's reason for a 409", async () => {
+    const { fetch } = fakeFetch(409, { error: "The boat has no position yet" });
+    await expect(createApi(fetch).survey({ routeIds: ["a"], from: "here" })).rejects.toThrow("The boat has no position yet");
+  });
+});

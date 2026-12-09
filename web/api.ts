@@ -6,6 +6,7 @@ import type { Here } from "../src/plugin/here";
 import type { FixedStart } from "../src/plugin/service";
 import { SCHEMA_VERSION } from "../src/plugin/schemaVersion";
 import type { Assessment } from "../src/plugin/store";
+import type { Survey } from "../src/plugin/survey";
 
 export interface RouteChoice {
   readonly id: string;
@@ -21,6 +22,12 @@ export interface AssessBody {
   readonly departures?: readonly string[];
 }
 
+export interface SurveyBody {
+  readonly routeIds: readonly string[];
+  /** "here": the boat's position now, joined to each route; or departure times from each route's first point. */
+  readonly from: "here" | { readonly departures: readonly string[] };
+}
+
 /** What the plugin allows, so the page hides what is turned off. */
 export interface Capabilities {
   readonly chartDrawing: boolean;
@@ -29,6 +36,8 @@ export interface Capabilities {
 export interface Api {
   listRoutes(): Promise<readonly RouteChoice[]>;
   assess(body: AssessBody): Promise<Assessment>;
+  /** Several routes from one start, summaries only. */
+  survey(body: SurveyBody): Promise<Survey>;
   /** The boat's position and active route, as the plugin reads them now. */
   here(): Promise<Here>;
   getAssessment(id: string): Promise<Assessment>;
@@ -80,6 +89,13 @@ export function createApi(fetchFn: typeof fetch): Api {
         body: JSON.stringify(body),
       })) as { assessment: unknown } | null;
       return readable(res?.assessment);
+    },
+    async survey(body) {
+      return (await request(`${PLUGIN}/survey`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })) as Survey;
     },
     async here() {
       return (await request(`${PLUGIN}/here`)) as Here;
