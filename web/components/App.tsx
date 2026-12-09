@@ -4,11 +4,10 @@
  */
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Limits } from "../../src/core/limits";
-import type { Survey } from "../../src/plugin/survey";
 import type { Here } from "../../src/plugin/here";
 import type { Assessment } from "../../src/plugin/store";
 import type { Api, AssessBody, RouteChoice } from "../api";
-import { compareColumns, compareHeading, compareStart, initialTicked, surveyBody, toggleRoute, type CompareStart } from "../compare";
+import { compareHeading } from "../compare";
 import { assessBody, fromHereHeading, hereRouteChoices, type Mode } from "../fromHere";
 import { overLimitLines } from "../limitsView";
 import { loadLimits, saveLimits } from "../limitsStore";
@@ -18,13 +17,14 @@ import {
   boatSourcesLines,
   departureCards,
   estimatesBanner,
-  localInputToIso,
   requestDepartures,
   resultHeading,
   sailPlanView,
   segmentRows,
   type TackSelection,
 } from "../view";
+import { useCompare } from "../hooks/useCompare";
+import { useRunner } from "../hooks/useRunner";
 import { AdvisoryBanner } from "./AdvisoryBanner";
 import { CompareGrid } from "./CompareGrid";
 import { CompareRoutes } from "./CompareRoutes";
@@ -52,11 +52,6 @@ interface OnChart {
   readonly routeId: string;
 }
 
-interface Compared {
-  readonly survey: Survey;
-  readonly start: CompareStart;
-}
-
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function App({ api, nowMs, timeZone, storage }: AppProps) {
@@ -71,17 +66,13 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [hereRouteId, setHereRouteId] = useState("");
   /** Whether the shown result started from the boat's position. */
   const [resultFromHere, setResultFromHere] = useState(false);
-  /** The routes ticked to compare; until the skipper ticks one, the active route. */
-  const [tickedChoice, setTickedChoice] = useState<readonly string[] | null>(null);
-  const [startChoice, setStartChoice] = useState<"here" | "time">("here");
-  const [compareInput, setCompareInput] = useState(() => defaultDepartureInputs(nowMs, [0], timeZone)[0] ?? "");
-  const [compared, setCompared] = useState<Compared | null>(null);
   /** The compared route whose full assessment is shown. */
   const [openedRouteId, setOpenedRouteId] = useState<string | null>(null);
   const [limits, setLimits] = useState<Limits>(() => loadLimits(storage));
   const [inputs, setInputs] = useState(() => defaultDepartureInputs(nowMs, DEFAULT_OFFSETS_HOURS, timeZone));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const runner = useRunner();
+  const { busy, error } = runner;
+  const compare = useCompare({ api, runner, limits, routes, here, timeZone, nowMs });
   const [result, setResult] = useState<Assessment | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [tacks, setTacks] = useState<TackSelection>({});
@@ -140,7 +131,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
         setRouteId((current) => (current === "" ? (list[0]?.id ?? "") : current));
       },
       (e: unknown) => {
-        if (live) setError(message(e));
+        if (live) runner.setError(message(e));
       },
     );
     return () => {
@@ -153,7 +144,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     setResult(null);
     setSelected(null);
     setTacks({});
-    setCompared(null);
+    compare.clear();
     setOpenedRouteId(null);
   };
 
@@ -175,65 +166,32 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   };
 
   /** Assess one route as the request says; a result under a comparison leaves the comparison in place. */
-  const runAssess = async (body: AssessBody, openedId: string | null = null): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    setOpenedRouteId(null);
-    setResult(null);
-    setSelected(null);
-    setTacks({});
-    try {
+  const runAssess = (body: AssessBody, openedId: string | null = null): Promise<void> =>
+    runner.run(async () => {
+      setOpenedRouteId(null);
+      setResult(null);
+      setSelected(null);
+      setTacks({});
       const a = await api.assess(body);
       setResultFromHere(body.from !== undefined);
       setResult(a);
       setOpenedRouteId(openedId);
       setSelected(departureCards(a, timeZone)[0]?.departureIso ?? null);
-    } catch (e) {
-      setError(message(e));
-    }
-    setBusy(false);
-  };
+    });
 
   const run = (): Promise<void> =>
     runAssess(
       assessBody({ mode, chosen: hereRoute, activeRouteId, planRouteId: routeId, departures: requestDepartures(inputs, timeZone) }),
     );
 
-  const ticked = tickedChoice ?? initialTicked(activeRouteId);
   const hasPosition = (here?.position ?? null) !== null;
-  const start = compareStart({
-    hasPosition,
-    choice: startChoice,
-    departureIso: localInputToIso(compareInput, timeZone),
-  });
 
-  const runCompare = async (): Promise<void> => {
-    if (start === null) {
-      setError("Give a valid departure time.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
+  const runCompare = (): Promise<void> => {
     clearResult();
-    try {
-      setCompared({ survey: await api.survey(surveyBody(ticked, start)), start });
-    } catch (e) {
-      setError(message(e));
-    }
-    setBusy(false);
+    return compare.run();
   };
 
-  const columns = useMemo(
-    () =>
-      compared === null
-        ? []
-        : compareColumns(
-            compared.survey,
-            limits,
-            Object.fromEntries(hereRouteChoices(routes, here?.activeRoute ?? null).map((r) => [r.id, r.name])),
-          ),
-    [compared, limits, routes, here],
-  );
+  const { columns, compared } = compare;
   const openedName = columns.find((c) => c.routeId === openedRouteId)?.name;
 
   const select = (departureIso: string): void => {
@@ -245,7 +203,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
 
   const showOnChart = async (departureIso: string): Promise<void> => {
     if (result === null) return;
-    setError(null);
+    runner.setError(null);
     try {
       await api.showOnChart(result.id, departureIso);
       setOnChart({
@@ -254,19 +212,19 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
         routeId: result.routeId,
       });
     } catch (e) {
-      setError(message(e));
+      runner.setError(message(e));
     }
   };
 
   const clearChart = async (): Promise<void> => {
     if (result === null) return;
-    setError(null);
+    runner.setError(null);
     try {
       // What is on the chart may be from another route than the one now shown.
       await api.clearChart(onChart?.routeId ?? result.routeId);
       setOnChart(null);
     } catch (e) {
-      setError(message(e));
+      runner.setError(message(e));
     }
   };
 
@@ -347,15 +305,15 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
       {inputsShown && mode === "compare" && (
         <CompareRoutes
           routes={hereChoices}
-          ticked={ticked}
+          ticked={compare.ticked}
           hasPosition={hasPosition}
-          startChoice={startChoice}
-          departureInput={compareInput}
+          startChoice={compare.startChoice}
+          departureInput={compare.departureInput}
           timeZone={timeZone}
           busy={busy}
-          onToggle={(id) => setTickedChoice(toggleRoute(ticked, id))}
-          onStartChoice={setStartChoice}
-          onDepartureInput={setCompareInput}
+          onToggle={(id) => compare.toggle(id)}
+          onStartChoice={(c) => compare.setStartChoice(c)}
+          onDepartureInput={(v) => compare.setDepartureInput(v)}
           onRun={() => void runCompare()}
         />
       )}
