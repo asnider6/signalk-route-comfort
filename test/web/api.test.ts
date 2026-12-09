@@ -33,6 +33,29 @@ describe("createApi", () => {
     expect(calls[0]?.url).toBe("/signalk/v2/api/resources/routes");
   });
 
+  it("measures a route along its points, and leaves the length out without geometry", async () => {
+    const line = (coordinates: unknown) => ({ name: "r", feature: { geometry: { type: "LineString", coordinates } } });
+    const { fetch } = fakeFetch(200, {
+      a: line([
+        [-122.4, 47.6],
+        [-122.4, 47.7],
+      ]),
+      b: { name: "b", feature: {} },
+      c: line([[-122.4, 47.6]]),
+      d: line([
+        [-122.4, "x"],
+        [-122.4, 47.7],
+      ]),
+    });
+    const routes = await createApi(fetch).listRoutes();
+    const lengths = Object.fromEntries(routes.map((r) => [r.id, r.lengthM]));
+    expect(lengths.a).toBeCloseTo(11_119.5, -1);
+    expect(lengths.b).toBeUndefined();
+    expect(lengths.c).toBeUndefined();
+    expect(lengths.d).toBeUndefined();
+    expect("lengthM" in (routes.find((r) => r.id === "b") ?? {})).toBe(false);
+  });
+
   it("posts an assessment request as JSON and returns the assessment", async () => {
     const a = assessment();
     const { fetch, calls } = fakeFetch(200, { assessmentId: a.id, assessment: a });
@@ -69,8 +92,18 @@ describe("createApi", () => {
 
   it("reads what the plugin can do", async () => {
     const { fetch, calls } = fakeFetch(200, { chartDrawing: true });
-    await expect(createApi(fetch).capabilities()).resolves.toEqual({ chartDrawing: true });
+    await expect(createApi(fetch).capabilities()).resolves.toEqual({ chartDrawing: true, fallbackSpeedMps: null });
     expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/capabilities");
+  });
+
+  it("passes the fallback speed through when it is a number", async () => {
+    await expect(createApi(fakeFetch(200, { chartDrawing: false, fallbackSpeedMps: 2.5 }).fetch).capabilities()).resolves.toEqual({
+      chartDrawing: false,
+      fallbackSpeedMps: 2.5,
+    });
+    await expect(createApi(fakeFetch(200, { fallbackSpeedMps: "fast" }).fetch).capabilities()).resolves.toMatchObject({
+      fallbackSpeedMps: null,
+    });
   });
 
   it("puts a departure on the chart by POSTing it to the assessment", async () => {

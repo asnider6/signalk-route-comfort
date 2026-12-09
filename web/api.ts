@@ -2,6 +2,7 @@
  * The web app's only side effects: HTTP calls to the Signal K server and this plugin.
  * fetch is passed in, so the page and the tests share one implementation.
  */
+import { distanceM } from "../src/core/geo";
 import type { Here } from "../src/plugin/here";
 import type { FixedStart } from "../src/plugin/service";
 import { SCHEMA_VERSION } from "../src/plugin/schemaVersion";
@@ -11,6 +12,8 @@ import type { Survey } from "../src/plugin/survey";
 export interface RouteChoice {
   readonly id: string;
   readonly name: string;
+  /** Along the route's points, m; absent when the server gave no geometry. */
+  readonly lengthM?: number;
 }
 
 export interface AssessBody {
@@ -31,6 +34,8 @@ export interface SurveyBody {
 /** What the plugin allows, so the page hides what is turned off. */
 export interface Capabilities {
   readonly chartDrawing: boolean;
+  /** Null when the plugin did not say. */
+  readonly fallbackSpeedMps: number | null;
 }
 
 export interface Api {
@@ -57,6 +62,20 @@ const errorText = (body: unknown): string | undefined => {
   return typeof error === "string" && error !== "" ? error : undefined;
 };
 
+/** The length along a route's `[lon, lat]` points; undefined unless there are two or more valid points. */
+const lengthOf = (route: { feature?: { geometry?: { coordinates?: unknown } } }): number | undefined => {
+  const coordinates = route.feature?.geometry?.coordinates;
+  if (!Array.isArray(coordinates) || coordinates.length < 2) return undefined;
+  const points = (coordinates as readonly unknown[]).map((c) =>
+    Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number" && Number.isFinite(c[0]) && Number.isFinite(c[1])
+      ? { lon: c[0], lat: c[1] }
+      : null,
+  );
+  if (points.some((p) => p === null)) return undefined;
+  const valid = points.flatMap((p) => (p === null ? [] : [p]));
+  return valid.slice(1).reduce((sum, p, i) => sum + distanceM(valid[i] ?? p, p), 0);
+};
+
 const UNREADABLE = "This assessment was saved by an older version of the plugin and can't be shown. Run it again.";
 
 /** The assessment, if it is in the format this page reads; an older one is reported plainly rather than crashing the page. */
@@ -77,9 +96,15 @@ export function createApi(fetchFn: typeof fetch): Api {
 
   return {
     async listRoutes() {
-      const routes = (await request(ROUTES)) as Record<string, { name?: unknown }> | null;
+      const routes = (await request(ROUTES)) as Record<
+        string,
+        { name?: unknown; feature?: { geometry?: { coordinates?: unknown } } }
+      > | null;
       return Object.entries(routes ?? {})
-        .map(([id, r]) => ({ id, name: typeof r.name === "string" && r.name !== "" ? r.name : id }))
+        .map(([id, r]) => {
+          const lengthM = lengthOf(r);
+          return { id, name: typeof r.name === "string" && r.name !== "" ? r.name : id, ...(lengthM === undefined ? {} : { lengthM }) };
+        })
         .sort((x, y) => x.name.localeCompare(y.name));
     },
     async assess(body) {
@@ -104,8 +129,12 @@ export function createApi(fetchFn: typeof fetch): Api {
       return readable(await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`));
     },
     async capabilities() {
-      const body = (await request(`${PLUGIN}/capabilities`)) as { chartDrawing?: unknown } | null;
-      return { chartDrawing: body?.chartDrawing === true };
+      const body = (await request(`${PLUGIN}/capabilities`)) as { chartDrawing?: unknown; fallbackSpeedMps?: unknown } | null;
+      const speed = body?.fallbackSpeedMps;
+      return {
+        chartDrawing: body?.chartDrawing === true,
+        fallbackSpeedMps: typeof speed === "number" && Number.isFinite(speed) ? speed : null,
+      };
     },
     async showOnChart(assessmentId, departureIso) {
       await request(`${PLUGIN}/assessments/${encodeURIComponent(assessmentId)}/chart`, {

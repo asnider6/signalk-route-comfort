@@ -81,7 +81,8 @@ function fakeApi(over: Partial<Api> = {}, chartDrawing: boolean | Error = false)
     survey: () => Promise.reject(new Error("not used")),
     here: () => Promise.reject(new Error("not used")),
     getAssessment: () => Promise.reject(new Error("not used")),
-    capabilities: () => (chartDrawing instanceof Error ? Promise.reject(chartDrawing) : Promise.resolve({ chartDrawing })),
+    capabilities: () =>
+      chartDrawing instanceof Error ? Promise.reject(chartDrawing) : Promise.resolve({ chartDrawing, fallbackSpeedMps: null }),
     showOnChart: (id, departureIso) => {
       calls.show.push([id, departureIso]);
       return Promise.resolve();
@@ -842,5 +843,154 @@ describe("Compare routes", () => {
     await open(f.api);
     fireEvent.click(screen.getByRole("button", { name: "Compare" }));
     expect((await screen.findByRole("alert")).textContent).toBe("No position from the boat");
+  });
+});
+
+describe("Week ahead", () => {
+  const SPEED = 2.5722; // 5 kn
+  const caps = { capabilities: () => Promise.resolve({ chartDrawing: false, fallbackSpeedMps: SPEED }) };
+  const SHORT: RouteChoice[] = [
+    { id: "r1", name: "Shilshole to Neah Bay", lengthM: 50_000 },
+    { id: "r2", name: "Neah Bay to Newport", lengthM: 50_000 },
+  ];
+
+  const summaryOf = (spec: ReturnType<typeof rated>) =>
+    withTimeDifferences([summarizeDeparture(T0, run(T0, [spec, spec]))])[0] as DepartureSummary;
+
+  const setup = (over: Partial<Api> = {}, spec: ReturnType<typeof rated> = rated({})) => {
+    const bodies: SurveyBody[] = [];
+    const f = fakeApi({
+      listRoutes: () => Promise.resolve(SHORT),
+      here: () => Promise.resolve(HERE_ACTIVE),
+      ...caps,
+      survey: (b) => {
+        bodies.push(b);
+        const cells: SurveyCell[] = (b.from === "here" ? [] : b.from.departures).map((departure) => ({
+          routeId: b.routeIds[0] ?? "",
+          routeName: null,
+          departure,
+          start: null,
+          summary: summaryOf(spec),
+        }));
+        return Promise.resolve({
+          forecast: { provider: "p", models: [], runs: [], runTime: "2026-12-03T00:00:00.000Z", fetchedAt: "2026-12-03T14:00:00.000Z" },
+          advisory: "Week advisory.",
+          warnings: [],
+          cells,
+        });
+      },
+      ...over,
+    });
+    return { ...f, bodies };
+  };
+
+  const open = async (api: Api) => {
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    await screen.findByRole("button", { name: "Run from here" });
+    fireEvent.click(screen.getByRole("button", { name: "Week ahead" }));
+  };
+
+  const show = async () => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the week" }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Show the week" }));
+    return screen.findByRole("table", { name: "Week ahead" });
+  };
+
+  const hourButtons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^Open / });
+
+  it("shows the week for the chosen route", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    expect(f.bodies).toHaveLength(1);
+    expect(f.bodies[0]?.routeIds).toEqual(["r2"]);
+    const from = f.bodies[0]?.from;
+    expect(typeof from === "object" && from.departures.length).toBeGreaterThan(8);
+    expect(hourButtons().length).toBe(typeof from === "object" ? from.departures.length : -1);
+  });
+
+  it("re-marks when a limit changes, with no request", async () => {
+    const f = setup({}, rated({ levels: { roll: "high" } }));
+    await open(f.api);
+    const grid = await show();
+    const rollCell = () => within(grid).getByRole("rowheader", { name: "Rolling" }).nextElementSibling;
+    expect(rollCell()?.className).toContain("cell-over");
+    fireEvent.change(screen.getByLabelText("Rolling"), { target: { value: "any" } });
+    expect(rollCell()?.className).not.toContain("cell-over");
+    expect(f.bodies).toHaveLength(1);
+  });
+
+  it("opening two departures shows both cards, in time order", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    const [first, second] = hourButtons();
+    fireEvent.click(second as HTMLElement);
+    await waitFor(() => expect(f.calls.assess).toHaveLength(1));
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.click(first as HTMLElement);
+    await waitFor(() => expect(f.calls.assess).toHaveLength(2));
+    const both = f.calls.assess[1]?.departures ?? [];
+    expect(both).toHaveLength(2);
+    expect(Date.parse(both[0] ?? "")).toBeLessThan(Date.parse(both[1] ?? ""));
+    expect(f.calls.assess[1]?.routeId).toBe("r2");
+    await waitFor(() => expect(hourButtons().filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(2));
+  });
+
+  it("closing the last opened departure clears the result", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Departures" })).toBeNull());
+    expect(screen.getByRole("table", { name: "Week ahead" })).toBeTruthy();
+  });
+
+  it("sends nothing when the passage is longer than the forecast", async () => {
+    const f = setup({ listRoutes: () => Promise.resolve(SHORT.map((r) => ({ ...r, lengthM: 5_000_000_000 }))) });
+    await open(f.api);
+    await waitFor(() => expect(screen.getByText(/longer than the forecast reaches/)).toBeTruthy());
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the week" }).disabled).toBe(true);
+    expect(f.bodies).toHaveLength(0);
+  });
+
+  it("runs without a fallback speed", async () => {
+    const f = setup({ capabilities: () => Promise.reject(new Error("no")) });
+    await open(f.api);
+    await waitFor(() => expect(screen.getByText(/^Passage time unknown/)).toBeTruthy());
+    await show();
+    expect(f.bodies).toHaveLength(1);
+  });
+
+  it("changing route clears the grid and the opened cards", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.change(screen.getByLabelText("Route"), { target: { value: "r1" } });
+    expect(screen.queryByRole("table", { name: "Week ahead" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Departures" })).toBeNull();
+  });
+
+  it("changing mode clears the grid and the opened cards", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    fireEvent.click(hourButtons()[0] as HTMLElement);
+    await screen.findByRole("list", { name: "Departures" });
+    fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Week ahead" }));
+    expect(screen.queryByRole("table", { name: "Week ahead" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Departures" })).toBeNull();
+  });
+
+  it("labels each hour button with its day and time", async () => {
+    const f = setup();
+    await open(f.api);
+    await show();
+    expect(hourButtons()[0]?.getAttribute("aria-label")).toMatch(/^Open (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \d\d:00$/);
   });
 });

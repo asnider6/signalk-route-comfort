@@ -8,7 +8,7 @@ import type { Here } from "../../src/plugin/here";
 import type { Assessment } from "../../src/plugin/store";
 import type { Api, AssessBody, RouteChoice } from "../api";
 import { compareHeading } from "../compare";
-import { assessBody, fromHereHeading, hereRouteChoices, type Mode } from "../fromHere";
+import { assessBody, fromHereHeading, hereRouteChoices, runText, type Mode } from "../fromHere";
 import { overLimitLines } from "../limitsView";
 import { loadLimits, saveLimits } from "../limitsStore";
 import {
@@ -25,6 +25,7 @@ import {
 } from "../view";
 import { useCompare } from "../hooks/useCompare";
 import { message, useRunner } from "../hooks/useRunner";
+import { useWeek } from "../hooks/useWeek";
 import { AdvisoryBanner } from "./AdvisoryBanner";
 import { CompareGrid } from "./CompareGrid";
 import { CompareRoutes } from "./CompareRoutes";
@@ -36,6 +37,8 @@ import { OverLimits } from "./OverLimits";
 import { RoutePicker } from "./RoutePicker";
 import { SailPlanList } from "./SailPlanList";
 import { SegmentTable } from "./SegmentTable";
+import { WeekGrid } from "./WeekGrid";
+import { WeekPicker } from "./WeekPicker";
 
 export interface AppProps {
   readonly api: Api;
@@ -75,6 +78,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [tacks, setTacks] = useState<TackSelection>({});
   const [chartDrawing, setChartDrawing] = useState(false);
+  /** The speed the plugin assumes for a passage's length; null until known, or when it can't be read. */
+  const [speedMps, setSpeedMps] = useState<number | null>(null);
   /**
    * What was last drawn on the chart: the departure's label, and which assessment and route it came from. A new run
    * does not undraw it, so it is kept until the chart is cleared.
@@ -87,10 +92,14 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     let live = true;
     api.capabilities().then(
       (c) => {
-        if (live) setChartDrawing(c.chartDrawing);
+        if (!live) return;
+        setChartDrawing(c.chartDrawing);
+        setSpeedMps(c.fallbackSpeedMps);
       },
       () => {
-        if (live) setChartDrawing(false);
+        if (!live) return;
+        setChartDrawing(false);
+        setSpeedMps(null);
       },
     );
     return () => {
@@ -162,6 +171,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     setChosenMode(m);
     runner.setError(null);
     clearResult();
+    week.clear();
   };
 
   /** Assess one route as the request says; a result under a comparison leaves the comparison in place. */
@@ -177,6 +187,20 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
       setOpenedRouteId(openedId);
       setSelected(departureCards(a, timeZone)[0]?.departureIso ?? null);
     });
+
+  const weekRoutes = hereChoices;
+  const week = useWeek({
+    api,
+    runner,
+    limits,
+    routes: weekRoutes,
+    defaultRouteId: activeRouteId === "" ? routeId : activeRouteId,
+    speedMps,
+    timeZone,
+    nowMs,
+    runAssess: (body) => runAssess(body),
+    clearResult: () => clearResult(),
+  });
 
   const run = (): Promise<void> =>
     runAssess(
@@ -252,6 +276,9 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
         <button type="button" aria-pressed={mode === "compare"} onClick={() => chooseMode("compare")}>
           Compare routes
         </button>
+        <button type="button" aria-pressed={mode === "week"} onClick={() => chooseMode("week")}>
+          Week ahead
+        </button>
       </div>
       {!inputsShown && (
         <p class="hint" role="status">
@@ -316,6 +343,17 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           onRun={() => void runCompare()}
         />
       )}
+      {inputsShown && mode === "week" && (
+        <WeekPicker
+          routes={weekRoutes}
+          routeId={week.routeId}
+          planText={week.plan.text}
+          canRun={week.plan.departures.length > 0}
+          busy={busy}
+          onRouteChange={(id) => week.setRouteId(id)}
+          onRun={() => void week.run()}
+        />
+      )}
       <LimitsPanel limits={limits} onChange={changeLimits} />
       {error !== null && (
         <p role="alert" class="error">
@@ -335,9 +373,24 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           />
         </>
       )}
+      {mode === "week" && week.survey !== null && week.grid !== null && (
+        <>
+          <h2>
+            {weekRoutes.find((r) => r.id === week.routeId)?.name ?? week.routeId} · forecast run {runText(week.survey.forecast.runTime)}
+          </h2>
+          <WeekGrid
+            grid={week.grid}
+            advisory={week.survey.advisory}
+            warnings={week.survey.warnings}
+            opened={week.opened}
+            busy={busy}
+            onToggle={(iso) => void week.toggle(iso)}
+          />
+        </>
+      )}
       {result !== null && (
         <>
-          {openedName !== undefined && <p class="opened-route">{openedName}</p>}
+          {mode !== "week" && openedName !== undefined && <p class="opened-route">{openedName}</p>}
           <h2>
             {resultFromHere && departure !== undefined ? fromHereHeading(result, departure, timeZone) : resultHeading(result, timeZone)}
           </h2>
