@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS } from "../../src/core/limits";
-import { limitsLine, overLimitLines } from "../../web/limitsView";
+import { limitsLine, overCells, overLimitLines } from "../../web/limitsView";
 import { combinedOnly, hazard } from "../helpers/reports";
 import { assessmentOf, calm, rated, T0, TZ } from "../helpers/web";
 
@@ -59,5 +59,17 @@ describe("overLimitLines", () => {
     const lines = overLimitLines(d, DEFAULT_LIMITS, TZ);
     expect(lines).toContain("13:00–15:00 Safety checks unknown: Wave directions unknown (wind and height checks only)");
     expect(lines).not.toContain("Nothing over your limits.");
+  });
+});
+
+describe("overCells", () => {
+  it("lists the segments of each kind that sit in a run over the limit", () => {
+    const d = departureOf([calm(), rated({ levels: { roll: "high" } }), rated({ levels: { roll: "high" } }), calm()]);
+    expect([...overCells(d.segments, DEFAULT_LIMITS)].sort()).toEqual(["roll:1", "roll:2"]);
+  });
+
+  it("is empty when the limit is any, and leaves unknown stretches out", () => {
+    const d = departureOf([rated({ levels: { roll: "high" } }), "noForecast"]);
+    expect(overCells(d.segments, { ...DEFAULT_LIMITS, discomfort: { ...DEFAULT_LIMITS.discomfort, roll: "any" } }).size).toBe(0);
   });
 });

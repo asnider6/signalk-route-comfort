@@ -1,5 +1,6 @@
 /** The From here heading as text. Pure. */
 import { mToNm } from "../src/core/units";
+import type { AssessBody, RouteChoice } from "./api";
 import type { Assessment } from "../src/plugin/store";
 import { formatClock, type Departure } from "./view";
 
@@ -14,3 +15,27 @@ export const fromHereHeading = (a: Pick<Assessment, "forecast">, d: Departure, t
     `${mToNm(d.segments.reduce((sum, s) => sum + s.distanceM, 0)).toFixed(1)} nm to go`,
     `forecast run ${runText(a.forecast.runTime)}`,
   ].join(" · ");
+
+export type Mode = "here" | "plan";
+
+/** The request for the chosen mode. From here names a route only when it is not the active one. */
+export const assessBody = (o: {
+  readonly mode: Mode;
+  /** The route picked for From here. */
+  readonly chosen: string;
+  readonly activeRouteId: string;
+  readonly planRouteId: string;
+  readonly departures: readonly string[] | undefined;
+}): AssessBody =>
+  o.mode === "here"
+    ? { from: "here", ...(o.chosen === o.activeRouteId ? {} : { routeId: o.chosen }) }
+    : { routeId: o.planRouteId, ...(o.departures === undefined ? {} : { departures: o.departures }) };
+
+/** The routes to pick from; the active route is added by name when the list lacks it, so it is never an empty choice. */
+export const hereRouteChoices = (
+  routes: readonly RouteChoice[],
+  active: { readonly routeId: string; readonly name: string | null } | null,
+): readonly RouteChoice[] =>
+  active === null || routes.some((r) => r.id === active.routeId)
+    ? routes
+    : [{ id: active.routeId, name: active.name ?? active.routeId }, ...routes];

@@ -505,6 +505,40 @@ describe("From here", () => {
     expect(screen.getByRole("button", { name: "Run assessment" })).toBeTruthy();
   });
 
+  it("opens on Plan a departure when the boat cannot be read", async () => {
+    await open(fakeApi({ here: () => Promise.reject(new Error("no")) }).api);
+    expect(screen.getByRole("button", { name: "Plan a departure" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("waits for the boat before showing the inputs", async () => {
+    render(
+      <App
+        api={fakeApi({ here: () => new Promise<Here>(() => undefined) }).api}
+        nowMs={NOW}
+        timeZone={TZ}
+        storage={memoryStorage().storage}
+      />,
+    );
+    await screen.findByText("Reading the boat…");
+    expect(screen.queryByRole("button", { name: "Run assessment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run from here" })).toBeNull();
+  });
+
+  it("offers the active route by name when the route list lacks it, and sends no route for it", async () => {
+    const { api, calls } = fakeApi({
+      here: () =>
+        Promise.resolve({
+          ...HERE_ACTIVE,
+          activeRoute: { ...(HERE_ACTIVE.activeRoute as NonNullable<Here["activeRoute"]>), routeId: "gone", name: "Gone Route" },
+        }),
+    });
+    await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    await screen.findByRole("heading", { name: /^From here · / });
+    expect(screen.getByRole("option", { name: "Gone Route" })).toBeTruthy();
+    expect(calls.assess).toEqual([{ from: "here" }]);
+  });
+
   it("Run from here sends from: here", async () => {
     const { api, calls } = fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) });
     await open(api);

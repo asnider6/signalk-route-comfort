@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Limits } from "../../src/core/limits";
 import type { Here } from "../../src/plugin/here";
 import type { Assessment } from "../../src/plugin/store";
-import type { Api, AssessBody, RouteChoice } from "../api";
-import { fromHereHeading } from "../fromHere";
+import type { Api, RouteChoice } from "../api";
+import { assessBody, fromHereHeading, hereRouteChoices, type Mode } from "../fromHere";
 import { overLimitLines } from "../limitsView";
 import { loadLimits, saveLimits } from "../limitsStore";
 import {
@@ -41,8 +41,6 @@ export interface AppProps {
   readonly storage: Pick<Storage, "getItem" | "setItem">;
 }
 
-type Mode = "here" | "plan";
-
 interface OnChart {
   readonly label: string;
   readonly assessmentId: string;
@@ -55,6 +53,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [routes, setRoutes] = useState<readonly RouteChoice[]>([]);
   const [routeId, setRouteId] = useState("");
   const [here, setHere] = useState<Here | null>(null);
+  /** Whether the boat has been read yet; the mode-dependent inputs wait for it, so the opening mode is decided once. */
+  const [hereSettled, setHereSettled] = useState(false);
   /** The skipper's choice of mode; until one is made, From here when a route is active. */
   const [chosenMode, setChosenMode] = useState<Mode | null>(null);
   /** The route picked for From here when it is not the active one; "" means the active route. */
@@ -97,10 +97,14 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     let live = true;
     api.here().then(
       (h) => {
-        if (live) setHere(h);
+        if (!live) return;
+        setHere(h);
+        setHereSettled(true);
       },
       () => {
-        if (live) setHere(null);
+        if (!live) return;
+        setHere(null);
+        setHereSettled(true);
       },
     );
     return () => {
@@ -140,6 +144,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
 
   const activeRouteId = here?.activeRoute?.routeId ?? "";
   const mode: Mode = chosenMode ?? (activeRouteId === "" ? "plan" : "here");
+  const hereChoices = hereRouteChoices(routes, here?.activeRoute ?? null);
   const hereRoute = hereRouteId || activeRouteId || routeId;
 
   const chooseMode = (m: Mode): void => {
@@ -149,10 +154,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
 
   const run = async (): Promise<void> => {
     const departures = requestDepartures(inputs, timeZone);
-    const body: AssessBody =
-      mode === "here"
-        ? { from: "here", ...(hereRoute === activeRouteId ? {} : { routeId: hereRoute }) }
-        : { routeId, ...(departures === undefined ? {} : { departures }) };
+    const body = assessBody({ mode, chosen: hereRoute, activeRouteId, planRouteId: routeId, departures });
     setBusy(true);
     setError(null);
     clearResult();
@@ -224,7 +226,12 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           Plan a departure
         </button>
       </div>
-      {mode === "plan" ? (
+      {!hereSettled && (
+        <p class="hint" role="status">
+          Reading the boat…
+        </p>
+      )}
+      {hereSettled && mode === "plan" && (
         <RoutePicker
           routes={routes}
           routeId={routeId}
@@ -235,7 +242,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           onInputsChange={setInputs}
           onRun={() => void run()}
         />
-      ) : (
+      )}
+      {hereSettled && mode === "here" && (
         <form
           class="picker"
           aria-label="From here"
@@ -254,7 +262,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
                 clearResult();
               }}
             >
-              {routes.map((r) => (
+              {hereChoices.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>

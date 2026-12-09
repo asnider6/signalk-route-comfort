@@ -204,3 +204,11 @@ export function clockTicks(segments: readonly SegmentReport[], width: number, ti
 
 /** 24 hours fill the view; a longer passage is wider and scrolls. */
 export const stripWidth = (totalHours: number): number => STRIP_WIDTH * Math.max(1, totalHours / 24);
+
+const HOUR_MS = 3_600_000;
+
+/** Hours from the first segment's start to the last one's end; 0 with no segments. */
+export const stripHours = (segments: readonly SegmentReport[]): number =>
+  segments.length === 0
+    ? 0
+    : (Math.max(...segments.map((s) => Date.parse(s.endTime))) - Math.min(...segments.map((s) => Date.parse(s.startTime)))) / HOUR_MS;

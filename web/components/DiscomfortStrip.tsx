@@ -1,5 +1,6 @@
-import { limitRuns, type Limits } from "../../src/core/limits";
-import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripWidth } from "../chart";
+import type { Limits } from "../../src/core/limits";
+import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripHours, stripWidth } from "../chart";
+import { overCells } from "../limitsView";
 import type { Departure } from "../view";
 
 export interface DiscomfortStripProps {
@@ -9,7 +10,6 @@ export interface DiscomfortStripProps {
   readonly timeZone: string;
 }
 
-const HOUR_MS = 3_600_000;
 /** Room for the lane labels beside the lanes. */
 const LABEL_ROOM = "7.5rem";
 
@@ -53,25 +53,12 @@ export function DiscomfortStrip({ departure, limits, timeZone }: DiscomfortStrip
   const { lanes, hazards, gaps, hazardSummary } = discomfortLanes(departure.segments, WIDTH);
   const sail = sailLane(departure, WIDTH);
   const ticks = clockTicks(departure.segments, WIDTH, timeZone);
-  const starts = departure.segments.map((s) => Date.parse(s.startTime));
-  const totalHours = (Math.max(...departure.segments.map((s) => Date.parse(s.endTime))) - Math.min(...starts)) / HOUR_MS;
-  const overRuns = limitRuns(departure.segments, limits).filter((r) => r.status === "over");
-  const isOver = (kind: string, segmentIndex: number): boolean => {
-    const s = departure.segments[segmentIndex];
-    return (
-      s !== undefined &&
-      overRuns.some(
-        (r) => r.row === kind && Date.parse(s.startTime) < Date.parse(r.endTime) && Date.parse(s.endTime) > Date.parse(r.startTime),
-      )
-    );
-  };
+  const totalHours = stripHours(departure.segments);
+  const over = overCells(departure.segments, limits);
   return (
     <figure class="strip" aria-label="Discomfort over time">
       <div class="strip-scroll">
-        <div
-          class="strip-inner"
-          style={{ width: `calc(${Number.isFinite(totalHours) ? stripWidth(totalHours) : WIDTH}px + ${LABEL_ROOM})` }}
-        >
+        <div class="strip-inner" style={{ width: `calc(${stripWidth(totalHours)}px + ${LABEL_ROOM})` }}>
           <svg width="0" height="0" aria-hidden="true" focusable="false" class="defs">
             <defs>
               <pattern id="hatch-unknown" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -109,7 +96,7 @@ export function DiscomfortStrip({ departure, limits, timeZone }: DiscomfortStrip
               <span class="lane-label">{lane.label}</span>
               <svg class="lane" data-kind={lane.kind} role="img" aria-label={lane.summary}>
                 {lane.cells.map((c, i) => (
-                  <g key={i} class={`level-${c.level}${isOver(lane.kind, i) ? " over-limit" : ""}`}>
+                  <g key={i} class={`level-${c.level}${over.has(`${lane.kind}:${i}`) ? " over-limit" : ""}`}>
                     <rect class="cell" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />
                     {c.level === "low" && <rect class="cell-low" x={pct(c.x)} y={0} width={pct(c.width)} height={LOW_MARK_HEIGHT} />}
                     {c.level === "moderate" && <rect class="cell-moderate" x={pct(c.x)} y={0} width={pct(c.width)} height={FULL} />}

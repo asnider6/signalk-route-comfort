@@ -1,6 +1,7 @@
 /** The skipper's limits and what a departure runs over, as the page's text. Pure. */
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL } from "../src/core/discomfort";
 import { HAZARD_LABEL, SEVERITY_TITLE } from "../src/core/hazards";
+import type { SegmentReport } from "../src/core/report";
 import { limitRuns, type DiscomfortLimit, type HazardLimit, type Limits } from "../src/core/limits";
 import { sentenceCase } from "./text";
 import { formatClock, type Departure } from "./view";
@@ -38,3 +39,15 @@ export function overLimitLines(d: Departure, limits: Limits, timeZone: string): 
   });
   return lines.length === 0 ? [NOTHING_OVER] : lines;
 }
+
+/** "kind:segmentIndex" for each segment that lies in a run over a limit (unknown stretches are not over). */
+export const overCells = (segments: readonly SegmentReport[], limits: Limits): ReadonlySet<string> =>
+  new Set(
+    limitRuns(segments, limits)
+      .filter((r) => r.status === "over")
+      .flatMap((r) =>
+        segments
+          .filter((s) => Date.parse(s.startTime) < Date.parse(r.endTime) && Date.parse(s.endTime) > Date.parse(r.startTime))
+          .map((s) => `${r.row}:${s.index}`),
+      ),
+  );
