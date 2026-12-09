@@ -24,7 +24,7 @@ import {
   type TackSelection,
 } from "../view";
 import { useCompare } from "../hooks/useCompare";
-import { useRunner } from "../hooks/useRunner";
+import { message, useRunner } from "../hooks/useRunner";
 import { AdvisoryBanner } from "./AdvisoryBanner";
 import { CompareGrid } from "./CompareGrid";
 import { CompareRoutes } from "./CompareRoutes";
@@ -51,8 +51,6 @@ interface OnChart {
   readonly assessmentId: string;
   readonly routeId: string;
 }
-
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [routes, setRoutes] = useState<readonly RouteChoice[]>([]);
@@ -188,7 +186,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const hasPosition = (here?.position ?? null) !== null;
 
   const runCompare = (): Promise<void> => {
-    clearResult();
+    if (compare.canRun) clearResult();
     return compare.run();
   };
 

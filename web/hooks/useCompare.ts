@@ -18,6 +18,8 @@ export interface CompareState {
   setDepartureInput(value: string): void;
   readonly compared: { readonly survey: Survey; readonly start: CompareStart } | null;
   readonly columns: readonly CompareColumn[];
+  /** Whether the start is valid, so run() will make a request. */
+  readonly canRun: boolean;
   run(): Promise<void>;
   clear(): void;
 }
@@ -78,6 +80,7 @@ export function useCompare(o: {
     setDepartureInput,
     compared,
     columns,
+    canRun: start !== null,
     run,
     clear: () => {
       setCompared(null);

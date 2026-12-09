@@ -9,7 +9,7 @@ export interface Runner {
   run(work: () => Promise<void>): Promise<void>;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function useRunner(): Runner {
   const [busy, setBusy] = useState(false);

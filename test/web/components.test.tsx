@@ -722,6 +722,19 @@ describe("Compare routes", () => {
     expect(boxes.filter((b) => b.disabled).map((b) => b.parentElement?.textContent.trim())).toEqual(["Nine 8"]);
   });
 
+  it("keeps the comparison on screen when the departure time is invalid", async () => {
+    const f = setup();
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await screen.findByRole("table", { name: "Route comparison" });
+    fireEvent.click(screen.getByRole("radio", { name: "Depart at" }));
+    fireEvent.input(screen.getByLabelText(`Departure (${TZ})`), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Give a valid departure time.");
+    expect(screen.getByRole("table", { name: "Route comparison" })).toBeTruthy();
+    expect(f.bodies).toHaveLength(1);
+  });
+
   it("re-marks the grid when a limit changes, with no request", async () => {
     const f = setup({
       survey: () => Promise.resolve(surveyOf([cell("r2", "Neah Bay to Newport", rated({ levels: { roll: "high" } }))])),
