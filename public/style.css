@@ -670,3 +670,45 @@ tr.has-hazard td:first-child {
 .over-limits ul {
   margin: 0.25rem 0;
 }
+
+.compare-scroll {
+  overflow-x: auto;
+}
+
+.compare-grid {
+  border-collapse: collapse;
+}
+
+.compare-grid th,
+.compare-grid td {
+  border: 1px solid var(--muted);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare-grid tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+
+.cell-note {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Over one of the skipper's limits: the same heavy outline as the strip. */
+.compare-grid .cell-over {
+  outline: 3px solid var(--fg);
+  outline-offset: -3px;
+}
+
+/* Not known well enough to say: hatched, as the strip's unknown stretches are. */
+.compare-grid .cell-cant-tell {
+  background-image: repeating-linear-gradient(45deg, transparent 0 4px, var(--muted) 4px 5px);
+}
+
+.compare-grid .cell-error {
+  max-width: 16rem;
+}

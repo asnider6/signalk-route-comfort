@@ -16,7 +16,7 @@ export const fromHereHeading = (a: Pick<Assessment, "forecast">, d: Departure, t
     `forecast run ${runText(a.forecast.runTime)}`,
   ].join(" · ");
 
-export type Mode = "here" | "plan";
+export type Mode = "here" | "plan" | "compare";
 
 /** The request for the chosen mode. From here names a route only when it is not the active one. */
 export const assessBody = (o: {

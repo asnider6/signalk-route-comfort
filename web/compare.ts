@@ -1,10 +1,11 @@
 /** The compare grid as data: one column per route (or departure), one cell per row, marked against the skipper's limits. Pure. */
-import { DISCOMFORT_KINDS, type DiscomfortKind } from "../src/core/discomfort";
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind } from "../src/core/discomfort";
 import type { DepartureSummary } from "../src/core/departure";
 import { checkLimits, type Limits } from "../src/core/limits";
 import type { Survey, SurveyCell } from "../src/plugin/survey";
 import type { AssessBody, SurveyBody } from "./api";
 import { runText } from "./fromHere";
+import { sentenceCase } from "./text";
 import { formatClock, formatDuration, formatTime } from "./view";
 
 export type CompareStart = "here" | { readonly departureIso: string };
@@ -33,7 +34,7 @@ export type CompareColumn =
   | { readonly kind: "error"; readonly routeId: string; readonly name: string; readonly error: string };
 
 /** The most routes the plugin surveys at once. */
-const MAX_ROUTES = 8;
+export const MAX_ROUTES = 8;
 const OVER_LIMIT = "over your limit";
 const MINUTE_HOURS = 1 / 60;
 
@@ -120,3 +121,38 @@ export const toggleRoute = (ticked: readonly string[], id: string): readonly str
 
 /** The routes ticked at first: the active route, if there is one. */
 export const initialTicked = (activeRouteId: string): readonly string[] => (activeRouteId === "" ? [] : [activeRouteId]);
+
+/**
+ * Where the comparison starts: from the boat when it has a position and the skipper has not chosen a time,
+ * otherwise from the departure time given; null when that time is not a valid one.
+ */
+export const compareStart = (o: {
+  readonly hasPosition: boolean;
+  readonly choice: "here" | "time";
+  readonly departureIso: string | null;
+}): CompareStart | null => {
+  if (o.hasPosition && o.choice === "here") return "here";
+  return o.departureIso === null ? null : { departureIso: o.departureIso };
+};
+
+export const MEETS_TEXT = "✓ meets your limits";
+
+export interface CompareRow {
+  readonly label: string;
+  /** One per column, in column order; null where the column is an error that spans every row. */
+  readonly cells: readonly (CompareCell | null)[];
+}
+
+/** The grid's rows: passage, hazards, each discomfort kind, then whether the column meets every limit. */
+export const compareRows = (columns: readonly CompareColumn[]): readonly CompareRow[] => {
+  const row = (label: string, pick: (c: Extract<CompareColumn, { kind: "assessed" }>) => CompareCell): CompareRow => ({
+    label,
+    cells: columns.map((c) => (c.kind === "assessed" ? pick(c) : null)),
+  });
+  return [
+    row("Passage", (c) => c.passage),
+    row("Hazards", (c) => c.hazards),
+    ...DISCOMFORT_KINDS.map((k) => row(sentenceCase(DISCOMFORT_LABEL[k]), (c) => c.discomfort[k])),
+    row("Limits", (c) => ({ text: c.meets ? MEETS_TEXT : "", note: null, verdict: null })),
+  ];
+};

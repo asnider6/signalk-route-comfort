@@ -2,11 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveBoat } from "../../src/core/boat";
+import { summarizeDeparture, withTimeDifferences, type DepartureSummary } from "../../src/core/departure";
 import { DEFAULT_LIMITS, type Limits } from "../../src/core/limits";
 import type { Assessment } from "../../src/plugin/store";
 import type { Here } from "../../src/plugin/here";
-import type { Api, AssessBody, RouteChoice } from "../../web/api";
+import type { Survey, SurveyCell } from "../../src/plugin/survey";
+import type { Api, AssessBody, RouteChoice, SurveyBody } from "../../web/api";
 import { LIMITS_KEY } from "../../web/limitsStore";
+import { defaultDepartureInputs } from "../../web/view";
 import { App } from "../../web/components/App";
 import { DepartureCards } from "../../web/components/DepartureCards";
 import { DiscomfortStrip } from "../../web/components/DiscomfortStrip";
@@ -617,6 +620,141 @@ describe("From here", () => {
     });
     await open(api);
     fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("No position from the boat");
+  });
+});
+
+describe("Compare routes", () => {
+  const THREE: RouteChoice[] = [...ROUTES, { id: "a", name: "Route A" }];
+  const NINE: RouteChoice[] = Array.from({ length: 9 }, (_, i) => ({ id: `n${i}`, name: `Nine ${i}` }));
+  const here = (): Promise<Here> => Promise.resolve(HERE_ACTIVE);
+  const START = "2026-12-03T14:20:00.000Z";
+
+  const summaryOf = (spec: ReturnType<typeof rated>) =>
+    withTimeDifferences([summarizeDeparture(T0, run(T0, [spec, spec]))])[0] as DepartureSummary;
+
+  const cell = (routeId: string, name: string, spec: ReturnType<typeof rated>, startNull = false): SurveyCell => ({
+    routeId,
+    routeName: name,
+    departure: START,
+    start: startNull ? null : { position: { lat: 47.6, lon: -122.4 }, departure: START, routePointIndex: 0, reverse: false },
+    summary: summaryOf(spec),
+  });
+
+  const surveyOf = (cells: readonly SurveyCell[]): Survey => ({
+    forecast: { provider: "p", models: [], runs: [], runTime: "2026-12-03T00:00:00.000Z", fetchedAt: START },
+    advisory: "Survey advisory.",
+    warnings: [],
+    cells,
+  });
+
+  const setup = (over: Partial<Api> = {}, routes: RouteChoice[] = THREE) => {
+    const bodies: SurveyBody[] = [];
+    const f = fakeApi({
+      listRoutes: () => Promise.resolve(routes),
+      here,
+      survey: (b) => {
+        bodies.push(b);
+        return Promise.resolve(surveyOf([cell("r2", "Neah Bay to Newport", rated({}))]));
+      },
+      ...over,
+    });
+    return { ...f, bodies };
+  };
+
+  const open = async (api: Api, storage = memoryStorage()) => {
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={storage.storage} />);
+    await screen.findByRole("button", { name: "Run from here" });
+    fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
+    return storage;
+  };
+
+  it("is a third mode, with the active route ticked", async () => {
+    await open(setup().api);
+    expect(screen.getByRole("button", { name: "Compare routes" }).getAttribute("aria-pressed")).toBe("true");
+    const ticks = screen
+      .getAllByRole("checkbox")
+      .map((c) => [(c as HTMLInputElement).parentElement?.textContent.trim(), (c as HTMLInputElement).checked]);
+    expect(ticks).toEqual([
+      ["Shilshole to Neah Bay", false],
+      ["Neah Bay to Newport", true],
+      ["Route A", false],
+    ]);
+  });
+
+  it("offers From here only when the boat has a position", async () => {
+    const f = setup({ here: () => Promise.resolve({ position: null, activeRoute: null }) });
+    render(<App api={f.api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
+    fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
+    expect(screen.queryByRole("radio", { name: "From here" })).toBeNull();
+    const input = screen.getByLabelText<HTMLInputElement>(`Departure (${TZ})`);
+    expect(input.value).toBe(defaultDepartureInputs(NOW, [0], TZ)[0]);
+  });
+
+  it("sends the ticked routes in tick order", async () => {
+    const f = setup();
+    await open(f.api);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Shilshole to Neah Bay" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Route A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await screen.findByRole("table", { name: "Route comparison" });
+    expect(f.bodies).toEqual([{ routeIds: ["r2", "r1", "a"], from: "here" }]);
+  });
+
+  it("can't tick a ninth route", async () => {
+    const f = setup({ here: () => Promise.resolve({ position: null, activeRoute: null }) }, NINE);
+    render(<App api={f.api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    await screen.findByRole("option", { name: "Nine 0" });
+    fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
+    NINE.slice(0, 8).forEach((r) => fireEvent.click(screen.getByRole("checkbox", { name: r.name })));
+    const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes.filter((b) => b.disabled).map((b) => b.parentElement?.textContent.trim())).toEqual(["Nine 8"]);
+  });
+
+  it("re-marks the grid when a limit changes, with no request", async () => {
+    const f = setup({
+      survey: () => Promise.resolve(surveyOf([cell("r2", "Neah Bay to Newport", rated({ levels: { roll: "high" } }))])),
+    });
+    const calls = { n: 0 };
+    const api: Api = { ...f.api, survey: (b) => ((calls.n += 1), f.api.survey(b)) };
+    await open(api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await screen.findByRole("table", { name: "Route comparison" });
+    const rollCell = () => screen.getByRole("rowheader", { name: "Rolling" }).nextElementSibling;
+    expect(rollCell()?.className).toContain("cell-over");
+    fireEvent.change(screen.getByLabelText("Rolling"), { target: { value: "any" } });
+    expect(rollCell()?.className).not.toContain("cell-over");
+    expect(calls.n).toBe(1);
+  });
+
+  it("opens a from-here column by assessing from the cell's start", async () => {
+    const f = setup();
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open Neah Bay to Newport" }));
+    await screen.findByRole("list", { name: "Departures" });
+    expect(f.calls.assess).toEqual([
+      { routeId: "r2", from: { position: { lat: 47.6, lon: -122.4 }, departure: START, routePointIndex: 0, reverse: false } },
+    ]);
+    expect(screen.getAllByRole("heading", { level: 2 }).some((h) => h.textContent.startsWith("From here"))).toBe(true);
+    expect(screen.getByRole("table", { name: "Route comparison" })).toBeTruthy();
+  });
+
+  it("says why a column is an error", async () => {
+    const err: SurveyCell = { routeId: "r1", routeName: "Shilshole to Neah Bay", departure: START, error: "Route is too far away" };
+    const f = setup({ survey: () => Promise.resolve(surveyOf([err])) });
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const grid = await screen.findByRole("table", { name: "Route comparison" });
+    expect(within(grid).getByText("Route is too far away").className).toContain("cell-error");
+    expect(within(grid).queryByRole("button", { name: /Open/ })).toBeNull();
+  });
+
+  it("shows a survey error as an alert", async () => {
+    const f = setup({ survey: () => Promise.reject(new Error("No position from the boat")) });
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
     expect((await screen.findByRole("alert")).textContent).toBe("No position from the boat");
   });
 });

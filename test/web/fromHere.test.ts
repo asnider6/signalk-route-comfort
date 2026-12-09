@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { M_PER_NM } from "../../src/core/units";
 import { stripHours } from "../../web/chart";
-import { assessBody, fromHereHeading, hereRouteChoices } from "../../web/fromHere";
+import { assessBody, fromHereHeading, hereRouteChoices, type Mode } from "../../web/fromHere";
 import { calm, T0, TZ, assessmentOf } from "../helpers/web";
 
 const built = (runTime: string | null) => {
@@ -69,5 +69,12 @@ describe("stripHours", () => {
     const { d } = built(null);
     expect(stripHours(d.segments)).toBe(2);
     expect(stripHours([])).toBe(0);
+  });
+});
+
+describe("Mode", () => {
+  it("includes compare", () => {
+    const modes: readonly Mode[] = ["here", "plan", "compare"];
+    expect(modes).toHaveLength(3);
   });
 });
