@@ -1,4 +1,4 @@
-// On a reversed route the server counts pointIndex along the direction of travel, so nextPoint is coordinates[pointTotal - 1 - pointIndex].
+// Built from the signalk-server course API source: on a reversed route pointIndex counts along the direction of travel, so nextPoint is coordinates[pointTotal - 1 - pointIndex].
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CourseInfo } from "@signalk/server-api";
@@ -78,5 +78,46 @@ describe("readHere", () => {
   it("a course read that fails is no active route", async () => {
     const here = await readHere(selfPath(POSITION), () => Promise.reject(new Error("no course")));
     expect(here).toEqual({ position: { lat: 47.7, lon: -122.4 }, activeRoute: null });
+  });
+
+  it("a position that is not finite or not on the globe is no position", async () => {
+    const pos = (latitude: number, longitude: number) => selfPath({ "navigation.position": { value: { latitude, longitude } } });
+    expect((await readHere(pos(NaN, 2), noCourse)).position).toBeNull();
+    expect((await readHere(pos(1, Infinity), noCourse)).position).toBeNull();
+    expect((await readHere(pos(91, 2), noCourse)).position).toBeNull();
+    expect((await readHere(pos(1, -181), noCourse)).position).toBeNull();
+  });
+
+  it("a next point that is not finite is null, not a guess", async () => {
+    const base = course("active-route.json");
+    const withPoint = (latitude: number | null) => () =>
+      Promise.resolve({ ...base, nextPoint: { ...base.nextPoint, position: { latitude, longitude: -122.7 } } as never });
+    expect((await readHere(selfPath(POSITION), withPoint(NaN))).activeRoute?.nextPoint).toBeNull();
+    expect((await readHere(selfPath(POSITION), withPoint(null))).activeRoute?.nextPoint).toBeNull();
+  });
+
+  it("a course without reverse is not reversed", async () => {
+    const base = course("active-route.json");
+    const here = await readHere(selfPath(POSITION), () =>
+      Promise.resolve({
+        ...base,
+        activeRoute: { ...(base.activeRoute as NonNullable<CourseInfo["activeRoute"]>), reverse: undefined as never },
+      }),
+    );
+    expect(here.activeRoute?.reverse).toBe(false);
+  });
+
+  it("a course read that throws at once is no active route, and the position is kept", async () => {
+    const here = await readHere(selfPath(POSITION), () => {
+      throw new Error("getCourse is not a function");
+    });
+    expect(here).toEqual({ position: { lat: 47.7, lon: -122.4 }, activeRoute: null });
+  });
+
+  it("a position read that throws is no position", async () => {
+    const here = await readHere(() => {
+      throw new Error("no path");
+    }, noCourse);
+    expect(here.position).toBeNull();
   });
 });
