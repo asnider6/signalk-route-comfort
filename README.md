@@ -1,6 +1,6 @@
 # signalk-route-comfort
 
-A [Signal K](https://signalk.org) server plugin for planning a passage. It takes a route you drew in Freeboard-SK and the wind and wave forecasts, and says what conditions on board will be like on each stretch of it, for several departure times side by side. It explains why: which wave system, from which angle, how often it meets the boat, how steep it is. It keeps true safety hazards apart from discomfort, and it suggests when to reef.
+A [Signal K](https://signalk.org) server plugin for planning a passage. It takes a route you drew in Freeboard-SK and the wind and wave forecasts, and says what conditions on board will be like on each stretch of it, for several departure times side by side, or for every departure in the forecast week. It explains why: which wave system, from which angle, how often it meets the boat, how steep it is. It keeps true safety hazards apart from discomfort, and it suggests when to reef.
 
 > **Advisory only.** Results come from forecasts and from provisional rules of thumb. They don't guarantee conditions, and they don't replace a skipper's judgment. The plugin never steers, never sets a course and never talks to an autopilot.
 
@@ -22,6 +22,7 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 - [REST API](#rest-api)
 - [Development](#development)
 - [How this was built](#how-this-was-built)
+- [Issues](#issues)
 - [License](#license)
 
 ## What it does
@@ -155,7 +156,7 @@ The reef point calibrates the heel model; it doesn't decide when you reef. That 
 
 **Writes:**
 
-- Each assessment, as a `routeAssessments` resource. Route comparisons aren't stored.
+- Each assessment, as a `routeAssessments` resource. Route comparisons and the week ahead aren't stored.
 - Freeboard-SK `notes` and `regions`, only when chart drawing is allowed and you press **Show on chart**.
 
 **Never writes** the Course API (it only reads it), `navigation.course*` paths, or anything that controls an autopilot.
@@ -178,7 +179,7 @@ The advisory line on every assessment names each model and its run time, or says
 ## FAQ
 
 **Which departure is best?**
-The plugin doesn't say, on purpose. A short, rough passage and a long, gentle one aren't comparable on one scale, and only the skipper knows the crew and the boat. It lays the departures out in time order with the same readouts, so you can weigh them.
+The plugin doesn't say, on purpose. A short, rough passage and a long, gentle one aren't comparable on one scale, and only the skipper knows the crew and the boat. It lays the departures out in time order with the same readouts, so you can weigh them. In **Compare routes** and **Week ahead**, ✓ means only that a route or departure meets the limits you set; several can, and none is ranked above another.
 
 **Why does heel read high for hours?**
 Usually because the boat is close-hauled in 24 kn or more with the default reef point. Set your own reef point under **Sail plan (reefing)**; it's the input that matters most. If even your deepest step heels past your tolerance, the plan says so: the default steps have no storm sails yet.
