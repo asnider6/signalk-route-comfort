@@ -30,6 +30,7 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 - **Fetches forecasts** from [Open-Meteo](https://open-meteo.com/): wind, gusts, and the sea broken into wind sea and up to three swells, for the whole passage window.
 - **Describes every segment** in plain language: point of sail, wind, the wave systems that matter and where they hit the boat, the sail you'd carry and how far it heels.
 - **Separates safety from discomfort.** Safety hazards (caution or warning: breaking seas, broaching, heavy rolling, strong wind, outside the boat's design category) are reported apart from discomfort (seasickness, slamming, rolling, heel, confused sea), each by kind. There's no score and no "best departure"; they are never added together.
+- **Starts from where you are.** With a route active in Freeboard-SK, **From here** assesses the rest of it from the boat's position and the current time, and lists the stretches that go over the limits you set for this trip.
 - **Suggests a sail plan.** For each departure, when to reef and shake out, from your boat's reef point and your heel tolerance. Reefs come before they're needed, before dusk where it helps, and shake-outs wait out short lulls, the night and strong-wind hazards.
 - **Gives a reason with numbers for every flag**, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)". No reason, no flag.
 - **Builds a boat profile** from your settings, the boat's own Signal K data, a built-in list of boat models, or an estimate, and shows which source each figure came from.
@@ -71,6 +72,8 @@ Once it's published, it will be **Route Comfort** under **Appstore → Available
 7. **Ask why.** Open **Why** on any segment to see the forecast figures, what was computed from them, and the reason behind every flag.
 8. **Show it on the chart** (optional). Allow chart drawing in the plugin settings, then press **Show on chart** on a departure. **Clear from chart** removes it.
 
+**From here.** If a route is active, the app opens in **From here**: the assessment starts at the boat's position, now, and covers what's left of the route. Pick another saved route from the list to join it at the waypoint nearest the boat. If the boat is already within 10 m of the first waypoint, the passage starts at that waypoint. Choose **Plan a departure** to compare departure times instead. With no active route or no position from the boat, the app opens in **Plan a departure**.
+
 Running an assessment needs a Signal K user with read/write access. Reading saved assessments needs read access.
 
 ## Reading the results
@@ -88,6 +91,12 @@ Running an assessment needs a Signal K user with read/write access. Reading save
 **Why.** Every figure is labelled with its source: forecast, computed, your settings, Signal K, the boat model, or estimated.
 
 ![A segment with its Why panel open: wind, waves, boat, sail and the reason behind each flag](docs/images/segment-why.jpg)
+
+### Your limits
+
+In **From here**, set what you'll accept on this trip. **Hazards** is `none` (the default) or `cautions accepted`. A warning-level hazard never passes. Each kind of discomfort is `low`, `up to moderate` (the default) or `any`. **Over your limits** then lists each stretch that goes over, in time order, with the reason and the numbers, and the conditions strip marks those stretches. Changing a limit updates the list at once. The limits are remembered in this browser only; the server doesn't store them.
+
+A forecast gap never passes a limit. A stretch with no forecast shows as `Safety checks unknown` or `<kind> unknown`, never as within your limits. There's no ranking: the list shows what is over, and you decide.
 
 ## Settings
 
@@ -133,6 +142,7 @@ The reef point calibrates the heel model; it doesn't decide when you reef. That 
 **Reads:**
 
 - Routes, from the Resources API.
+- The boat's position (`navigation.position`) and the active route (the Course API, read only), for **From here**.
 - The boat's design data, where present: `design.length`, `design.beam`, `design.draft`, `design.displacement`, `design.keel`, `design.hullType`.
 
 **Writes:**
@@ -140,7 +150,7 @@ The reef point calibrates the heel model; it doesn't decide when you reef. That 
 - Each assessment, as a `routeAssessments` resource.
 - Freeboard-SK `notes` and `regions`, only when chart drawing is allowed and you press **Show on chart**.
 
-**Never writes** the Course API, `navigation.course*` paths, or anything that controls an autopilot.
+**Never writes** the Course API (it only reads it), `navigation.course*` paths, or anything that controls an autopilot.
 
 **Sends:** the route's positions and the passage times to Open-Meteo, to fetch the forecast. Nothing else leaves the server: no account, no key, no telemetry.
 
@@ -193,7 +203,8 @@ Not with the free Open-Meteo API. See [Forecast data and its terms](#forecast-da
 
 The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`.
 
-- `POST /assess`, with body `{ "routeId": "<route id>", "departures": ["2026-12-04T15:00:00Z", …], "tolerance": { "preset": "conservative" } }`. Only `routeId` is required. It returns `{ assessmentId, assessment }`. Needs read/write access, and runs one assessment at a time: a second request gets `429` until the first finishes.
+- `POST /assess`, with body `{ "routeId": "<route id>", "departures": ["2026-12-04T15:00:00Z", …], "tolerance": { "preset": "conservative" } }`. Only `routeId` is required. Instead of `departures`, give `"from": "here"` to start at the boat's position and the current time (`routeId` is then optional and defaults to the active route), or a fixed start `{ "position": {…}, "departure": "…", "routePointIndex": 0, "reverse": false }`; neither combines with `departures`. It returns `{ assessmentId, assessment }`. Needs read/write access, and runs one assessment at a time: a second request gets `429` until the first finishes. From here answers `409` when there's no position from the boat or no active route, `404` when the active route has been deleted, and `400` when the boat is already at the end of the route.
+- `GET /here`: the boat's position and the active route, as `{ position, activeRoute }`, either of which may be `null`. Needs read access.
 - `GET /assessments?routeId=<id>`: a list of saved assessments, newest first.
 - `GET /assessments/<id>`: one saved assessment.
 - `GET /capabilities`: what the plugin may do, as `{ "chartDrawing": true }`, so the web app can hide the chart buttons when drawing is off. Needs read access.
