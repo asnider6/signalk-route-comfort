@@ -31,6 +31,7 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 - **Describes every segment** in plain language: point of sail, wind, the wave systems that matter and where they hit the boat, the sail you'd carry and how far it heels.
 - **Separates safety from discomfort.** Safety hazards (caution or warning: breaking seas, broaching, heavy rolling, strong wind, outside the boat's design category) are reported apart from discomfort (seasickness, slamming, rolling, heel, confused sea), each by kind. There's no score and no "best departure"; they are never added together.
 - **Starts from where you are.** With a route active in Freeboard-SK, **From here** assesses the rest of it from the boat's position and the current time, and lists the stretches that go over the limits you set for this trip.
+- **Compares routes.** **Compare routes** runs up to 8 of your saved routes from the same start, from here or at a departure time, side by side against your limits, so you can rule some out. It never picks one for you.
 - **Suggests a sail plan.** For each departure, when to reef and shake out, from your boat's reef point and your heel tolerance. Reefs come before they're needed, before dusk where it helps, and shake-outs wait out short lulls, the night and strong-wind hazards.
 - **Gives a reason with numbers for every flag**, for example "2.9 m primary swell at 10.8 s ahead (steepness 0.016)". No reason, no flag.
 - **Builds a boat profile** from your settings, the boat's own Signal K data, a built-in list of boat models, or an estimate, and shows which source each figure came from.
@@ -74,6 +75,8 @@ Once it's published, it will be **Route Comfort** under **Appstore → Available
 
 **From here.** If a route is active, the app opens in **From here**: the assessment starts at the boat's position, now, and covers what's left of the route. Pick another saved route from the list to join it at the waypoint nearest the boat. If the boat is already within 10 m of the first waypoint, the passage starts at that waypoint. Choose **Plan a departure** to compare departure times instead. With no active route or no position from the boat, the app opens in **Plan a departure**.
 
+**Compare routes.** Tick up to 8 routes (the active route is ticked first), choose **From here** or a departure time, and press **Compare**. Each route gets a column, in the order you ticked them. **Open** on a column shows that route's full assessment below the grid, from the same start. **From here** is offered only when the boat has a position.
+
 Running an assessment needs a Signal K user with read/write access. Reading saved assessments needs read access.
 
 ## Reading the results
@@ -94,9 +97,11 @@ Running an assessment needs a Signal K user with read/write access. Reading save
 
 ### Your limits
 
-In **From here**, set what you'll accept on this trip. **Hazards** is `none` (the default) or `cautions accepted`. A warning-level hazard never passes. Each kind of discomfort is `low`, `up to moderate` (the default) or `any`. **Over your limits** then lists each stretch that goes over, in time order, with the reason and the numbers, and the conditions strip marks those stretches. Changing a limit updates the list at once. The limits are remembered in this browser only; the server doesn't store them.
+In **From here** and **Compare routes**, set what you'll accept on this trip. **Hazards** is `none` (the default) or `cautions accepted`. A warning-level hazard never passes. Each kind of discomfort is `low`, `up to moderate` (the default) or `any`. **Over your limits** then lists each stretch that goes over, in time order, with the reason and the numbers, and the conditions strip marks those stretches. Changing a limit updates the list at once. The limits are remembered in this browser only; the server doesn't store them.
 
 A forecast gap never passes a limit. A stretch with no forecast shows as `Safety checks unknown` or `<kind> unknown`, never as within your limits. There's no ranking: the list shows what is over, and you decide.
+
+In **Compare routes**, each row (passage time, hazards, each kind of discomfort) shows the worst level on that route and how long it lasts. A cell over your limit is outlined, and a cell that forecast gaps leave undecided is hatched and says how many hours are unknown. A route that meets every limit says `✓ meets your limits` and nothing more. Passage times show how much slower each route is than the fastest. A route that can't be read, for example one deleted since you ticked it, keeps its column with the reason. Changing a limit re-marks the grid without running it again.
 
 ## Settings
 
@@ -142,12 +147,12 @@ The reef point calibrates the heel model; it doesn't decide when you reef. That 
 **Reads:**
 
 - Routes, from the Resources API.
-- The boat's position (`navigation.position`) and the active route (the Course API, read only), for **From here**.
+- The boat's position (`navigation.position`) and the active route (the Course API, read only), for **From here** and **Compare routes**.
 - The boat's design data, where present: `design.length`, `design.beam`, `design.draft`, `design.displacement`, `design.keel`, `design.hullType`.
 
 **Writes:**
 
-- Each assessment, as a `routeAssessments` resource.
+- Each assessment, as a `routeAssessments` resource. Route comparisons aren't stored.
 - Freeboard-SK `notes` and `regions`, only when chart drawing is allowed and you press **Show on chart**.
 
 **Never writes** the Course API (it only reads it), `navigation.course*` paths, or anything that controls an autopilot.
