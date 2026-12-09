@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_LIMITS } from "../../src/core/limits";
+import { limitsLine, overLimitLines } from "../../web/limitsView";
+import { hazard } from "../helpers/reports";
+import { assessmentOf, calm, rated, T0, TZ } from "../helpers/web";
+
+const departureOf = (specs: Parameters<typeof assessmentOf>[0][number]["specs"]) => {
+  const d = assessmentOf([{ startMs: T0, specs }]).departures[0];
+  if (d === undefined) throw new Error("no departure");
+  return d;
+};
+
+describe("limitsLine", () => {
+  it("reads the defaults", () => {
+    expect(limitsLine(DEFAULT_LIMITS)).toBe(
+      "Hazards: none · Seasickness: up to moderate · Slamming: up to moderate · Rolling: up to moderate · Heel: up to moderate · Confused sea: up to moderate",
+    );
+  });
+
+  it("names the other choices", () => {
+    expect(limitsLine({ hazards: "cautions", discomfort: { ...DEFAULT_LIMITS.discomfort, roll: "low", heel: "any" } })).toBe(
+      "Hazards: cautions accepted · Seasickness: up to moderate · Slamming: up to moderate · Rolling: low · Heel: any · Confused sea: up to moderate",
+    );
+  });
+});
+
+describe("overLimitLines", () => {
+  it("says what is over, with its hours and reason", () => {
+    const d = departureOf([calm(), calm(), calm(), rated({ levels: { roll: "high" } }), rated({ levels: { roll: "high" } })]);
+    const lines = overLimitLines(d, DEFAULT_LIMITS, TZ);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^15:00–17:00 Rolling high: .+/);
+  });
+
+  it("says a safety warning at its time", () => {
+    const d = departureOf([calm(), calm(), calm(), calm(), calm(), calm(), rated({ hazards: [hazard("warning")] })]);
+    expect(overLimitLines(d, DEFAULT_LIMITS, TZ)).toEqual(["18:00 Safety warning, strong wind: r"]);
+  });
+
+  it("says nothing is over when it is not", () => {
+    expect(overLimitLines(departureOf([calm(), calm()]), DEFAULT_LIMITS, TZ)).toEqual(["Nothing over your limits."]);
+  });
+
+  it("a passage running past the forecast lists the unknown hours and never says nothing is over", () => {
+    const lines = overLimitLines(departureOf([calm(), "noForecast", "noForecast"]), DEFAULT_LIMITS, TZ);
+    expect(lines).not.toContain("Nothing over your limits.");
+    expect(lines.filter((l) => /^13:00–15:00 .+ unknown: /.test(l))).toHaveLength(5);
+    expect(lines[0]).toMatch(/^13:00–15:00 Seasickness unknown: /);
+  });
+
+  it("a time on the next day carries its weekday", () => {
+    const d = departureOf([...Array.from({ length: 13 }, () => calm()), rated({ levels: { roll: "high" } })]);
+    expect(overLimitLines(d, DEFAULT_LIMITS, TZ)[0]).toMatch(/^Tue 01:00–Tue 02:00 Rolling high: /);
+  });
+});

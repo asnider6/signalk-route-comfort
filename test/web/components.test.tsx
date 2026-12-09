@@ -54,6 +54,7 @@ function fakeApi(over: Partial<Api> = {}, chartDrawing: boolean | Error = false)
       calls.assess.push(body);
       return Promise.resolve(a);
     },
+    here: () => Promise.reject(new Error("not used")),
     getAssessment: () => Promise.reject(new Error("not used")),
     capabilities: () => (chartDrawing instanceof Error ? Promise.reject(chartDrawing) : Promise.resolve({ chartDrawing })),
     showOnChart: (id, departureIso) => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DISCOMFORT_KINDS } from "../../src/core/discomfort";
-import { discomfortLanes, sailLane } from "../../web/chart";
+import { clockTicks, discomfortLanes, sailLane, STRIP_WIDTH, stripWidth } from "../../web/chart";
 import type { Departure } from "../../web/view";
 import { hazard } from "../helpers/reports";
-import { assessmentOf, calm, rated, run, T0 } from "../helpers/web";
+import { assessmentOf, calm, rated, run, T0, TZ } from "../helpers/web";
 
 const lane = (lanes: ReturnType<typeof discomfortLanes>["lanes"], kind: string) => lanes.find((l) => l.kind === kind);
 
@@ -147,5 +147,27 @@ describe("sailLane", () => {
 
   it("has no cells for no segments", () => {
     expect(sailLane({ ...base, segments: [], sailPlan: { ...base.sailPlan, carried: [] } }, 100).cells).toEqual([]);
+  });
+});
+
+describe("clockTicks", () => {
+  it("ticks fall on local three-hour marks", () => {
+    const start = Date.UTC(2026, 5, 1, 10, 0, 0); // 22:00 in Auckland (UTC+12)
+    const segs = run(start, [calm(), calm(), calm(), calm(), calm(), calm()]);
+    expect(clockTicks(segs, 600, "Pacific/Auckland")).toEqual([
+      { x: 200, label: "00" },
+      { x: 500, label: "03" },
+    ]);
+  });
+
+  it("has none for no segments", () => {
+    expect(clockTicks([], 600, TZ)).toEqual([]);
+  });
+});
+
+describe("stripWidth", () => {
+  it("fills the view for a day or less and scrolls beyond", () => {
+    expect(stripWidth(12)).toBe(STRIP_WIDTH);
+    expect(stripWidth(48)).toBe(2 * STRIP_WIDTH);
   });
 });

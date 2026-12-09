@@ -1,0 +1,37 @@
+/** The skipper's limits and what a departure runs over, as the page's text. Pure. */
+import { DISCOMFORT_KINDS, DISCOMFORT_LABEL } from "../src/core/discomfort";
+import { HAZARD_LABEL, SEVERITY_TITLE } from "../src/core/hazards";
+import { limitRuns, type DiscomfortLimit, type HazardLimit, type Limits } from "../src/core/limits";
+import { sentenceCase } from "./text";
+import { formatClock, type Departure } from "./view";
+
+const HAZARD_TEXT: Readonly<Record<HazardLimit, string>> = { none: "none", cautions: "cautions accepted" };
+const DISCOMFORT_TEXT: Readonly<Record<DiscomfortLimit, string>> = { low: "low", moderate: "up to moderate", any: "any" };
+
+/** "Hazards: none · Seasickness: up to moderate · ...": the limits as set. */
+export const limitsLine = (limits: Limits): string =>
+  [
+    `Hazards: ${HAZARD_TEXT[limits.hazards]}`,
+    ...DISCOMFORT_KINDS.map((k) => `${sentenceCase(DISCOMFORT_LABEL[k])}: ${DISCOMFORT_TEXT[limits.discomfort[k]]}`),
+  ].join(" · ");
+
+const dateKey = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+
+const weekday = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(new Date(iso));
+
+const NOTHING_OVER = "Nothing over your limits.";
+
+/** Each stretch over a limit or unknown, in time order; the weekday is added to a time on another day than the departure. */
+export function overLimitLines(d: Departure, limits: Limits, timeZone: string): readonly string[] {
+  const departureDay = dateKey(d.summary.departure, timeZone);
+  const at = (iso: string): string =>
+    `${dateKey(iso, timeZone) === departureDay ? "" : `${weekday(iso, timeZone)} `}${formatClock(iso, timeZone)}`;
+  const lines = limitRuns(d.segments, limits).map((r) =>
+    r.row === "hazard"
+      ? `${at(r.startTime)} ${SEVERITY_TITLE[r.hazard.severity]}, ${HAZARD_LABEL[r.hazard.kind]}: ${r.hazard.reason}`
+      : `${at(r.startTime)}–${at(r.endTime)} ${sentenceCase(DISCOMFORT_LABEL[r.row])} ${r.status === "over" ? r.worst : "unknown"}: ${r.reason}`,
+  );
+  return lines.length === 0 ? [NOTHING_OVER] : lines;
+}

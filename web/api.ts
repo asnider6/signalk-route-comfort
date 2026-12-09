@@ -2,6 +2,8 @@
  * The web app's only side effects: HTTP calls to the Signal K server and this plugin.
  * fetch is passed in, so the page and the tests share one implementation.
  */
+import type { Here } from "../src/plugin/here";
+import type { FixedStart } from "../src/plugin/service";
 import { SCHEMA_VERSION } from "../src/plugin/schemaVersion";
 import type { Assessment } from "../src/plugin/store";
 
@@ -11,7 +13,10 @@ export interface RouteChoice {
 }
 
 export interface AssessBody {
-  readonly routeId: string;
+  /** Left out with `from: "here"`, the boat's active route is used. */
+  readonly routeId?: string;
+  /** Start from the boat's position now, or from a fixed start; the rest of the route is assessed. */
+  readonly from?: "here" | FixedStart;
   /** ISO 8601. Left out, the plugin uses its configured departure offsets. */
   readonly departures?: readonly string[];
 }
@@ -24,6 +29,8 @@ export interface Capabilities {
 export interface Api {
   listRoutes(): Promise<readonly RouteChoice[]>;
   assess(body: AssessBody): Promise<Assessment>;
+  /** The boat's position and active route, as the plugin reads them now. */
+  here(): Promise<Here>;
   getAssessment(id: string): Promise<Assessment>;
   capabilities(): Promise<Capabilities>;
   /** Draws one departure of a saved assessment as notes and regions on the chart. */
@@ -73,6 +80,9 @@ export function createApi(fetchFn: typeof fetch): Api {
         body: JSON.stringify(body),
       })) as { assessment: unknown } | null;
       return readable(res?.assessment);
+    },
+    async here() {
+      return (await request(`${PLUGIN}/here`)) as Here;
     },
     async getAssessment(id) {
       return readable(await request(`${PLUGIN}/assessments/${encodeURIComponent(id)}`));

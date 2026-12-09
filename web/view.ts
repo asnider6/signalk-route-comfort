@@ -120,7 +120,7 @@ const formatTime = (iso: string, timeZone: string): string =>
   }).format(new Date(iso));
 
 /** "18:10": the dusk line sits beside the change's own date and time, a few hours earlier. */
-const formatClock = (iso: string, timeZone: string): string =>
+export const formatClock = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;

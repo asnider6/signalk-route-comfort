@@ -93,3 +93,19 @@ describe("createApi", () => {
     await expect(createApi(fetch).showOnChart("x", "y")).rejects.toThrow("Freeboard writing is off");
   });
 });
+
+describe("createApi from here", () => {
+  it("assess sends from", async () => {
+    const a = assessment();
+    const { fetch, calls } = fakeFetch(200, { assessmentId: a.id, assessment: a });
+    await createApi(fetch).assess({ from: "here" });
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ from: "here" });
+  });
+
+  it("here reads GET /here", async () => {
+    const here = { position: null, activeRoute: null };
+    const { fetch, calls } = fakeFetch(200, here);
+    await expect(createApi(fetch).here()).resolves.toEqual(here);
+    expect(calls[0]?.url).toBe("/plugins/signalk-route-comfort/here");
+  });
+});
