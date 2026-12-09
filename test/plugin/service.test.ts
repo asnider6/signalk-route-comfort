@@ -14,6 +14,7 @@ import { assessment, departureOf, NOON_MS } from "../helpers/assessment";
 import { HOUR_MS, hazard, rated, segment } from "../helpers/reports";
 import { loadFixtureRoute } from "../helpers/routes";
 import { loadBoatModels } from "../../src/plugin/boatModels";
+import type { Here } from "../../src/plugin/here";
 
 const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
   puget: { name: "Shilshole to Neah Bay", points: loadFixtureRoute("puget-sound") },
@@ -22,6 +23,17 @@ const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
 /** Defaults, plus the one thing a boat must give: its length. */
 const SETTINGS = withDefaults({ boat: { loaM: 11.25 } });
 const POLAR = readFileSync(join(__dirname, "../fixtures/polars/test.csv"), "utf8");
+
+const PUGET = ROUTES.puget?.points ?? [];
+/** A little off the track between the second and third waypoints. */
+const BOAT: LatLon = {
+  lat: ((PUGET[1]?.lat ?? 0) + (PUGET[2]?.lat ?? 0)) / 2 + 0.001,
+  lon: ((PUGET[1]?.lon ?? 0) + (PUGET[2]?.lon ?? 0)) / 2,
+};
+const HERE: Here = {
+  position: BOAT,
+  activeRoute: { routeId: "puget", name: "Shilshole to Neah Bay", reverse: false, nextPoint: PUGET[2] ?? null },
+};
 
 function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings: PluginSettings = SETTINGS) {
   const now = (): number => T0;
@@ -36,6 +48,7 @@ function setup(over: Partial<ServiceDeps> = {}, fake: FakeOptions = {}, settings
     polarText: () => POLAR,
     boatSources: () => ({ signalK: {}, model: null, warnings: [] }),
     now,
+    here: () => Promise.resolve(HERE),
     ...over,
   });
   return { service, store };
@@ -407,5 +420,90 @@ describe("serviceError", () => {
     expect(e.message).toBe("x");
     expect(isServiceError(new Error("x"))).toBe(false);
     expect(isServiceError("x")).toBe(false);
+  });
+});
+
+describe("createService.assess from here", () => {
+  it("assesses the active route from the boat's position at the current time", async () => {
+    const a = await setup().service.assess({ routeId: "puget", from: "here" });
+    expect(a.inputs.departures).toEqual([new Date(T0).toISOString()]);
+    expect(a.departures).toHaveLength(1);
+    expect(a.departures[0]?.segments[0]?.start).toEqual(BOAT);
+    expect(a.inputs.from).toEqual({ position: BOAT, routePointIndex: 2, reverse: false });
+  });
+
+  it("uses the active route when no route id is given", async () => {
+    const a = await setup().service.assess({ from: "here" });
+    expect(a.routeId).toBe("puget");
+    expect(a.inputs.from?.routePointIndex).toBe(2);
+  });
+
+  it("a route that is not the active one joins at its nearest waypoint", async () => {
+    const other = { ...HERE, activeRoute: { routeId: "elsewhere", name: null, reverse: true, nextPoint: PUGET[0] ?? null } };
+    const a = await setup({ here: () => Promise.resolve(other) }).service.assess({ routeId: "puget", from: "here" });
+    expect(a.inputs.from?.reverse).toBe(false);
+    expect(a.inputs.from?.routePointIndex).toBeGreaterThanOrEqual(1);
+    expect(a.inputs.from?.routePointIndex).toBeLessThanOrEqual(2);
+  });
+
+  it("falls back to the nearest waypoint when the server names no next point", async () => {
+    const noNext = { ...HERE, activeRoute: { routeId: "puget", name: null, reverse: false, nextPoint: null } };
+    const a = await setup({ here: () => Promise.resolve(noNext) }).service.assess({ from: "here" });
+    expect(a.inputs.from?.reverse).toBe(false);
+  });
+
+  it("a fixed start replays the same points and time", async () => {
+    const { service } = setup();
+    const first = await service.assess({ routeId: "puget", from: "here" });
+    const { position, routePointIndex, reverse } = first.inputs.from ?? { position: BOAT, routePointIndex: -1, reverse: false };
+    const later = setup({ now: () => T0 + 5 * HOUR }).service;
+    const again = await later.assess({
+      routeId: "puget",
+      from: { position, routePointIndex, reverse, departure: first.inputs.departures[0] ?? "" },
+    });
+    expect(again.inputs.from).toEqual(first.inputs.from);
+    expect(again.inputs.departures).toEqual(first.inputs.departures);
+    expect(again.departures[0]?.segments[0]).toEqual(first.departures[0]?.segments[0]);
+  });
+
+  it("no position is a 409", async () => {
+    const e = await failure(setup({ here: () => Promise.resolve({ ...HERE, position: null }) }).service.assess({ from: "here" }));
+    expect(e.status).toBe(409);
+    expect(e.message).toBe("No position from the boat");
+  });
+
+  it("no active route and no route id is a 409", async () => {
+    const e = await failure(setup({ here: () => Promise.resolve({ ...HERE, activeRoute: null }) }).service.assess({ from: "here" }));
+    expect(e.status).toBe(409);
+    expect(e.message).toBe("No active route; pick a route");
+  });
+
+  it("an active route that has been deleted is a 404 naming it", async () => {
+    const gone = { ...HERE, activeRoute: { routeId: "gone", name: "Old plan", reverse: false, nextPoint: null } };
+    const e = await failure(setup({ here: () => Promise.resolve(gone) }).service.assess({ from: "here" }));
+    expect(e.status).toBe(404);
+    expect(e.message).toBe('The active route "Old plan" is not on the server');
+    const unnamed = { ...HERE, activeRoute: { routeId: "gone", name: null, reverse: false, nextPoint: null } };
+    const e2 = await failure(setup({ here: () => Promise.resolve(unnamed) }).service.assess({ from: "here" }));
+    expect(e2.message).toBe('The active route "gone" is not on the server');
+  });
+
+  it("at the end of the route is a 400", async () => {
+    const last = PUGET[PUGET.length - 1];
+    const atEnd = { position: last ?? null, activeRoute: { ...HERE.activeRoute, nextPoint: last ?? null } as Here["activeRoute"] };
+    const e = await failure(setup({ here: () => Promise.resolve(atEnd) }).service.assess({ from: "here" }));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe("Already at the end of the route");
+  });
+
+  it("from and departures together are refused", async () => {
+    const e = await failure(setup().service.assess({ routeId: "puget", from: "here", departures: [new Date(T0).toISOString()] }));
+    expect(e.status).toBe(400);
+  });
+
+  it("an assessment without from still reads as before", async () => {
+    const a = await setup().service.assess({ routeId: "puget" });
+    expect(a.inputs.from).toBeUndefined();
+    expect(a.departures[0]?.segments[0]?.start).toEqual(PUGET[0]);
   });
 });

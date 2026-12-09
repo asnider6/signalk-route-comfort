@@ -12,6 +12,7 @@ import type { RouteAssessment } from "../core/assess";
 import type { BoatProfile } from "../core/boat";
 import type { DiscomfortKind } from "../core/discomfort";
 import type { HazardKind } from "../core/hazards";
+import type { LatLon } from "../core/types";
 import type { Preset, Thresholds } from "../core/thresholds";
 import type { ForecastMeta } from "../sources/SeaStateSource";
 import { createSerializer } from "./serialize";
@@ -32,6 +33,8 @@ export interface Assessment {
     /** SI, as the rules used them. */
     overrides: Partial<Thresholds>;
     boat: PluginSettings["boat"];
+    /** Set when the assessment started from a position: the resolved start, which a later request can replay. */
+    from?: { readonly position: LatLon; readonly routePointIndex: number; readonly reverse: boolean };
   };
   forecast: ForecastMeta;
   advisory: string;

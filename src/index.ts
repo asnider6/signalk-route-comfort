@@ -9,7 +9,7 @@ import type { Plugin, PluginRouter, ServerAPI } from "@signalk/server-api";
 import type { LatLon } from "./core/types";
 import { loadBoatModels, modelSource, type BoatModels } from "./plugin/boatModels";
 import { createFreeboardWriter, type FreeboardState } from "./plugin/freeboard";
-import { readHere } from "./plugin/here";
+import { readHere, type Here } from "./plugin/here";
 import { createAssessmentProvider } from "./plugin/resourceProvider";
 import { registerRoutes } from "./plugin/router";
 import { readSignalKBoat } from "./plugin/signalKBoat";
@@ -79,6 +79,11 @@ function readPolar(polarPath: string | undefined): { readonly text: string | nul
 }
 
 export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>): Plugin {
+  const here = (): Promise<Here> =>
+    readHere(
+      (path) => app.getSelfPath(path),
+      () => app.getCourse(),
+    );
   const now = deps?.now ?? Date.now;
   // eslint-disable-next-line functional/no-let -- plugin lifetime state
   let running: Running | undefined;
@@ -191,6 +196,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
             return { signalK: sk.fields, model: m.model, warnings: [...sk.warnings, ...m.warnings] };
           },
           now,
+          here,
           freeboard,
         }),
       };
@@ -213,11 +219,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
     registerWithRouter(router: PluginRouter) {
       registerRoutes(router, service, store, {
         settings: () => current().settings,
-        here: () =>
-          readHere(
-            (path) => app.getSelfPath(path),
-            () => app.getCourse(),
-          ),
+        here,
       });
     },
   };

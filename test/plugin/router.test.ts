@@ -24,7 +24,7 @@ function setup(
     async assess(req) {
       if (req.routeId === "nowhere") throw serviceError(404, 'No route "nowhere"');
       if (req.routeId === "boom") throw new Error("kaboom");
-      const a = assessment({ routeId: req.routeId });
+      const a = assessment({ routeId: req.routeId ?? "active" });
       await store.save(a);
       return a;
     },

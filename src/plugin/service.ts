@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { assessRoute } from "../core/assess";
 import { DISCOMFORT_SOURCE } from "../core/discomfort";
+import { routeFromHere, type JoinRule } from "../core/fromHere";
 import { distanceM } from "../core/geo";
 import { HAZARD_SOURCE } from "../core/hazards";
 import { isRouteError, segmentRoute } from "../core/segment";
@@ -12,6 +13,7 @@ import { resolveThresholds, type Preset } from "../core/thresholds";
 import type { LatLon } from "../core/types";
 import type { ForecastMeta, SeaStateSource } from "../sources/SeaStateSource";
 import type { FreeboardWriter } from "./freeboard";
+import type { Here } from "./here";
 import {
   MAX_DEPARTURES,
   overridesToSi,
@@ -29,17 +31,29 @@ export const MAX_SEGMENTS = 1000;
 const PRESETS: readonly string[] = ["conservative", "moderate", "bold"];
 
 /** An error with the HTTP status the REST layer should answer with. */
-export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: 400 | 404 | 429 | 500 | 502 | 503 };
+export type ServiceError = Error & { readonly name: "ServiceError"; readonly status: 400 | 404 | 409 | 429 | 500 | 502 | 503 };
 
 export const serviceError = (status: ServiceError["status"], message: string): ServiceError =>
   Object.assign(new Error(message), { name: "ServiceError" as const, status });
 
 export const isServiceError = (e: unknown): e is ServiceError => e instanceof Error && e.name === "ServiceError";
 
+/** A start from a position already resolved: replays an earlier "here" assessment at the same point and time. */
+export interface FixedStart {
+  readonly position: LatLon;
+  /** ISO 8601. */
+  readonly departure: string;
+  readonly routePointIndex: number;
+  readonly reverse: boolean;
+}
+
 export interface AssessRequest {
-  routeId: string;
-  /** ISO 8601. Defaults to now + each of the departureOffsetsHours setting. */
+  /** Required unless `from` is "here" and a route is active. */
+  routeId?: string;
+  /** ISO 8601. Defaults to now + each of the departureOffsetsHours setting. Not together with `from`. */
   departures?: string[];
+  /** Start from the boat's position now, or from a fixed start; the rest of the route is assessed. */
+  from?: "here" | FixedStart;
   /** Over the settings: the preset replaces theirs, the overrides (user units) are merged over theirs. */
   tolerance?: { preset?: Preset; overrides?: Partial<UserThresholds> };
 }
@@ -65,6 +79,8 @@ export interface ServiceDeps {
   /** The boat's Signal K figures, chosen model and their warnings; called once per assessment. */
   boatSources: () => BoatSourcesRead;
   now: () => number;
+  /** Where the boat is and the route it follows; read once per "here" assessment. */
+  here: () => Promise<Here>;
   freeboard: FreeboardWriter;
 }
 
@@ -124,6 +140,64 @@ const midpointsOf = (points: LatLon[], maxLengthM: number): LatLon[] => {
   }
 };
 
+const isLatLon = (v: unknown): v is LatLon =>
+  typeof v === "object" && v !== null && Number.isFinite((v as Partial<LatLon>).lat) && Number.isFinite((v as Partial<LatLon>).lon);
+
+/** Where an assessment from a position starts, resolved from the request and the boat's state. */
+interface ResolvedStart {
+  readonly routeId: string;
+  readonly position: LatLon;
+  readonly departureMs: number;
+  readonly rule: JoinRule;
+  /** The name to report when the route is not on the server, if it is the route the boat is following. */
+  readonly activeName: string | null | undefined;
+}
+
+async function resolveStart(
+  req: AssessRequest,
+  from: "here" | FixedStart,
+  deps: Pick<ServiceDeps, "here">,
+  nowMs: number,
+): Promise<ResolvedStart> {
+  if (req.departures !== undefined) throw serviceError(400, "from and departures cannot be given together");
+  const given: unknown = req.routeId;
+  if (given !== undefined && (typeof given !== "string" || given === "")) throw serviceError(400, "routeId must be a route id");
+  if (from !== "here") {
+    const raw = from as unknown;
+    const fixed: Partial<FixedStart> = typeof raw === "object" && raw !== null ? raw : {};
+    const departureMs = typeof fixed.departure === "string" ? Date.parse(fixed.departure) : Number.NaN;
+    if (typeof given !== "string") throw serviceError(400, "routeId is required with a fixed start");
+    if (!isLatLon(fixed.position) || !Number.isInteger(fixed.routePointIndex) || typeof fixed.reverse !== "boolean") {
+      throw serviceError(400, 'from must be "here" or { position, departure, routePointIndex, reverse }');
+    }
+    if (!Number.isFinite(departureMs)) throw serviceError(400, `departure ${JSON.stringify(fixed.departure)} is not an ISO 8601 time`);
+    return {
+      routeId: given,
+      position: fixed.position,
+      departureMs,
+      rule: { kind: "index", routePointIndex: fixed.routePointIndex as number, reverse: fixed.reverse },
+      activeName: undefined,
+    };
+  }
+  const here = await failingWith(500, () => deps.here());
+  if (here.position === null) throw serviceError(409, "No position from the boat");
+  const active = here.activeRoute;
+  const routeId = given ?? active?.routeId;
+  if (routeId === undefined) throw serviceError(409, "No active route; pick a route");
+  const following = active !== null && active.routeId === routeId ? active : null;
+  const rule: JoinRule =
+    following !== null && following.nextPoint !== null
+      ? { kind: "nextPoint", nextPoint: following.nextPoint, reverse: following.reverse }
+      : { kind: "nearest" };
+  return {
+    routeId,
+    position: here.position,
+    departureMs: nowMs,
+    rule,
+    activeName: following === null ? undefined : (following.name ?? routeId),
+  };
+}
+
 export function createService(deps: ServiceDeps): AssessmentService {
   // One assessment at a time: a Pi has one CPU to spare and Open-Meteo has rate limits. A double click or
   // a second device gets a clear answer instead of doubling the work.
@@ -161,8 +235,8 @@ export function createService(deps: ServiceDeps): AssessmentService {
   };
 
   async function assessOne(req: AssessRequest): Promise<Assessment> {
-    const routeId: unknown = (req as Partial<AssessRequest> | null)?.routeId;
-    if (typeof routeId !== "string" || routeId === "") throw serviceError(400, "routeId is required");
+    const asked: unknown = (req as Partial<AssessRequest> | null)?.routeId;
+    if (req.from === undefined && (typeof asked !== "string" || asked === "")) throw serviceError(400, "routeId is required");
 
     // Settings first: if they are broken it's the server's problem, not the request's.
     const settings = deps.settings();
@@ -185,10 +259,19 @@ export function createService(deps: ServiceDeps): AssessmentService {
     const config = { ...base.config, thresholds };
 
     const nowMs = deps.now();
-    const departuresMs = departureTimes(req, settings, nowMs);
+    const start = req.from === undefined ? undefined : await resolveStart(req, req.from, deps, nowMs);
+    const routeId = start?.routeId ?? (asked as string);
+    const departuresMs = start === undefined ? departureTimes(req, settings, nowMs) : [start.departureMs];
 
-    const route = await deps.getRoute(routeId);
-    if (route === undefined) throw serviceError(404, `No route "${routeId}"`);
+    const found = await deps.getRoute(routeId);
+    if (found === undefined) {
+      throw serviceError(
+        404,
+        start?.activeName === undefined ? `No route "${routeId}"` : `The active route "${start.activeName}" is not on the server`,
+      );
+    }
+    const joined = start === undefined ? undefined : await failingWith(400, () => routeFromHere(start.position, found.points, start.rule));
+    const route = { name: found.name, points: joined === undefined ? found.points : [...joined.points] };
 
     const count = segmentCount(route.points, config.segmentMaxLengthM);
     if (count > MAX_SEGMENTS) {
@@ -220,6 +303,9 @@ export function createService(deps: ServiceDeps): AssessmentService {
         preset: preset as Preset,
         overrides,
         boat: settings.boat,
+        ...(start === undefined || joined === undefined
+          ? {}
+          : { from: { position: start.position, routePointIndex: joined.join.routePointIndex, reverse: joined.join.reverse } }),
       },
       forecast: grid.meta,
       advisory: advisoryText(grid.meta),
