@@ -712,3 +712,13 @@ tr.has-hazard td:first-child {
 .compare-grid .cell-error {
   max-width: 16rem;
 }
+
+/* The column whose full assessment is shown below. */
+.compare-grid th.column-opened {
+  border-bottom: 3px solid var(--fg);
+}
+
+.opened-route {
+  margin: 1rem 0 0;
+  font-weight: bold;
+}

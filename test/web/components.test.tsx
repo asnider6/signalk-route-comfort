@@ -741,6 +741,69 @@ describe("Compare routes", () => {
     expect(screen.getByRole("table", { name: "Route comparison" })).toBeTruthy();
   });
 
+  it("marks a column that meets every limit and not one with a forecast gap", async () => {
+    const gap = {
+      ...cell("r1", "Shilshole to Neah Bay", rated({})),
+      summary: withTimeDifferences([summarizeDeparture(T0, run(T0, ["noForecast", "noForecast"]))])[0] as DepartureSummary,
+    };
+    const f = setup({ survey: () => Promise.resolve(surveyOf([cell("r2", "Neah Bay to Newport", rated({})), gap])) });
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const grid = await screen.findByRole("table", { name: "Route comparison" });
+    expect(within(grid).getAllByText("✓ meets your limits")).toHaveLength(1);
+    const limitsRow = within(grid).getByRole("rowheader", { name: "Limits" }).parentElement;
+    expect(limitsRow?.children[1]?.textContent).toBe("✓ meets your limits");
+    expect(limitsRow?.children[2]?.textContent).toBe("");
+  });
+
+  it("disables Open while an assessment runs", async () => {
+    const pending = new Promise<Assessment>(() => undefined);
+    const f = setup({ assess: () => pending });
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const openButton = await screen.findByRole<HTMLButtonElement>("button", { name: "Open Neah Bay to Newport" });
+    expect(openButton.disabled).toBe(false);
+    fireEvent.click(openButton);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Open Neah Bay to Newport" }).disabled).toBe(true));
+  });
+
+  it("names the route of the opened card and marks its column", async () => {
+    const f = setup();
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const header = await screen.findByRole("columnheader", { name: /Neah Bay to Newport/ });
+    expect(header.getAttribute("aria-current")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open Neah Bay to Newport" }));
+    const heading = await screen.findByRole("heading", { name: /nm to go/ });
+    expect(heading.previousElementSibling?.textContent).toBe("Neah Bay to Newport");
+    const marked = screen.getByRole("columnheader", { name: /Neah Bay to Newport/ });
+    expect(marked.getAttribute("aria-current")).toBe("true");
+    expect(marked.className).toContain("column-opened");
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /nm to go/ })).toBeNull());
+    expect((await screen.findByRole("columnheader", { name: /Neah Bay to Newport/ })).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("lists an active route the server lacks, ticked, and lets it be unticked", async () => {
+    const f = setup(
+      {},
+      ROUTES.filter((r) => r.id !== "r2"),
+    );
+    await open(f.api);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Neah Bay to Newport" });
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Neah Bay to Newport" }).checked).toBe(false);
+  });
+
+  it("names a deleted route's error column from the route list", async () => {
+    const err: SurveyCell = { routeId: "r1", routeName: null, departure: START, error: "Route not found" };
+    const f = setup({ survey: () => Promise.resolve(surveyOf([err])) });
+    await open(f.api);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect(await screen.findByRole("columnheader", { name: "Shilshole to Neah Bay" })).toBeTruthy();
+  });
+
   it("says why a column is an error", async () => {
     const err: SurveyCell = { routeId: "r1", routeName: "Shilshole to Neah Bay", departure: START, error: "Route is too far away" };
     const f = setup({ survey: () => Promise.resolve(surveyOf([err])) });

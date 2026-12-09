@@ -76,6 +76,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [startChoice, setStartChoice] = useState<"here" | "time">("here");
   const [compareInput, setCompareInput] = useState(() => defaultDepartureInputs(nowMs, [0], timeZone)[0] ?? "");
   const [compared, setCompared] = useState<Compared | null>(null);
+  /** The compared route whose full assessment is shown. */
+  const [openedRouteId, setOpenedRouteId] = useState<string | null>(null);
   const [limits, setLimits] = useState<Limits>(() => loadLimits(storage));
   const [inputs, setInputs] = useState(() => defaultDepartureInputs(nowMs, DEFAULT_OFFSETS_HOURS, timeZone));
   const [busy, setBusy] = useState(false);
@@ -152,6 +154,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     setSelected(null);
     setTacks({});
     setCompared(null);
+    setOpenedRouteId(null);
   };
 
   const chooseRoute = (id: string): void => {
@@ -172,9 +175,10 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   };
 
   /** Assess one route as the request says; a result under a comparison leaves the comparison in place. */
-  const runAssess = async (body: AssessBody): Promise<void> => {
+  const runAssess = async (body: AssessBody, openedId: string | null = null): Promise<void> => {
     setBusy(true);
     setError(null);
+    setOpenedRouteId(null);
     setResult(null);
     setSelected(null);
     setTacks({});
@@ -182,6 +186,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
       const a = await api.assess(body);
       setResultFromHere(body.from !== undefined);
       setResult(a);
+      setOpenedRouteId(openedId);
       setSelected(departureCards(a, timeZone)[0]?.departureIso ?? null);
     } catch (e) {
       setError(message(e));
@@ -218,7 +223,18 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
     setBusy(false);
   };
 
-  const columns = useMemo(() => (compared === null ? [] : compareColumns(compared.survey, limits)), [compared, limits]);
+  const columns = useMemo(
+    () =>
+      compared === null
+        ? []
+        : compareColumns(
+            compared.survey,
+            limits,
+            Object.fromEntries(hereRouteChoices(routes, here?.activeRoute ?? null).map((r) => [r.id, r.name])),
+          ),
+    [compared, limits, routes, here],
+  );
+  const openedName = columns.find((c) => c.routeId === openedRouteId)?.name;
 
   const select = (departureIso: string): void => {
     setSelected(departureIso);
@@ -330,7 +346,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
       )}
       {inputsShown && mode === "compare" && (
         <CompareRoutes
-          routes={routes}
+          routes={hereChoices}
           ticked={ticked}
           hasPosition={hasPosition}
           startChoice={startChoice}
@@ -356,12 +372,15 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
             columns={columns}
             advisory={compared.survey.advisory}
             warnings={compared.survey.warnings}
-            onOpen={(c) => void runAssess(c.open)}
+            busy={busy}
+            openedRouteId={openedRouteId}
+            onOpen={(c) => void runAssess(c.open, c.routeId)}
           />
         </>
       )}
       {result !== null && (
         <>
+          {openedName !== undefined && <p class="opened-route">{openedName}</p>}
           <h2>
             {resultFromHere && departure !== undefined ? fromHereHeading(result, departure, timeZone) : resultHeading(result, timeZone)}
           </h2>

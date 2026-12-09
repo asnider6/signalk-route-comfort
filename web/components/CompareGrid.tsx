@@ -4,6 +4,10 @@ export interface CompareGridProps {
   readonly columns: readonly CompareColumn[];
   readonly advisory: string;
   readonly warnings: readonly string[];
+  /** An assessment is running: no column can be opened. */
+  readonly busy: boolean;
+  /** The route whose full assessment is shown below, if it came from a column. */
+  readonly openedRouteId: string | null;
   readonly onOpen: (column: Extract<CompareColumn, { kind: "assessed" }>) => void;
 }
 
@@ -12,7 +16,7 @@ const VERDICT_CLASS: Readonly<Record<CellVerdict, string>> = { within: "", over:
 const cellClass = (cell: CompareCell): string => (cell.verdict === null ? "" : VERDICT_CLASS[cell.verdict]);
 
 /** Routes as columns in tick order, one row per kind; the limits mark each cell, and nothing is ranked. */
-export function CompareGrid({ columns, advisory, warnings, onOpen }: CompareGridProps) {
+export function CompareGrid({ columns, advisory, warnings, busy, openedRouteId, onOpen }: CompareGridProps) {
   const rows = compareRows(columns);
   return (
     <>
@@ -32,12 +36,17 @@ export function CompareGrid({ columns, advisory, warnings, onOpen }: CompareGrid
             <tr>
               <td />
               {columns.map((c) => (
-                <th key={c.routeId} scope="col">
+                <th
+                  key={c.routeId}
+                  scope="col"
+                  class={c.routeId === openedRouteId ? "column-opened" : ""}
+                  aria-current={c.routeId === openedRouteId ? "true" : undefined}
+                >
                   {c.name}
                   {c.kind === "assessed" && (
                     <>
                       {" "}
-                      <button type="button" aria-label={`Open ${c.name}`} onClick={() => onOpen(c)}>
+                      <button type="button" aria-label={`Open ${c.name}`} disabled={busy} onClick={() => onOpen(c)}>
                         Open
                       </button>
                     </>
