@@ -1,7 +1,7 @@
 {
   "name": "signalk-route-comfort",
   "version": "0.1.0",
-  "description": "Signal K plugin that predicts how rough each segment of a route will be from wind and wave forecasts, and explains why. Advisory only.",
+  "description": "Signal K plugin that checks each wave system along a route against seakeeping hazards for your boat, and compares routes and departure times against your limits. Advisory only.",
   "license": "Apache-2.0",
   "author": "asnider6",
   "repository": {

@@ -10,6 +10,8 @@ It looks at each wave system on its own (the wind sea and up to three swells), w
 
 It's written for cruisers planning passages of a day or more, and for coastal sailing when the forecast is less than ideal.
 
+> **Status: paused (December 2026).** It works end to end against a live Signal K server and forecast, but it isn't published to the App Store and isn't under active development. Issues and feedback are still welcome.
+
 ## Contents
 
 - [What it does](#what-it-does)
@@ -56,7 +58,7 @@ How it gets there:
 
 ## Install
 
-The plugin isn't published to the Signal K App Store yet. Until it is, install it from source on the machine running the server:
+The plugin isn't published to the Signal K App Store. Install it from source on the machine running the server:
 
 ```sh
 git clone https://github.com/asnider6/signalk-route-comfort.git
@@ -67,8 +69,6 @@ cd ~/.signalk && npm install /path/to/signalk-route-comfort
 ```
 
 Then restart the Signal K server.
-
-Once it's published, it will be **Route Comfort** under **Appstore → Available** in the server's admin UI.
 
 ## Getting started
 
@@ -86,6 +86,8 @@ Once it's published, it will be **Route Comfort** under **Appstore → Available
 **Compare routes.** Tick up to 8 routes (the active route is ticked first), choose **From here** or a departure time, and press **Compare**. Each route gets a column, in the order you ticked them. **Open** on a column shows that route's full assessment below the grid, from the same start. **From here** is offered only when the boat has a position.
 
 **Week ahead.** Pick a route and press **Show the week**. Departures run every 3 hours, at 00, 03, 06 … on your local clock, from the next one after now until the passage would run past the end of the forecast (about 8 days). The passage time is estimated from the route's length at the fallback speed, and the line above the button says how many departures that gives; a route that takes longer than the forecast reaches gets a sentence saying so instead. Each cell is coloured by the worst level for that departure, outlined when it is over your limit and marked `?` where a forecast gap leaves it undecided; the bottom row ticks the departures that meet every limit. Press a departure's time to open its full assessment below the grid; open up to 12 and they sit side by side as cards, in time order. Press it again to close it.
+
+![The week ahead for one route: a departure every 3 hours as columns, hazards and each kind of discomfort as rows, and a limits row ticking the departures that meet this trip's limits](docs/images/week-ahead.jpg)
 
 Running an assessment needs a Signal K user with read/write access. Reading saved assessments needs read access.
 
@@ -235,6 +237,15 @@ The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`
 
 The plugin is strict TypeScript. `src/core` is a pure core with no I/O and no clock. Forecast access sits behind the `SeaStateSource` interface in `src/sources`. The Signal K layer is in `src/plugin`, and the Preact web app is in `web/`.
 
+### Design
+
+- **A pure core.** Segmenting the route, timing the passage, the wave and geometry analysis, the hazard and discomfort rules and the sail plan are pure functions in `src/core`. They never import Signal K, touch the network or filesystem, or read the clock: the time is passed in. That makes every rule testable with plain data.
+- **Effects at the edges.** Forecasts come through one `SeaStateSource` interface. The Open-Meteo implementation is the only code that makes network calls, and the tests replace it with recorded responses, so the suite runs offline and gives the same result every time.
+- **Functional and immutable throughout.** Readonly types, no classes, no mutation, enforced by `eslint-plugin-functional` as errors with zero warnings allowed. The few side-effecting lines at the edges are disabled one by one, each with a reason.
+- **A view model apart from the view.** The web app's view model is plain TypeScript with no Preact imports, and is tested on its own; the components only render it.
+- **Every figure has a provenance.** Each value in an assessment records where it came from (forecast, computed, your settings, Signal K, the boat model or an estimate), and every flag carries a reason with its numbers.
+- **Light enough for a Raspberry Pi.** No background polling; work happens only on request, forecasts are cached, and large comparisons are capped before any forecast is fetched.
+
 ```sh
 npm install
 npm run verify  # typecheck, lint, format check and all tests (no network: the tests use recorded fixtures)
@@ -308,7 +319,7 @@ The images in `docs/images/` are from the Newport fixture route against a live f
 
 ## How this was built
 
-I wrote this with Claude Code as a pair programmer. I set the goals and made the design decisions; the code was written with it, under strict typing and test-driven development (1,000+ tests), with a review at each stage. The sailing rules come from published sources, each cited in the app and labelled as judgement where it is. I'd especially value feedback from sailors on where the advice is wrong.
+I wrote this with Claude Code as a pair programmer. I set the goals and made the design decisions; the code was written with it, under strict typing and test-driven development (1,300+ tests), with a review at each stage. The sailing rules come from published sources, each cited in the app and labelled as judgement where it is; [docs/sources.md](docs/sources.md) lists every figure and rule with its source and how strong the evidence is. I'd especially value feedback from sailors on where the advice is wrong.
 
 ## Issues
 
