@@ -22,6 +22,10 @@ const WIND_META: Record<string, string> = { gfs_seamless: "ncep_gfs013" };
 const CELL_DEG = 0.25;
 const DAY_MS = 86_400_000;
 const MARINE_MAX_DAYS = 8;
+const startOfDayMs = (nowMs: number): number => Math.floor(nowMs / DAY_MS) * DAY_MS;
+
+/** The last forecast hour the marine API can return when asked at nowMs: 23:00 UTC on the 8th day, counting today. */
+export const marineForecastEndMs = (nowMs: number): number => startOfDayMs(nowMs) + MARINE_MAX_DAYS * DAY_MS - HOUR_MS;
 /** Coordinates per request; keeps URLs short. */
 const BATCH = 50;
 
@@ -360,7 +364,7 @@ export function createOpenMeteoSource(deps: OpenMeteoDeps): SeaStateSource {
   return {
     async prepare(points, window): Promise<ForecastGrid> {
       const nowMs = deps.now();
-      const startOfDay = Math.floor(nowMs / DAY_MS) * DAY_MS;
+      const startOfDay = startOfDayMs(nowMs);
       // Hourly data ends at 23:00 UTC of the last day: add an hour so a window ending after 23:00 is covered.
       // Wind past the marine horizon can't be used, so both APIs ask for the same days.
       const days = Math.min(MARINE_MAX_DAYS, Math.max(1, Math.ceil((window.endMs + HOUR_MS - startOfDay) / DAY_MS)));

@@ -4,6 +4,7 @@
  */
 import type { PluginRouter } from "@signalk/server-api";
 import type { Request, Response } from "express";
+import { knToMps } from "../core/units";
 import type { Here } from "./here";
 import { isServiceError, serviceError, type AssessRequest, type AssessmentService } from "./service";
 import type { PluginSettings } from "./settings";
@@ -92,7 +93,8 @@ export function registerRoutes(
   // What this plugin may do, so the web app can hide what is turned off.
   router.access("readonly").get("/capabilities", (_req: Request, res: Response) => {
     try {
-      res.json({ chartDrawing: reads.settings().writeFreeboard });
+      const settings = reads.settings();
+      res.json({ chartDrawing: settings.writeFreeboard, fallbackSpeedMps: knToMps(settings.boat.fallbackSpeedKn) });
     } catch (e) {
       fail(res, e);
     }

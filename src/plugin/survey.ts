@@ -22,6 +22,8 @@ import type { ServiceDeps } from "./service";
 const HOUR_MS = 3_600_000;
 export const MAX_SURVEY_ROUTES = 8;
 export const MAX_SURVEY_CELLS = 64;
+/** Segments × departures across all routes: what one survey may ask the rules engine to compute. */
+export const MAX_SURVEY_SEGMENT_DEPARTURES = 16_000;
 
 export interface SurveyRequest {
   routeIds: string[];
@@ -130,6 +132,15 @@ export async function runSurvey(req: SurveyRequest, deps: ServiceDeps): Promise<
   const readable = prepared.flatMap((p) => ("error" in p ? [] : [p]));
   const firstError = prepared.flatMap((p) => ("error" in p ? [p.error] : []))[0];
   if (readable.length === 0) throw serviceError(400, `No route could be assessed: ${firstError ?? NO_ROUTES}`);
+
+  const segments = readable.reduce((sum, p) => sum + p.mids.length, 0);
+  if (segments * departuresMs.length > MAX_SURVEY_SEGMENT_DEPARTURES) {
+    throw serviceError(
+      400,
+      `Too much to compute at once: ${segments} segments × ${departuresMs.length} departures; at most ${MAX_SURVEY_SEGMENT_DEPARTURES}. ` +
+        "Ask for fewer departures, or use longer segments (segmentMaxNm).",
+    );
+  }
 
   const grid = await failingWith(502, () =>
     deps.source.prepare(

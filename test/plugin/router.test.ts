@@ -6,6 +6,7 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { Here } from "../../src/plugin/here";
+import { knToMps } from "../../src/core/units";
 import { registerRoutes } from "../../src/plugin/router";
 import { serviceError, type AssessmentService } from "../../src/plugin/service";
 import { createStore } from "../../src/plugin/store";
@@ -138,9 +139,9 @@ describe("registerRoutes", () => {
   });
 
   it("GET /capabilities says whether the chart may be drawn on, from the settings", async () => {
-    expect((await request(setup().app).get("/capabilities")).body).toEqual({ chartDrawing: false });
+    expect((await request(setup().app).get("/capabilities")).body).toEqual({ chartDrawing: false, fallbackSpeedMps: knToMps(5) });
     const on = withDefaults({ writeFreeboard: true });
-    expect((await request(setup(on).app).get("/capabilities")).body).toEqual({ chartDrawing: true });
+    expect((await request(setup(on).app).get("/capabilities")).body).toEqual({ chartDrawing: true, fallbackSpeedMps: knToMps(5) });
   });
 
   it("POST /assessments/:id/chart draws a departure and answers 204", async () => {

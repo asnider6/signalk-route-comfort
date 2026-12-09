@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { radToDeg } from "../../src/core/units";
-import { cellKey, createOpenMeteoSource, lastIndexAtOrBefore } from "../../src/sources/openMeteo";
+import { cellKey, createOpenMeteoSource, lastIndexAtOrBefore, marineForecastEndMs } from "../../src/sources/openMeteo";
 import { fakeFetch, fixture, HOUR, OFFSHORE, PUGET, STRAIT, T0, type Fake } from "../helpers/openMeteoFake";
 
 const WINDOW = { startMs: T0, endMs: T0 + 48 * HOUR };
@@ -344,5 +344,11 @@ describe("createOpenMeteoSource: a stalled connection", () => {
       })) as typeof fetch;
     const src = createOpenMeteoSource({ fetch: stalled, now: () => T0, cacheMinutes: 60, timeoutMs: 30 });
     await expect(src.prepare([OFFSHORE], WINDOW)).rejects.toThrow(/request failed: no answer within 0\.03 s/);
+  });
+});
+
+describe("marineForecastEndMs", () => {
+  it("is 23:00 UTC on the eighth day", () => {
+    expect(marineForecastEndMs(Date.parse("2026-12-08T15:20:00Z"))).toBe(Date.parse("2026-12-15T23:00:00Z"));
   });
 });

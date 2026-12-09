@@ -236,7 +236,7 @@ describe("start", () => {
       { ...BOAT, writeFreeboard: true, tolerance: { preset: "conservative", overrides: { windWarningKn: 1 } } },
       () => undefined,
     );
-    expect((await request(http).get("/capabilities")).body).toEqual({ chartDrawing: true });
+    expect((await request(http).get("/capabilities")).body).toMatchObject({ chartDrawing: true });
     const res = await request(http).post("/assess").send({ routeId: ROUTE_ID });
     expect(res.status).toBe(200);
     expect(written).toEqual([]);
@@ -251,7 +251,7 @@ describe("start", () => {
   it("refuses to draw when the setting is off, and says so", async () => {
     const { plugin, http, written } = setup();
     plugin.start(BOAT, () => undefined);
-    expect((await request(http).get("/capabilities")).body).toEqual({ chartDrawing: false });
+    expect((await request(http).get("/capabilities")).body).toMatchObject({ chartDrawing: false });
     const a = ((await request(http).post("/assess").send({ routeId: ROUTE_ID })).body as { assessment: Assessment }).assessment;
     const res = await request(http).post(`/assessments/${a.id}/chart`).send({ departure: a.departures[0]?.summary.departure });
     expect(res.status).toBe(400);

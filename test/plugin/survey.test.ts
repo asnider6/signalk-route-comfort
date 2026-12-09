@@ -2,12 +2,14 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { SeaStateSource } from "../../src/sources/SeaStateSource";
 import type { LatLon } from "../../src/core/types";
 import type { Here } from "../../src/plugin/here";
 import { createService, isServiceError, type ServiceDeps, type ServiceError } from "../../src/plugin/service";
 import { withDefaults } from "../../src/plugin/settings";
 import { createStore } from "../../src/plugin/store";
-import type { SurveyCell } from "../../src/plugin/survey";
+import { MAX_SURVEY_SEGMENT_DEPARTURES, type SurveyCell } from "../../src/plugin/survey";
+import { segmentMaxLengthM } from "../../src/core/segment";
 import { createOpenMeteoSource } from "../../src/sources/openMeteo";
 import { fakeFetch, HOUR, T0 } from "../helpers/openMeteoFake";
 import { loadFixtureRoute } from "../helpers/routes";
@@ -206,5 +208,57 @@ describe("createService.survey", () => {
     const fromSurvey = await failure(service.survey({ routeIds: ["puget"], from: "here", tolerance: bad }));
     expect(fromSurvey.status).toBe(400);
     expect(fromSurvey.message).toBe(fromAssess.message);
+  });
+});
+
+const SEGMENT_M = segmentMaxLengthM(SETTINGS.segmentMaxNm, SETTINGS.boat.fallbackSpeedKn, SETTINGS.segmentMaxMinutes);
+const M_PER_DEG_LAT = 111_195;
+
+/** A straight north-south route that the default segment length cuts into exactly `segments` segments. */
+const routeOfSegments = (segments: number): { name: string | null; points: LatLon[] } => ({
+  name: null,
+  points: [
+    { lat: 40, lon: -125 },
+    { lat: 40 + ((segments - 0.5) * SEGMENT_M) / M_PER_DEG_LAT, lon: -125 },
+  ],
+});
+
+/** A source that counts its prepare calls and knows no conditions. */
+const countingSource = () => {
+  const calls: number[] = [];
+  const source: SeaStateSource = {
+    prepare: (points) => {
+      calls.push(points.length);
+      return Promise.resolve({
+        lookup: () => undefined,
+        meta: { provider: "test", models: [], runs: [], runTime: null, fetchedAt: T0_ISO },
+      });
+    },
+  };
+  return { source, calls };
+};
+
+describe("survey compute budget", () => {
+  it("refuses a survey over the compute budget before fetching any forecast", async () => {
+    const { source, calls } = countingSource();
+    const departures = Array.from({ length: 64 }, (_, i) => new Date(T0 + i * HOUR).toISOString());
+    const { service } = setup({ source, getRoute: () => Promise.resolve(routeOfSegments(300)) });
+    const e = await failure(service.survey({ routeIds: ["long"], from: { departures } }));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe(
+      `Too much to compute at once: 300 segments × 64 departures; at most ${MAX_SURVEY_SEGMENT_DEPARTURES}. ` +
+        "Ask for fewer departures, or use longer segments (segmentMaxNm).",
+    );
+    expect(e.message).toContain("at most 16000.");
+    expect(calls).toEqual([]);
+  });
+
+  it("counts the budget across routes", async () => {
+    const { source, calls } = countingSource();
+    const ids = Array.from({ length: 8 }, (_, i) => `r${i}`);
+    const { service } = setup({ source, getRoute: () => Promise.resolve(routeOfSegments(100)) });
+    const survey = await service.survey({ routeIds: ids, from: { departures: [T0_ISO] } });
+    expect(survey.cells).toHaveLength(8);
+    expect(calls).toEqual([800]);
   });
 });
