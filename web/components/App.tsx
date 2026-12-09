@@ -145,6 +145,8 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const activeRouteId = here?.activeRoute?.routeId ?? "";
   const mode: Mode = chosenMode ?? (activeRouteId === "" ? "plan" : "here");
   const hereChoices = hereRouteChoices(routes, here?.activeRoute ?? null);
+  /** The inputs wait for the boat, unless the skipper has already chosen a mode. */
+  const inputsShown = hereSettled || chosenMode !== null;
   const hereRoute = hereRouteId || activeRouteId || routeId;
 
   const chooseMode = (m: Mode): void => {
@@ -226,12 +228,12 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           Plan a departure
         </button>
       </div>
-      {!hereSettled && (
+      {!inputsShown && (
         <p class="hint" role="status">
           Reading the boat…
         </p>
       )}
-      {hereSettled && mode === "plan" && (
+      {inputsShown && mode === "plan" && (
         <RoutePicker
           routes={routes}
           routeId={routeId}
@@ -243,7 +245,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
           onRun={() => void run()}
         />
       )}
-      {hereSettled && mode === "here" && (
+      {inputsShown && mode === "here" && (
         <form
           class="picker"
           aria-label="From here"

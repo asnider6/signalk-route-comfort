@@ -524,6 +524,27 @@ describe("From here", () => {
     expect(screen.queryByRole("button", { name: "Run from here" })).toBeNull();
   });
 
+  it("choosing Plan a departure shows its inputs even when the boat never answers", async () => {
+    render(
+      <App
+        api={fakeApi({ here: () => new Promise<Here>(() => undefined) }).api}
+        nowMs={NOW}
+        timeZone={TZ}
+        storage={memoryStorage().storage}
+      />,
+    );
+    await screen.findByText("Reading the boat…");
+    fireEvent.click(screen.getByRole("button", { name: "Plan a departure" }));
+    expect(await screen.findByRole("button", { name: "Run assessment" })).toBeTruthy();
+  });
+
+  it("summarises the limits in one line that follows a change", async () => {
+    await open(fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) }).api);
+    expect(screen.getByText(/^Limits this trip: Hazards: none · /).textContent).toMatch(/Heel: up to moderate/);
+    fireEvent.change(screen.getByLabelText("Heel"), { target: { value: "any" } });
+    expect(screen.getByText(/^Limits this trip: /).textContent).toMatch(/Heel: any/);
+  });
+
   it("offers the active route by name when the route list lacks it, and sends no route for it", async () => {
     const { api, calls } = fakeApi({
       here: () =>

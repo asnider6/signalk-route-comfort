@@ -1,5 +1,6 @@
 import { DISCOMFORT_KINDS, DISCOMFORT_LABEL, type DiscomfortKind } from "../../src/core/discomfort";
 import type { DiscomfortLimit, HazardLimit, Limits } from "../../src/core/limits";
+import { limitsLine } from "../limitsView";
 import { sentenceCase } from "../text";
 
 export interface LimitsPanelProps {
@@ -24,6 +25,7 @@ export function LimitsPanel({ limits, onChange }: LimitsPanelProps) {
   return (
     <fieldset class="limits">
       <legend>Your limits</legend>
+      <p class="limits-line">Limits this trip: {limitsLine(limits)}</p>
       <label>
         Hazards{" "}
         <select value={limits.hazards} onChange={(e) => onChange({ ...limits, hazards: e.currentTarget.value as HazardLimit })}>
