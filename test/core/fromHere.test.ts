@@ -61,4 +61,16 @@ describe("routeFromHere", () => {
     expect(routeFromHere(boat, dup, { kind: "nextPoint", nextPoint: route[1], reverse: false }).join.routePointIndex).toBe(1);
     expect(routeFromHere(offTrack, dup, { kind: "nearest" }).join.routePointIndex).toBe(1);
   });
+
+  it("a repeated waypoint at the join is not the end of the route", () => {
+    const repeated: readonly LatLon[] = [route[0], route[1], route[2], nearP(route[2], 3), route[3]];
+    const r = routeFromHere(nearP(route[2], 5), repeated, { kind: "nextPoint", nextPoint: route[2], reverse: false });
+    expect(r.points).toEqual([route[2], route[3]]);
+  });
+
+  it("a reversed route at its first point has nothing left to assess", () => {
+    expect(() => routeFromHere(route[0], route, { kind: "nextPoint", nextPoint: route[0], reverse: true })).toThrow(
+      /Already at the end of the route/,
+    );
+  });
 });

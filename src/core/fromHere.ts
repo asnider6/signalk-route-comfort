@@ -22,10 +22,21 @@ export interface FromHereRoute {
 
 /** Index of the point nearest target; the lowest index wins a tie. */
 const nearestIndex = (points: readonly LatLon[], target: LatLon): number =>
-  points.reduce((best, p, i) => (distanceM(p, target) < best.distanceM ? { index: i, distanceM: distanceM(p, target) } : best), {
-    index: 0,
-    distanceM: Infinity,
-  }).index;
+  points.reduce(
+    (best, p, i) => {
+      const d = distanceM(p, target);
+      return d < best.distanceM ? { index: i, distanceM: d } : best;
+    },
+    { index: 0, distanceM: Infinity },
+  ).index;
+
+/** Drops the points right after the first that sit on it (a repeated waypoint). */
+const collapseLeadingRepeats = (points: readonly LatLon[]): readonly LatLon[] => {
+  const [first, ...rest] = points;
+  if (first === undefined) return points;
+  const farIndex = rest.findIndex((p) => distanceM(first, p) > AT_WAYPOINT_M);
+  return farIndex < 0 ? [first] : [first, ...rest.slice(farIndex)];
+};
 
 const checkedIndex = (routePointIndex: number, count: number): number => {
   if (!Number.isInteger(routePointIndex) || routePointIndex < 0 || routePointIndex >= count) {
@@ -46,10 +57,8 @@ export function routeFromHere(position: LatLon, routePoints: readonly LatLon[], 
   const join = resolveJoin(position, routePoints, rule);
   const onward = join.reverse ? routePoints.slice(0, join.routePointIndex + 1).reverse() : routePoints.slice(join.routePointIndex);
   const [first] = onward;
-  const points = first !== undefined && distanceM(position, first) <= AT_WAYPOINT_M ? onward : [position, ...onward];
-  const [a, b] = points;
-  if (a === undefined || b === undefined || distanceM(a, b) <= AT_WAYPOINT_M) {
-    throw new RangeError("Already at the end of the route");
-  }
+  const rest = collapseLeadingRepeats(onward);
+  const points = first !== undefined && distanceM(position, first) <= AT_WAYPOINT_M ? rest : [position, ...rest];
+  if (points.length < 2) throw new RangeError("Already at the end of the route");
   return { points, join };
 }
