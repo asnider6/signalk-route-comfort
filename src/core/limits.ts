@@ -5,7 +5,7 @@
 import type { DepartureSummary, SegmentHazard } from "./departure";
 import { DISCOMFORT_KINDS, LEVEL_RANK, type DiscomfortKind, type Level } from "./discomfort";
 import { runsBy } from "./runs";
-import { segmentHazards, type SegmentReport } from "./report";
+import { forecastCoverage, GAP_TEXT, segmentHazards, type SegmentReport } from "./report";
 
 export type HazardLimit = "none" | "cautions";
 export type DiscomfortLimit = "low" | "moderate" | "any";
@@ -84,6 +84,14 @@ export type LimitRun =
       readonly startTime: string;
       readonly endTime: string;
       readonly hazard: SegmentHazard;
+    }
+  | {
+      /** The safety checks could not run over this stretch (a forecast gap). */
+      readonly row: "hazard";
+      readonly status: "unknown";
+      readonly startTime: string;
+      readonly endTime: string;
+      readonly reason: string;
     };
 
 type Status = "over" | "unknown" | "ok";
@@ -128,12 +136,22 @@ const hazardRuns = (segments: readonly SegmentReport[], limit: HazardLimit): rea
       })),
   );
 
+/** One run per stretch of consecutive segments with the same forecast gap: the hazard checks could not be made there. */
+const hazardGapRuns = (segments: readonly SegmentReport[]): readonly LimitRun[] =>
+  runsBy(segments, (s) => forecastCoverage(s)).flatMap((r): readonly LimitRun[] => {
+    if (r.key === "complete") return [];
+    const first = r.items[0] as SegmentReport;
+    const last = r.items[r.items.length - 1] as SegmentReport;
+    return [{ row: "hazard", status: "unknown", startTime: first.startTime, endTime: last.endTime, reason: GAP_TEXT[r.key] }];
+  });
+
 const rowOrder = (row: LimitRun["row"]): number => (row === "hazard" ? -1 : DISCOMFORT_KINDS.indexOf(row));
 
 /** In start-time order; at equal times hazards first, then DISCOMFORT_KINDS order. */
 export function limitRuns(segments: readonly SegmentReport[], limits: Limits): readonly LimitRun[] {
   return [
     ...hazardRuns(segments, limits.hazards),
+    ...hazardGapRuns(segments),
     ...DISCOMFORT_KINDS.flatMap((k) => discomfortRuns(segments, k, limits.discomfort[k])),
   ].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime) || rowOrder(a.row) - rowOrder(b.row));
 }

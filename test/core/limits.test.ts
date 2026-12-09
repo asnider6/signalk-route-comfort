@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { summarizeDeparture, type DepartureSummary } from "../../src/core/departure";
 import { DISCOMFORT_KINDS, type DiscomfortKind } from "../../src/core/discomfort";
 import { DEFAULT_LIMITS, checkLimits, limitRuns, type Limits } from "../../src/core/limits";
-import { NOON, hazard, noForecast, rated, segment } from "../helpers/reports";
+import { GAP_TEXT } from "../../src/core/report";
+import { NOON, combinedOnly, hazard, noForecast, rated, segment, windOnly } from "../helpers/reports";
 
 const limitsOf = (over: Partial<Limits["discomfort"]> = {}, hazards: Limits["hazards"] = "none"): Limits => ({
   hazards,
@@ -120,5 +121,31 @@ describe("limitRuns", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ row: "hazard", status: "over", startTime: s.startTime, endTime: s.endTime });
     expect(limitRuns([s], limitsOf({}, "cautions"))).toEqual([]);
+  });
+
+  it("a stretch with wave directions unknown is one unknown hazard run with the gap's reason", () => {
+    const gap = (i: number) => segment(i, { options: [combinedOnly(0.5)] });
+    const runs = limitRuns([segment(0), gap(1), gap(2), segment(3)], limitsOf());
+    expect(runs.filter((r) => r.row === "hazard")).toEqual([
+      {
+        row: "hazard",
+        status: "unknown",
+        startTime: new Date(NOON + 3600_000).toISOString(),
+        endTime: new Date(NOON + 3 * 3600_000).toISOString(),
+        reason: GAP_TEXT.noWaveDirections,
+      },
+    ]);
+  });
+
+  it("a change of gap kind splits the hazard unknown runs", () => {
+    const runs = limitRuns(
+      [segment(0, { options: [combinedOnly(0.5)] }), segment(1, { options: [windOnly()] }), noForecast(2)],
+      limitsOf(),
+    ).filter((r) => r.row === "hazard");
+    expect(runs.map((r) => (r.status === "unknown" ? r.reason : r.status))).toEqual([
+      GAP_TEXT.noWaveDirections,
+      GAP_TEXT.noSeaState,
+      GAP_TEXT.missing,
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS } from "../../src/core/limits";
 import { limitsLine, overLimitLines } from "../../web/limitsView";
-import { hazard } from "../helpers/reports";
+import { combinedOnly, hazard } from "../helpers/reports";
 import { assessmentOf, calm, rated, T0, TZ } from "../helpers/web";
 
 const departureOf = (specs: Parameters<typeof assessmentOf>[0][number]["specs"]) => {
@@ -44,12 +44,20 @@ describe("overLimitLines", () => {
   it("a passage running past the forecast lists the unknown hours and never says nothing is over", () => {
     const lines = overLimitLines(departureOf([calm(), "noForecast", "noForecast"]), DEFAULT_LIMITS, TZ);
     expect(lines).not.toContain("Nothing over your limits.");
-    expect(lines.filter((l) => /^13:00–15:00 .+ unknown: /.test(l))).toHaveLength(5);
-    expect(lines[0]).toMatch(/^13:00–15:00 Seasickness unknown: /);
+    expect(lines.filter((l) => /^13:00–15:00 .+ unknown: /.test(l))).toHaveLength(6);
+    expect(lines[0]).toBe("13:00–15:00 Safety checks unknown: No forecast");
+    expect(lines[1]).toMatch(/^13:00–15:00 Seasickness unknown: /);
   });
 
   it("a time on the next day carries its weekday", () => {
     const d = departureOf([...Array.from({ length: 13 }, () => calm()), rated({ levels: { roll: "high" } })]);
     expect(overLimitLines(d, DEFAULT_LIMITS, TZ)[0]).toMatch(/^Tue 01:00–Tue 02:00 Rolling high: /);
+  });
+
+  it("a stretch with wave directions unknown lists the safety checks as unknown, never nothing over", () => {
+    const d = departureOf([calm(), combinedOnly(0.5), combinedOnly(0.5), calm()]);
+    const lines = overLimitLines(d, DEFAULT_LIMITS, TZ);
+    expect(lines).toContain("13:00–15:00 Safety checks unknown: Wave directions unknown (wind and height checks only)");
+    expect(lines).not.toContain("Nothing over your limits.");
   });
 });

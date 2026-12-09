@@ -173,7 +173,6 @@ export function sailLane(d: Departure, width: number): SailLane {
 }
 
 const TICK_HOURS = 3;
-const HOUR_MS = 3600_000;
 
 export interface ClockTick {
   readonly x: number;
@@ -183,6 +182,12 @@ export interface ClockTick {
 const hourOf = (ms: number, timeZone: string): number =>
   Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
 
+const minuteOfZone = (ms: number, timeZone: string): number =>
+  Number(new Intl.DateTimeFormat("en-US", { timeZone, minute: "2-digit" }).format(new Date(ms)));
+
+/** Zone offsets are whole multiples of 15 minutes, so a local hour boundary falls on one of these steps. */
+const STEP_MS = 15 * 60_000;
+
 /** Ticks on local three-hour marks (00, 03, 06 ...) across the strip, labelled by the hour. */
 export function clockTicks(segments: readonly SegmentReport[], width: number, timeZone: string): readonly ClockTick[] {
   if (segments.length === 0) return [];
@@ -190,16 +195,12 @@ export function clockTicks(segments: readonly SegmentReport[], width: number, ti
   const t1 = Math.max(...segments.map((s) => Date.parse(s.endTime)));
   const span = t1 - t0;
   if (span <= 0) return [];
-  // Hour boundaries in UTC, then keep those whose local hour is a multiple of three (zones with half-hour offsets have none on the mark).
-  const firstHour = Math.ceil(t0 / HOUR_MS) * HOUR_MS;
-  const hours = Array.from({ length: Math.max(0, Math.floor((t1 - firstHour) / HOUR_MS) + 1) }, (_, i) => firstHour + i * HOUR_MS);
-  return hours
+  const first = Math.ceil(t0 / STEP_MS) * STEP_MS;
+  const candidates = Array.from({ length: Math.max(0, Math.floor((t1 - first) / STEP_MS) + 1) }, (_, i) => first + i * STEP_MS);
+  return candidates
     .filter((ms) => minuteOfZone(ms, timeZone) === 0 && hourOf(ms, timeZone) % TICK_HOURS === 0)
     .map((ms) => ({ x: oneDp(((ms - t0) / span) * width), label: String(hourOf(ms, timeZone)).padStart(2, "0") }));
 }
-
-const minuteOfZone = (ms: number, timeZone: string): number =>
-  Number(new Intl.DateTimeFormat("en-US", { timeZone, minute: "2-digit" }).format(new Date(ms)));
 
 /** 24 hours fill the view; a longer passage is wider and scrolls. */
 export const stripWidth = (totalHours: number): number => STRIP_WIDTH * Math.max(1, totalHours / 24);

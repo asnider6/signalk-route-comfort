@@ -160,6 +160,15 @@ describe("clockTicks", () => {
     ]);
   });
 
+  it("finds the marks in a half-hour-offset zone", () => {
+    const start = Date.UTC(2026, 5, 1, 4, 30, 0); // 10:00 in Kolkata (UTC+5:30)
+    const segs = run(start, [calm(), calm(), calm(), calm(), calm(), calm()]);
+    expect(clockTicks(segs, 600, "Asia/Kolkata")).toEqual([
+      { x: 200, label: "12" },
+      { x: 500, label: "15" },
+    ]);
+  });
+
   it("has none for no segments", () => {
     expect(clockTicks([], 600, TZ)).toEqual([]);
   });

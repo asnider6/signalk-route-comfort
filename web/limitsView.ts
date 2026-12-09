@@ -28,10 +28,13 @@ export function overLimitLines(d: Departure, limits: Limits, timeZone: string): 
   const departureDay = dateKey(d.summary.departure, timeZone);
   const at = (iso: string): string =>
     `${dateKey(iso, timeZone) === departureDay ? "" : `${weekday(iso, timeZone)} `}${formatClock(iso, timeZone)}`;
-  const lines = limitRuns(d.segments, limits).map((r) =>
-    r.row === "hazard"
-      ? `${at(r.startTime)} ${SEVERITY_TITLE[r.hazard.severity]}, ${HAZARD_LABEL[r.hazard.kind]}: ${r.hazard.reason}`
-      : `${at(r.startTime)}–${at(r.endTime)} ${sentenceCase(DISCOMFORT_LABEL[r.row])} ${r.status === "over" ? r.worst : "unknown"}: ${r.reason}`,
-  );
+  const lines = limitRuns(d.segments, limits).map((r) => {
+    if (r.row === "hazard") {
+      return r.status === "unknown"
+        ? `${at(r.startTime)}–${at(r.endTime)} Safety checks unknown: ${r.reason}`
+        : `${at(r.startTime)} ${SEVERITY_TITLE[r.hazard.severity]}, ${HAZARD_LABEL[r.hazard.kind]}: ${r.hazard.reason}`;
+    }
+    return `${at(r.startTime)}–${at(r.endTime)} ${sentenceCase(DISCOMFORT_LABEL[r.row])} ${r.status === "over" ? r.worst : "unknown"}: ${r.reason}`;
+  });
   return lines.length === 0 ? [NOTHING_OVER] : lines;
 }
