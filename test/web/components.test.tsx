@@ -248,6 +248,16 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Run assessment" }).hasAttribute("disabled")).toBe(false);
   });
 
+  it("switching mode clears the error", async () => {
+    const { api } = fakeApi({ assess: () => Promise.reject(new Error("Forecast unavailable")) });
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
+    await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
+    fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Compare routes" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows an error when the routes cannot be loaded", async () => {
     render(
       <App

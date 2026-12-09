@@ -162,6 +162,7 @@ export function App({ api, nowMs, timeZone, storage }: AppProps) {
 
   const chooseMode = (m: Mode): void => {
     setChosenMode(m);
+    runner.setError(null);
     clearResult();
   };
 
