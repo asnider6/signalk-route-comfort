@@ -62,8 +62,18 @@ const UNKNOWN_TEXT = "unknown";
 /** No hour of the row is known: the forecast covers none of it. */
 const noneKnown = (unknownHours: number, totalHours: number): boolean => unknownHours >= totalHours - HOURS_EPSILON;
 
+export type HazardLevel = "none" | "caution" | "warning" | "unknown";
+export type DiscomfortLevel = "low" | "moderate" | "high" | "unknown";
+
+/** The worst hazard on the route; unknown when there is none and no hour of it is covered by the forecast. */
+export const hazardLevel = (summary: DepartureSummary): HazardLevel => {
+  if (summary.hazards.some((h) => h.severity === "warning")) return "warning";
+  if (summary.hazards.length > 0) return "caution";
+  return noneKnown(summary.unknownHours, summary.totalHours) ? "unknown" : "none";
+};
+
 const hazardText = (summary: DepartureSummary): string => {
-  if (summary.hazards.length === 0 && noneKnown(summary.unknownHours, summary.totalHours)) return UNKNOWN_TEXT;
+  if (hazardLevel(summary) === "unknown") return UNKNOWN_TEXT;
   const warnings = summary.hazards.filter((h) => h.severity === "warning").length;
   const cautions = summary.hazards.length - warnings;
   const parts = [...(warnings > 0 ? [plural(warnings, "warning")] : []), ...(cautions > 0 ? [plural(cautions, "caution")] : [])];
@@ -81,10 +91,17 @@ const markedCell = (text: string, verdict: { readonly verdict: CellVerdict; read
   verdict: verdict.verdict,
 });
 
+/** The worst level of a row with any hours; unknown when the forecast covers none of it. */
+export const discomfortLevel = (hours: DepartureSummary["discomfortHours"][DiscomfortKind], totalHours: number): DiscomfortLevel => {
+  if (hours.high > 0) return "high";
+  if (hours.moderate > 0) return "moderate";
+  return noneKnown(hours.unknown, totalHours) ? "unknown" : "low";
+};
+
 const discomfortText = (hours: DepartureSummary["discomfortHours"][DiscomfortKind], totalHours: number): string => {
-  if (hours.high > 0) return `high ${formatDuration(hours.high)}`;
-  if (hours.moderate > 0) return `moderate ${formatDuration(hours.moderate)}`;
-  return noneKnown(hours.unknown, totalHours) ? UNKNOWN_TEXT : "low";
+  const level = discomfortLevel(hours, totalHours);
+  if (level === "high" || level === "moderate") return `${level} ${formatDuration(hours[level])}`;
+  return level === "unknown" ? UNKNOWN_TEXT : "low";
 };
 
 const openBody = (cell: Extract<SurveyCell, { summary: DepartureSummary }>): AssessBody =>

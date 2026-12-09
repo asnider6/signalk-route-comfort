@@ -3,7 +3,17 @@ import { summarizeDeparture, withTimeDifferences, type DepartureSummary } from "
 import { DEFAULT_LIMITS, type Limits } from "../../src/core/limits";
 import type { FixedStart } from "../../src/plugin/inputs";
 import type { Survey, SurveyCell } from "../../src/plugin/survey";
-import { compareColumns, compareHeading, initialTicked, MAX_ROUTES, surveyBody, toggleRoute, type CompareColumn } from "../../web/compare";
+import {
+  compareColumns,
+  compareHeading,
+  discomfortLevel,
+  hazardLevel,
+  initialTicked,
+  MAX_ROUTES,
+  surveyBody,
+  toggleRoute,
+  type CompareColumn,
+} from "../../web/compare";
 import { MAX_SURVEY_ROUTES } from "../../src/plugin/survey";
 import { calm, rated, run, T0, TZ, type SegmentSpec } from "../helpers/web";
 import { hazard } from "../helpers/reports";
@@ -184,5 +194,26 @@ describe("toggleRoute", () => {
 describe("MAX_ROUTES", () => {
   it("matches the most routes the plugin surveys", () => {
     expect(MAX_ROUTES).toBe(MAX_SURVEY_ROUTES);
+  });
+});
+
+describe("hazardLevel and discomfortLevel", () => {
+  it("name the worst hazard, and unknown when no hour is known", () => {
+    expect(hazardLevel(summaryOf(hours(2, calm())))).toBe("none");
+    expect(hazardLevel(summaryOf([rated({ hazards: [hazard("caution")] })]))).toBe("caution");
+    expect(hazardLevel(summaryOf([rated({ hazards: [hazard("caution")] }), rated({ hazards: [hazard("warning")] })]))).toBe("warning");
+    expect(hazardLevel(summaryOf(hours(3, "noForecast")))).toBe("unknown");
+    expect(hazardLevel(summaryOf([...hours(2, "noForecast"), calm()]))).toBe("none");
+  });
+
+  it("name the worst discomfort level, and unknown when no hour is known", () => {
+    const level = (specs: readonly SegmentSpec[]) => {
+      const s = summaryOf(specs);
+      return discomfortLevel(s.discomfortHours.seasickness, s.totalHours);
+    };
+    expect(level(hours(3, calm()))).toBe("low");
+    expect(level([calm(), rated({ levels: { seasickness: "moderate" } })])).toBe("moderate");
+    expect(level([rated({ levels: { seasickness: "moderate" } }), rated({ levels: { seasickness: "high" } })])).toBe("high");
+    expect(level(hours(3, "noForecast"))).toBe("unknown");
   });
 });
