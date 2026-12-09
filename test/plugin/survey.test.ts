@@ -1,0 +1,210 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { LatLon } from "../../src/core/types";
+import type { Here } from "../../src/plugin/here";
+import { createService, isServiceError, type ServiceDeps, type ServiceError } from "../../src/plugin/service";
+import { withDefaults } from "../../src/plugin/settings";
+import { createStore } from "../../src/plugin/store";
+import type { SurveyCell } from "../../src/plugin/survey";
+import { createOpenMeteoSource } from "../../src/sources/openMeteo";
+import { fakeFetch, HOUR, T0 } from "../helpers/openMeteoFake";
+import { loadFixtureRoute } from "../helpers/routes";
+
+const PUGET = loadFixtureRoute("puget-sound");
+const ROUTES: Record<string, { name: string | null; points: LatLon[] }> = {
+  puget: { name: "Shilshole to Neah Bay", points: PUGET },
+  strait: { name: "The strait", points: PUGET.slice(-3) },
+  sound: { name: "The sound", points: PUGET.slice(0, 3) },
+};
+const SETTINGS = withDefaults({ boat: { loaM: 11.25 } });
+const POLAR = readFileSync(join(__dirname, "../fixtures/polars/test.csv"), "utf8");
+const T0_ISO = new Date(T0).toISOString();
+
+/** A little off the track between the second and third waypoints. */
+const BOAT: LatLon = {
+  lat: ((PUGET[1]?.lat ?? 0) + (PUGET[2]?.lat ?? 0)) / 2 + 0.001,
+  lon: ((PUGET[1]?.lon ?? 0) + (PUGET[2]?.lon ?? 0)) / 2,
+};
+const HERE: Here = {
+  position: BOAT,
+  activeRoute: { routeId: "puget", name: "Shilshole to Neah Bay", reverse: false, nextPoint: PUGET[2] ?? null },
+};
+
+function setup(over: Partial<ServiceDeps> = {}) {
+  const now = (): number => T0;
+  const fake = fakeFetch({ now });
+  const store = createStore(mkdtempSync(join(tmpdir(), "route-comfort-")));
+  const service = createService({
+    freeboard: { write: () => Promise.resolve(), clear: () => Promise.resolve() },
+    getRoute: (id) => Promise.resolve(ROUTES[id]),
+    source: createOpenMeteoSource({ fetch: fake.fetch, now, cacheMinutes: 60 }),
+    store,
+    settings: () => SETTINGS,
+    polarText: () => POLAR,
+    boatSources: () => ({ signalK: {}, model: null, warnings: [] }),
+    now,
+    here: () => Promise.resolve(HERE),
+    ...over,
+  });
+  return { service, store, urls: fake.urls };
+}
+
+async function failure(p: Promise<unknown>): Promise<ServiceError> {
+  try {
+    await p;
+  } catch (e) {
+    if (isServiceError(e)) return e;
+    throw e;
+  }
+  throw new Error("expected a ServiceError");
+}
+
+const summaryOf = (c: SurveyCell | undefined) => (c !== undefined && "summary" in c ? c.summary : undefined);
+const totalHours = (c: SurveyCell | undefined): number => summaryOf(c)?.totalHours ?? Number.NaN;
+/** The latitude,longitude pairs each request on this path asked for. */
+const coordsRequested = (urls: readonly string[], path: string): string[] =>
+  urls
+    .map((u) => new URL(u))
+    .filter((u) => u.pathname === path)
+    .flatMap((u) => {
+      const lats = (u.searchParams.get("latitude") ?? "").split(",");
+      const lons = (u.searchParams.get("longitude") ?? "").split(",");
+      return lats.map((lat, i) => `${lat},${lons[i] ?? ""}`);
+    });
+
+describe("createService.survey", () => {
+  it("one column per route, in the order asked, from here", async () => {
+    const survey = await setup().service.survey({ routeIds: ["strait", "puget"], from: "here" });
+    expect(survey.cells.map((c) => c.routeId)).toEqual(["strait", "puget"]);
+    expect(survey.cells.map((c) => c.departure)).toEqual([T0_ISO, T0_ISO]);
+    const [strait, puget] = survey.cells;
+    expect(puget).toMatchObject({
+      routeName: "Shilshole to Neah Bay",
+      start: { position: BOAT, departure: T0_ISO, routePointIndex: 2, reverse: false },
+    });
+    expect(strait).toMatchObject({ routeName: "The strait", start: { position: BOAT, departure: T0_ISO, reverse: false } });
+    expect(strait && "start" in strait ? strait.start?.routePointIndex : undefined).toBeGreaterThanOrEqual(0);
+    expect(survey.advisory).toMatch(/^Advisory only\. Based on the Open-Meteo forecast/);
+    expect(survey.forecast.provider).toBe("Open-Meteo");
+    expect(survey.warnings).toEqual([]);
+  });
+
+  it("in port, from each route's first point, with no start", async () => {
+    const departure = new Date(T0 + 6 * HOUR).toISOString();
+    const survey = await setup().service.survey({ routeIds: ["puget"], from: { departures: [departure, T0_ISO] } });
+    expect(survey.cells.map((c) => c.departure)).toEqual([departure, T0_ISO]);
+    for (const c of survey.cells) expect(c).toMatchObject({ start: null, summary: { departure: c.departure } });
+  });
+
+  it("passage differences are across the routes", async () => {
+    const survey = await setup().service.survey({ routeIds: ["puget", "strait"], from: "here" });
+    const [a, b] = survey.cells;
+    const fastest = Math.min(totalHours(a), totalHours(b));
+    expect(summaryOf(a)?.slowerThanFastestHours).toBeCloseTo(totalHours(a) - fastest, 9);
+    expect(summaryOf(b)?.slowerThanFastestHours).toBeCloseTo(totalHours(b) - fastest, 9);
+    expect([summaryOf(a)?.slowerThanFastestHours, summaryOf(b)?.slowerThanFastestHours]).toContain(0);
+  });
+
+  it("a route that can't be read is an error cell in its place", async () => {
+    const survey = await setup().service.survey({ routeIds: ["puget", "deleted", "strait"], from: "here" });
+    expect(survey.cells.map((c) => c.routeId)).toEqual(["puget", "deleted", "strait"]);
+    expect(survey.cells[1]).toEqual({ routeId: "deleted", routeName: null, departure: T0_ISO, error: 'No route "deleted"' });
+    expect(summaryOf(survey.cells[0])).toBeDefined();
+    expect(summaryOf(survey.cells[2])).toBeDefined();
+  });
+
+  it("a route the boat is past the end of is an error cell", async () => {
+    const last = PUGET[PUGET.length - 1] as LatLon;
+    const here = (): Promise<Here> => Promise.resolve({ ...HERE, position: last });
+    const survey = await setup({ here }).service.survey({ routeIds: ["strait", "puget"], from: "here" });
+    expect(survey.cells[0]).toMatchObject({ routeId: "strait", error: "Already at the end of the route" });
+    expect(summaryOf(survey.cells[1])).toBeDefined();
+  });
+
+  it("no route can be read is a 400, before any forecast is fetched", async () => {
+    const { service, urls } = setup();
+    const e = await failure(service.survey({ routeIds: ["deleted"], from: "here" }));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe('No route could be assessed: No route "deleted"');
+    expect(urls).toEqual([]);
+  });
+
+  it("fetches the forecast once for all routes", async () => {
+    const ids = ["puget", "strait", "sound"];
+    const together = setup();
+    await together.service.survey({ routeIds: ids, from: { departures: [T0_ISO] } });
+    const pathsOf = (urls: readonly string[]): string[] => urls.map((u) => new URL(u).pathname);
+    expect(pathsOf(together.urls).filter((p) => p === "/v1/marine")).toHaveLength(1);
+    expect(pathsOf(together.urls).filter((p) => p === "/v1/forecast")).toHaveLength(1);
+    const asked = coordsRequested(together.urls, "/v1/marine");
+    expect(new Set(asked).size).toBe(asked.length);
+
+    // The same points as the routes asked for one at a time.
+    const apart = await ids.reduce(async (acc, routeId) => {
+      const one = setup();
+      await one.service.assess({ routeId, departures: [T0_ISO] });
+      return [...(await acc), ...coordsRequested(one.urls, "/v1/marine")];
+    }, Promise.resolve<string[]>([]));
+    expect(new Set(asked)).toEqual(new Set(apart));
+  });
+
+  it("stores nothing", async () => {
+    const { service, store } = setup();
+    await service.survey({ routeIds: ["puget", "strait"], from: "here" });
+    expect(await store.list({})).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ["more than 8 routes", { routeIds: Array.from({ length: 9 }, (_, i) => `r${i}`), from: "here" }, "at most 8 routes at a time, got 9"],
+    [
+      "more than 64 departures",
+      { routeIds: ["puget"], from: { departures: Array.from({ length: 65 }, () => T0_ISO) } },
+      "at most 64 departures at a time, got 65",
+    ],
+    [
+      "routes and departures both many",
+      { routeIds: ["puget", "strait"], from: { departures: [T0_ISO, T0_ISO] } },
+      "Compare several routes from one start, or one route at several departures, not both",
+    ],
+    ["no routes", { routeIds: [], from: "here" }, "routeIds must list at least one route id"],
+    ["a route listed twice", { routeIds: ["puget", "puget"], from: "here" }, 'routeIds lists "puget" twice'],
+  ])("400s %s", async (_, req, expected) => {
+    const e = await failure(setup().service.survey(req as Parameters<ReturnType<typeof setup>["service"]["survey"]>[0]));
+    expect(e.status).toBe(400);
+    expect(e.message).toBe(expected);
+  });
+
+  it("409s from here with no position from the boat", async () => {
+    const here = (): Promise<Here> => Promise.resolve({ position: null, activeRoute: null });
+    const e = await failure(setup({ here }).service.survey({ routeIds: ["puget"], from: "here" }));
+    expect(e.status).toBe(409);
+    expect(e.message).toBe("No position from the boat");
+  });
+
+  it("runs one at a time with assessments", async () => {
+    const { service } = setup();
+    const running = service.assess({ routeId: "puget" });
+    const e = await failure(service.survey({ routeIds: ["puget"], from: "here" }));
+    expect(e.status).toBe(429);
+    expect(e.message).toBe("An assessment is already running; try again when it finishes");
+    await running;
+    expect(summaryOf((await service.survey({ routeIds: ["puget"], from: "here" })).cells[0])).toBeDefined();
+  });
+
+  it("applies the tolerance, and a bad preset is the same 400 as an assessment", async () => {
+    const { service } = setup();
+    const surveyed = await service.survey({ routeIds: ["puget"], from: { departures: [T0_ISO] }, tolerance: { preset: "conservative" } });
+    const assessed = await service.assess({ routeId: "puget", departures: [T0_ISO], tolerance: { preset: "conservative" } });
+    expect(summaryOf(surveyed.cells[0])).toEqual(assessed.departures[0]?.summary);
+    const byDefault = await service.survey({ routeIds: ["puget"], from: { departures: [T0_ISO] } });
+    expect(summaryOf(byDefault.cells[0])).not.toEqual(summaryOf(surveyed.cells[0]));
+
+    const bad = { preset: "reckless" } as never;
+    const fromAssess = await failure(service.assess({ routeId: "puget", tolerance: bad }));
+    const fromSurvey = await failure(service.survey({ routeIds: ["puget"], from: "here", tolerance: bad }));
+    expect(fromSurvey.status).toBe(400);
+    expect(fromSurvey.message).toBe(fromAssess.message);
+  });
+});

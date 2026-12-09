@@ -7,6 +7,7 @@ import type { Request, Response } from "express";
 import type { Here } from "./here";
 import { isServiceError, serviceError, type AssessRequest, type AssessmentService } from "./service";
 import type { PluginSettings } from "./settings";
+import type { SurveyRequest } from "./survey";
 import type { AssessmentStore } from "./store";
 
 function fail(res: Response, e: unknown): void {
@@ -29,6 +30,21 @@ export function registerRoutes(
     service
       .assess(body as AssessRequest)
       .then((a) => res.json({ assessmentId: a.id, assessment: a }))
+      .catch((e: unknown) => {
+        fail(res, e);
+      });
+  });
+
+  // Several routes from one start, summaries only; nothing is stored.
+  router.access("readwrite").post("/survey", (req: Request, res: Response) => {
+    const body: unknown = req.body;
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      fail(res, serviceError(400, "Request body must be a JSON object"));
+      return;
+    }
+    service
+      .survey(body as SurveyRequest)
+      .then((survey) => res.json(survey))
       .catch((e: unknown) => {
         fail(res, e);
       });

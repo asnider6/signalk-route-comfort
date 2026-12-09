@@ -8,6 +8,7 @@ import { distanceM } from "../core/geo";
 import { isRouteError, segmentRoute } from "../core/segment";
 import { resolveThresholds, type Preset } from "../core/thresholds";
 import type { LatLon } from "../core/types";
+import type { ForecastMeta } from "../sources/SeaStateSource";
 import type { Here } from "./here";
 import type { ServiceDeps } from "./service";
 import { overridesToSi, retiredOverrideWarnings, toAssessConfig, type UserThresholds } from "./settings";
@@ -42,6 +43,17 @@ export interface AssessRequest {
   from?: "here" | FixedStart;
   /** Over the settings: the preset replaces theirs, the overrides (user units) are merged over theirs. */
   tolerance?: { preset?: Preset; overrides?: Partial<UserThresholds> };
+}
+
+/** "2026-12-03T06:00:00.000Z" → "2026-12-03 06:00 UTC". */
+const fmtRun = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+
+export function advisoryText(meta: ForecastMeta): string {
+  const runs = meta.runs.map((r) => {
+    if (r.runTime === null) return `${r.model} (run time unknown)`;
+    return `${r.model} run ${r.approximate ? "about " : ""}${fmtRun(r.runTime)}`;
+  });
+  return `Advisory only. Based on the ${meta.provider} forecast: ${runs.join(", ")}. ` + "Thresholds are provisional rules of thumb.";
 }
 
 export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));

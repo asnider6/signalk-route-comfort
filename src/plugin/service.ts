@@ -8,10 +8,11 @@ import { DISCOMFORT_SOURCE } from "../core/discomfort";
 import { type JoinRule } from "../core/fromHere";
 import { HAZARD_SOURCE } from "../core/hazards";
 import type { LatLon } from "../core/types";
-import type { ForecastMeta, SeaStateSource } from "../sources/SeaStateSource";
+import type { SeaStateSource } from "../sources/SeaStateSource";
 import type { FreeboardWriter } from "./freeboard";
 import type { Here } from "./here";
 import {
+  advisoryText,
   configFor,
   failingWith,
   isServiceError,
@@ -23,14 +24,17 @@ import {
   type FixedStart,
   type ServiceError,
 } from "./inputs";
+import { runSurvey, type Survey, type SurveyRequest } from "./survey";
 import { MAX_DEPARTURES, type BoatSourcesRead, type PluginSettings } from "./settings";
 import { SCHEMA_VERSION, type Assessment, type AssessmentStore } from "./store";
 
 const HOUR_MS = 3_600_000;
-export { isServiceError, MAX_SEGMENTS, serviceError, type AssessRequest, type FixedStart, type ServiceError };
+export { advisoryText, isServiceError, MAX_SEGMENTS, serviceError, type AssessRequest, type FixedStart, type ServiceError };
 
 export interface AssessmentService {
   assess(req: AssessRequest): Promise<Assessment>;
+  /** Several routes from one start, summary cells only; nothing is stored. Shares the one-at-a-time lock with assess. */
+  survey(req: SurveyRequest): Promise<Survey>;
   /**
    * Draw one departure of a stored assessment on the chart, replacing that route's earlier notes.
    * The setting is checked before the lookups on purpose: with drawing off no request can succeed, and the 400
@@ -53,17 +57,6 @@ export interface ServiceDeps {
   /** Where the boat is and the route it follows; read once per "here" assessment. */
   here: () => Promise<Here>;
   freeboard: FreeboardWriter;
-}
-
-/** "2026-12-03T06:00:00.000Z" → "2026-12-03 06:00 UTC". */
-const fmtRun = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-
-export function advisoryText(meta: ForecastMeta): string {
-  const runs = meta.runs.map((r) => {
-    if (r.runTime === null) return `${r.model} (run time unknown)`;
-    return `${r.model} run ${r.approximate ? "about " : ""}${fmtRun(r.runTime)}`;
-  });
-  return `Advisory only. Based on the ${meta.provider} forecast: ${runs.join(", ")}. ` + "Thresholds are provisional rules of thumb.";
 }
 
 function departureTimes(req: AssessRequest, settings: PluginSettings, nowMs: number): number[] {
@@ -142,16 +135,20 @@ export function createService(deps: ServiceDeps): AssessmentService {
   // eslint-disable-next-line functional/no-let -- plugin lifetime state
   let busy = false;
 
+  const exclusively = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (busy) throw serviceError(429, "An assessment is already running; try again when it finishes");
+    busy = true;
+    try {
+      return await run();
+    } finally {
+      busy = false;
+    }
+  };
+
   return {
-    async assess(req) {
-      if (busy) throw serviceError(429, "An assessment is already running; try again when it finishes");
-      busy = true;
-      try {
-        return await assessOne(req);
-      } finally {
-        busy = false;
-      }
-    },
+    assess: (req) => exclusively(() => assessOne(req)),
+
+    survey: (req) => exclusively(() => runSurvey(req, deps)),
 
     async showOnChart(assessmentId, departureIso) {
       if (!deps.settings().writeFreeboard) {

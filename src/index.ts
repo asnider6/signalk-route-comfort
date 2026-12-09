@@ -119,6 +119,7 @@ export default function createPlugin(app: ServerAPI, deps?: Partial<PluginDeps>)
   // registerWithRouter is called once, whether or not the plugin is started, so routes go through these.
   const service: AssessmentService = {
     assess: (req) => Promise.resolve().then(() => current().service.assess(req)),
+    survey: (req) => Promise.resolve().then(() => current().service.survey(req)),
     showOnChart: (id, departure) => Promise.resolve().then(() => current().service.showOnChart(id, departure)),
     clearChart: (routeId) => Promise.resolve().then(() => current().service.clearChart(routeId)),
   };

@@ -28,6 +28,14 @@ function setup(
       await store.save(a);
       return a;
     },
+    survey(req) {
+      return Promise.resolve({
+        forecast: { provider: "Open-Meteo", models: [], runs: [], runTime: null, fetchedAt: "2026-12-03T00:00:00.000Z" },
+        advisory: "Advisory only.",
+        warnings: [],
+        cells: req.routeIds.map((routeId) => ({ routeId, routeName: null, departure: "2026-12-03T00:00:00.000Z", error: "stub" })),
+      });
+    },
     showOnChart(id, departure) {
       if (id === "off") return Promise.reject(serviceError(400, "Drawing on the chart is turned off in the plugin settings"));
       if (id === "unknown") return Promise.reject(serviceError(404, 'No assessment "unknown"'));
@@ -84,6 +92,22 @@ describe("registerRoutes", () => {
     const res = await request(setup().app).post("/assess").send({ routeId: "boom" });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: "kaboom" });
+  });
+
+  it("POST /survey answers the service's survey, at readwrite", async () => {
+    const { app, levels } = setup();
+    const res = await request(app)
+      .post("/survey")
+      .send({ routeIds: ["a", "b"], from: "here" });
+    expect(res.status).toBe(200);
+    expect((res.body as { cells: { routeId: string }[] }).cells.map((c) => c.routeId)).toEqual(["a", "b"]);
+    expect(levels).toContain("POST /survey readwrite");
+  });
+
+  it("POST /survey 400s a body that is not an object", async () => {
+    const res = await request(setup().app).post("/survey").set("Content-Type", "application/json").send("[1]");
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Request body must be a JSON object" });
   });
 
   it("GET /assessments/:id returns one or 404s", async () => {
@@ -147,6 +171,7 @@ describe("registerRoutes", () => {
     const { levels } = setup();
     expect(levels).toEqual([
       "POST /assess readwrite",
+      "POST /survey readwrite",
       "GET /assessments/:id readonly",
       "GET /assessments readonly",
       "GET /capabilities readonly",
