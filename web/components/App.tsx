@@ -3,8 +3,13 @@
  * All state lives here and flows down as props; what to show comes from the pure view model.
  */
 import { useEffect, useMemo, useState } from "preact/hooks";
+import type { Limits } from "../../src/core/limits";
+import type { Here } from "../../src/plugin/here";
 import type { Assessment } from "../../src/plugin/store";
-import type { Api, RouteChoice } from "../api";
+import type { Api, AssessBody, RouteChoice } from "../api";
+import { fromHereHeading } from "../fromHere";
+import { overLimitLines } from "../limitsView";
+import { loadLimits, saveLimits } from "../limitsStore";
 import {
   DEFAULT_OFFSETS_HOURS,
   defaultDepartureInputs,
@@ -21,6 +26,8 @@ import { AdvisoryBanner } from "./AdvisoryBanner";
 import { Credit } from "./Credit";
 import { DepartureCards } from "./DepartureCards";
 import { DiscomfortStrip } from "./DiscomfortStrip";
+import { LimitsPanel } from "./LimitsPanel";
+import { OverLimits } from "./OverLimits";
 import { RoutePicker } from "./RoutePicker";
 import { SailPlanList } from "./SailPlanList";
 import { SegmentTable } from "./SegmentTable";
@@ -30,7 +37,11 @@ export interface AppProps {
   /** When the page opened; the departure inputs start from here. */
   readonly nowMs: number;
   readonly timeZone: string;
+  /** Where the skipper's limits are remembered. */
+  readonly storage: Pick<Storage, "getItem" | "setItem">;
 }
+
+type Mode = "here" | "plan";
 
 interface OnChart {
   readonly label: string;
@@ -40,9 +51,16 @@ interface OnChart {
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export function App({ api, nowMs, timeZone }: AppProps) {
+export function App({ api, nowMs, timeZone, storage }: AppProps) {
   const [routes, setRoutes] = useState<readonly RouteChoice[]>([]);
   const [routeId, setRouteId] = useState("");
+  const [here, setHere] = useState<Here | null>(null);
+  /** The skipper's choice of mode; until one is made, From here when a route is active. */
+  const [chosenMode, setChosenMode] = useState<Mode | null>(null);
+  /** The route picked for From here when it is not the active one; "" means the active route. */
+  const [hereRouteId, setHereRouteId] = useState("");
+  const [resultMode, setResultMode] = useState<Mode>("plan");
+  const [limits, setLimits] = useState<Limits>(() => loadLimits(storage));
   const [inputs, setInputs] = useState(() => defaultDepartureInputs(nowMs, DEFAULT_OFFSETS_HOURS, timeZone));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +84,23 @@ export function App({ api, nowMs, timeZone }: AppProps) {
       },
       () => {
         if (live) setChartDrawing(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  // Where the boat is and what it is following: a failed call just means Plan a departure.
+  useEffect(() => {
+    // eslint-disable-next-line functional/no-let -- effect cancellation flag
+    let live = true;
+    api.here().then(
+      (h) => {
+        if (live) setHere(h);
+      },
+      () => {
+        if (live) setHere(null);
       },
     );
     return () => {
@@ -103,13 +138,27 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     clearResult();
   };
 
+  const activeRouteId = here?.activeRoute?.routeId ?? "";
+  const mode: Mode = chosenMode ?? (activeRouteId === "" ? "plan" : "here");
+  const hereRoute = hereRouteId || activeRouteId || routeId;
+
+  const chooseMode = (m: Mode): void => {
+    setChosenMode(m);
+    clearResult();
+  };
+
   const run = async (): Promise<void> => {
     const departures = requestDepartures(inputs, timeZone);
+    const body: AssessBody =
+      mode === "here"
+        ? { from: "here", ...(hereRoute === activeRouteId ? {} : { routeId: hereRoute }) }
+        : { routeId, ...(departures === undefined ? {} : { departures }) };
     setBusy(true);
     setError(null);
     clearResult();
     try {
-      const a = await api.assess({ routeId, ...(departures === undefined ? {} : { departures }) });
+      const a = await api.assess(body);
+      setResultMode(mode);
       setResult(a);
       setSelected(departureCards(a, timeZone)[0]?.departureIso ?? null);
     } catch (e) {
@@ -159,19 +208,65 @@ export function App({ api, nowMs, timeZone }: AppProps) {
     [departure, tacks, timeZone, boat],
   );
 
+  const changeLimits = (next: Limits): void => {
+    setLimits(next);
+    saveLimits(storage, next);
+  };
+
   return (
     <main class="route-comfort">
       <h1>Route Comfort</h1>
-      <RoutePicker
-        routes={routes}
-        routeId={routeId}
-        inputs={inputs}
-        timeZone={timeZone}
-        busy={busy}
-        onRouteChange={chooseRoute}
-        onInputsChange={setInputs}
-        onRun={() => void run()}
-      />
+      <div class="mode-switch" role="group" aria-label="Mode">
+        <button type="button" aria-pressed={mode === "here"} onClick={() => chooseMode("here")}>
+          From here
+        </button>
+        <button type="button" aria-pressed={mode === "plan"} onClick={() => chooseMode("plan")}>
+          Plan a departure
+        </button>
+      </div>
+      {mode === "plan" ? (
+        <RoutePicker
+          routes={routes}
+          routeId={routeId}
+          inputs={inputs}
+          timeZone={timeZone}
+          busy={busy}
+          onRouteChange={chooseRoute}
+          onInputsChange={setInputs}
+          onRun={() => void run()}
+        />
+      ) : (
+        <form
+          class="picker"
+          aria-label="From here"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run();
+          }}
+        >
+          <label>
+            Route{" "}
+            <select
+              value={hereRoute}
+              disabled={busy}
+              onChange={(e) => {
+                setHereRouteId(e.currentTarget.value);
+                clearResult();
+              }}
+            >
+              {routes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" disabled={busy || hereRoute === ""}>
+            {busy ? "Running…" : "Run from here"}
+          </button>
+        </form>
+      )}
+      <LimitsPanel limits={limits} onChange={changeLimits} />
       {error !== null && (
         <p role="alert" class="error">
           {error}
@@ -179,7 +274,11 @@ export function App({ api, nowMs, timeZone }: AppProps) {
       )}
       {result !== null && (
         <>
-          <h2>{resultHeading(result, timeZone)}</h2>
+          <h2>
+            {resultMode === "here" && departure !== undefined
+              ? fromHereHeading(result, departure, timeZone)
+              : resultHeading(result, timeZone)}
+          </h2>
           <AdvisoryBanner
             advisory={result.advisory}
             warnings={result.warnings}
@@ -209,7 +308,8 @@ export function App({ api, nowMs, timeZone }: AppProps) {
           )}
           {departure !== undefined && (
             <>
-              <DiscomfortStrip departure={departure} />
+              <OverLimits lines={overLimitLines(departure, limits, timeZone)} />
+              <DiscomfortStrip departure={departure} limits={limits} timeZone={timeZone} />
               <SailPlanList {...sailPlanView(departure, timeZone)} />
               <SegmentTable rows={rows} onChooseTack={(index, option) => setTacks((t) => ({ ...t, [index]: option }))} />
             </>

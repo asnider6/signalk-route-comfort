@@ -626,3 +626,47 @@ tr.has-hazard td:first-child {
 .sail-segment {
   color: var(--muted);
 }
+
+/* From here: the strip scrolls sideways when the passage is longer than a day; clock ticks run along the top. */
+.strip-scroll {
+  overflow-x: auto;
+}
+
+.strip-inner {
+  min-width: 100%;
+}
+
+.clock-ticks {
+  flex: 1 1 auto;
+  position: relative;
+  height: 1rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.clock-tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+/* A stretch over one of the skipper's limits: a heavy outline, with the level pattern still showing. */
+.lane .over-limit .cell {
+  stroke: var(--fg);
+  stroke-width: 3;
+}
+
+.mode-switch,
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.mode-switch button[aria-pressed="true"] {
+  font-weight: bold;
+}
+
+.over-limits ul {
+  margin: 0.25rem 0;
+}

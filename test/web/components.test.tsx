@@ -2,8 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveBoat } from "../../src/core/boat";
+import { DEFAULT_LIMITS, type Limits } from "../../src/core/limits";
 import type { Assessment } from "../../src/plugin/store";
+import type { Here } from "../../src/plugin/here";
 import type { Api, AssessBody, RouteChoice } from "../../web/api";
+import { LIMITS_KEY } from "../../web/limitsStore";
 import { App } from "../../web/components/App";
 import { DepartureCards } from "../../web/components/DepartureCards";
 import { DiscomfortStrip } from "../../web/components/DiscomfortStrip";
@@ -33,6 +36,24 @@ function result(): Assessment {
     { advisory: ADVISORY, warnings: ["Polar file could not be used: no header row. Using the fallback speed of 5 kn."] },
   );
 }
+
+function memoryStorage(initial: Readonly<Record<string, string>> = {}) {
+  const items = new Map(Object.entries(initial));
+  const sets: (readonly [string, string])[] = [];
+  const storage: Pick<Storage, "getItem" | "setItem"> = {
+    getItem: (k) => items.get(k) ?? null,
+    setItem: (k, v) => {
+      items.set(k, v);
+      sets.push([k, v]);
+    },
+  };
+  return { storage, sets };
+}
+
+const HERE_ACTIVE: Here = {
+  position: { lat: 47.6, lon: -122.4 },
+  activeRoute: { routeId: "r2", name: "Neah Bay to Newport", reverse: false, nextPoint: null },
+};
 
 const ROUTES: RouteChoice[] = [
   { id: "r1", name: "Shilshole to Neah Bay" },
@@ -71,7 +92,7 @@ function fakeApi(over: Partial<Api> = {}, chartDrawing: boolean | Error = false)
 }
 
 async function runAssessment(api: Api): Promise<void> {
-  render(<App api={api} nowMs={NOW} timeZone={TZ} />);
+  render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
   await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
   fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
   await screen.findByRole("list", { name: "Departures" });
@@ -216,7 +237,7 @@ describe("App", () => {
 
   it("shows an error from the plugin instead of swallowing it", async () => {
     const { api } = fakeApi({ assess: () => Promise.reject(new Error("Route r1 has fewer than two distinct points")) });
-    render(<App api={api} nowMs={NOW} timeZone={TZ} />);
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Route r1 has fewer than two distinct points");
@@ -224,13 +245,20 @@ describe("App", () => {
   });
 
   it("shows an error when the routes cannot be loaded", async () => {
-    render(<App api={fakeApi({ listRoutes: () => Promise.reject(new Error("The server answered 500")) }).api} nowMs={NOW} timeZone={TZ} />);
+    render(
+      <App
+        api={fakeApi({ listRoutes: () => Promise.reject(new Error("The server answered 500")) }).api}
+        nowMs={NOW}
+        timeZone={TZ}
+        storage={memoryStorage().storage}
+      />,
+    );
     expect((await screen.findByRole("alert")).textContent).toContain("The server answered 500");
   });
 
   it("sends no departures when all are removed, so the plugin uses its own offsets", async () => {
     const { api, calls } = fakeApi();
-    render(<App api={api} nowMs={NOW} timeZone={TZ} />);
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={memoryStorage().storage} />);
     await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
     const removeButtons = (): HTMLElement[] => screen.queryAllByRole("button", { name: /Remove departure/ });
     while (removeButtons().length > 0) fireEvent.click(removeButtons()[0] as HTMLElement);
@@ -334,7 +362,13 @@ describe("boat figures", () => {
 /** The strip over these segments with the default sail plan's lane. */
 const strip = (segments: Departure["segments"], step = 0) => {
   const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
-  return <DiscomfortStrip departure={{ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => step) } }} />;
+  return (
+    <DiscomfortStrip
+      departure={{ ...d, segments, sailPlan: { ...d.sailPlan, carried: segments.map(() => step) } }}
+      limits={DEFAULT_LIMITS}
+      timeZone={TZ}
+    />
+  );
 };
 
 describe("DiscomfortStrip", () => {
@@ -449,5 +483,82 @@ describe("DepartureCards with nothing to show", () => {
     );
     expect(container.textContent).toBe("No departures to show");
     expect(container.querySelector("ol")).toBeNull();
+  });
+});
+
+describe("From here", () => {
+  const open = async (api: Api, storage = memoryStorage()) => {
+    render(<App api={api} nowMs={NOW} timeZone={TZ} storage={storage.storage} />);
+    await screen.findByRole("option", { name: "Shilshole to Neah Bay" });
+    return storage;
+  };
+
+  it("opens on From here when a route is active", async () => {
+    await open(fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) }).api);
+    await screen.findByRole("button", { name: "Run from here" });
+    expect(screen.getByRole("button", { name: "From here" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opens on Plan a departure without one", async () => {
+    await open(fakeApi({ here: () => Promise.resolve({ position: null, activeRoute: null }) }).api);
+    expect(screen.getByRole("button", { name: "Plan a departure" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Run assessment" })).toBeTruthy();
+  });
+
+  it("Run from here sends from: here", async () => {
+    const { api, calls } = fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) });
+    await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    await screen.findByRole("heading", { name: /^From here · / });
+    expect(calls.assess).toEqual([{ from: "here" }]);
+  });
+
+  it("sends the route when another than the active one is picked", async () => {
+    const { api, calls } = fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) });
+    await open(api);
+    await screen.findByRole("button", { name: "Run from here" });
+    fireEvent.change(screen.getByLabelText("Route"), { target: { value: "r1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run from here" }));
+    await screen.findByRole("heading", { name: /^From here · / });
+    expect(calls.assess).toEqual([{ from: "here", routeId: "r1" }]);
+  });
+
+  it("changing a limit re-marks the list without a request and remembers it", async () => {
+    const { api, calls } = fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) });
+    const storage = await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    const list = await screen.findByRole("region", { name: "Over your limits" });
+    expect(within(list).getByText(/Heel high/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Heel"), { target: { value: "any" } });
+    expect(within(screen.getByRole("region", { name: "Over your limits" })).queryByText(/Heel high/)).toBeNull();
+    expect(calls.assess).toHaveLength(1);
+    expect(storage.sets.map(([k]) => k)).toEqual([LIMITS_KEY]);
+    expect((JSON.parse(storage.sets[0]?.[1] ?? "{}") as Limits).discomfort.heel).toBe("any");
+  });
+
+  it("outlines the cells of a run that is over a limit", async () => {
+    const { api } = fakeApi({ here: () => Promise.resolve(HERE_ACTIVE) });
+    await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    await screen.findByRole("region", { name: "Over your limits" });
+    const heel = document.querySelector('.lane[data-kind="heel"]');
+    expect(heel?.querySelectorAll(".over-limit")).toHaveLength(1);
+    expect(document.querySelector('.lane[data-kind="roll"]')?.querySelector(".over-limit")).toBeNull();
+  });
+
+  it("shows the over-your-limits list in Plan a departure too", async () => {
+    await open(fakeApi().api);
+    fireEvent.click(screen.getByRole("button", { name: "Run assessment" }));
+    expect(await screen.findByRole("region", { name: "Over your limits" })).toBeTruthy();
+  });
+
+  it("shows a 409 from the server as the error", async () => {
+    const { api } = fakeApi({
+      here: () => Promise.resolve(HERE_ACTIVE),
+      assess: () => Promise.reject(new Error("No position from the boat")),
+    });
+    await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Run from here" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("No position from the boat");
   });
 });

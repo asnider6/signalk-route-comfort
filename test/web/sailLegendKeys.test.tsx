@@ -3,9 +3,10 @@
 import "preact/debug";
 import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_LIMITS } from "../../src/core/limits";
 import { DiscomfortStrip } from "../../web/components/DiscomfortStrip";
 import type { Departure } from "../../web/view";
-import { assessmentOf, calm, run, T0 } from "../helpers/web";
+import { assessmentOf, calm, run, T0, TZ } from "../helpers/web";
 
 afterEach(() => {
   cleanup();
@@ -21,7 +22,7 @@ const renderLadder = (names: readonly string[]) => {
   );
   const d = assessmentOf([{ startMs: T0, specs: [calm()] }]).departures[0] as Departure;
   const sailPlan = { ...d.sailPlan, steps: names.map((n, i) => ({ name: n, areaFraction: 1 - i * 0.1 })), carried: names.map((_, i) => i) };
-  return render(<DiscomfortStrip departure={{ ...d, segments, sailPlan }} />).container;
+  return render(<DiscomfortStrip departure={{ ...d, segments, sailPlan }} limits={DEFAULT_LIMITS} timeZone={TZ} />).container;
 };
 
 describe("DiscomfortStrip sail legend", () => {

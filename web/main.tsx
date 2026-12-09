@@ -6,7 +6,12 @@ import { App } from "./components/App";
 const root = document.getElementById("app");
 if (root !== null) {
   render(
-    <App api={createApi(window.fetch.bind(window))} nowMs={Date.now()} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone} />,
+    <App
+      api={createApi(window.fetch.bind(window))}
+      nowMs={Date.now()}
+      timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+      storage={window.localStorage}
+    />,
     root,
   );
 }
