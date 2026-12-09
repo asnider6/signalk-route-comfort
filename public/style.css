@@ -738,3 +738,35 @@ tr.has-hazard td:first-child {
   padding: 0.25rem 0.5rem;
   text-align: left;
 }
+
+/* Each cell tinted by its level; the glyph, the outline for over and the hatching for can't tell sit on top. */
+.week-grid .level-none {
+  background-color: var(--level-none);
+}
+
+.week-grid .level-low {
+  background-color: var(--level-low);
+}
+
+.week-grid .level-moderate,
+.week-grid .level-caution {
+  background-color: var(--level-moderate);
+}
+
+.week-grid .level-high,
+.week-grid .level-warning {
+  background-color: var(--level-high);
+}
+
+.week-grid .level-unknown {
+  background-color: var(--level-unknown);
+}
+
+/* Labels and the header corners stay put, opaque, above the cells scrolled beneath them. */
+.week-grid tbody th,
+.week-grid thead td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg);
+}

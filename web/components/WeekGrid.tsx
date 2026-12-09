@@ -13,7 +13,7 @@ export interface WeekGridProps {
 
 const VERDICT_CLASS: Readonly<Record<WeekCell["verdict"], string>> = { within: "", over: "cell-over", cantTell: "cell-cant-tell" };
 
-const cellClass = (cell: WeekCell): string => VERDICT_CLASS[cell.verdict];
+const cellClass = (cell: WeekCell): string => `level-${cell.level} ${VERDICT_CLASS[cell.verdict]}`.trim();
 
 /** The day label of each column, for the hour buttons' names. */
 const dayLabels = (grid: Grid): readonly string[] => grid.days.flatMap((d) => Array.from({ length: d.span }, () => d.label));

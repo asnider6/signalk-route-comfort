@@ -1007,6 +1007,13 @@ describe("Week ahead", () => {
     expect(screen.queryByRole("list", { name: "Departures" })).toBeNull();
   });
 
+  it("tints a cell by its level", async () => {
+    const f = setup({}, rated({ levels: { roll: "moderate" } }));
+    await open(f.api);
+    const grid = await show();
+    expect(within(grid).getByRole("rowheader", { name: "Rolling" }).nextElementSibling?.className).toContain("level-moderate");
+  });
+
   it("labels each hour button with its day and time", async () => {
     const f = setup();
     await open(f.api);
