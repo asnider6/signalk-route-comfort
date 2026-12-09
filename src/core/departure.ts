@@ -107,6 +107,7 @@ interface Stretch {
   readonly kind: DiscomfortKind;
   readonly startIndex: number;
   readonly hours: number;
+  readonly highHours: number;
   readonly worst: "moderate" | "high";
 }
 
@@ -126,6 +127,7 @@ const runsOf = (segments: readonly SegmentReport[], kind: DiscomfortKind): reado
       kind,
       startIndex: r.startIndex,
       hours: sum(r.items.map((s) => hoursOf(s))),
+      highHours: sum(r.items.filter((s) => levelOf(s, kind) === "high").map((s) => hoursOf(s))),
       worst: r.items.some((s) => levelOf(s, kind) === "high") ? "high" : "moderate",
     }));
 
@@ -145,8 +147,10 @@ const stretchesOf = (segments: readonly SegmentReport[]): readonly Stretch[] => 
 };
 
 const stretchText = (s: Stretch, first: boolean): string => {
-  const level = first ? { moderate: "Moderate", high: "High" }[s.worst] : s.worst;
-  return `${level} ${DISCOMFORT_LABEL[s.kind]} for ${Math.round(s.hours)} h from segment ${s.startIndex + 1}`;
+  const cap = (word: string): string => (first ? word.charAt(0).toUpperCase() + word.slice(1) : word);
+  const where = `${DISCOMFORT_LABEL[s.kind]} for ${Math.round(s.hours)} h from segment ${s.startIndex + 1}`;
+  if (s.worst === "moderate") return `${cap("moderate")} ${where}`;
+  return s.highHours >= s.hours ? `${cap("high")} ${where}` : `${cap("moderate")} to high ${where}, ${hoursPhrase(s.highHours)} of it high`;
 };
 
 const noHazardSentence = (unknownHours: number, totalHours: number): string => {

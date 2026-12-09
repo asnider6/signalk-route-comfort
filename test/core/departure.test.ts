@@ -180,8 +180,14 @@ describe("headline", () => {
     );
   });
 
-  it("calls a run with any high segment high, and a mixed run by its worst level", () => {
-    expect(of([heelSeg(0, "moderate"), heelSeg(1, "high")])).toBe("No hazards found throughout. High heel for 2 h from segment 1.");
+  it("names a mixed run as moderate to high, with the hours that are high", () => {
+    expect(of([heelSeg(0, "moderate"), heelSeg(1, "high")])).toBe(
+      "No hazards found throughout. Moderate to high heel for 2 h from segment 1, 1 h of it high.",
+    );
+  });
+
+  it("calls a run of only high segments high", () => {
+    expect(of([heelSeg(0, "high"), heelSeg(1, "high")])).toBe("No hazards found throughout. High heel for 2 h from segment 1.");
   });
 
   it("a noForecast segment breaks a run", () => {
