@@ -262,6 +262,8 @@ The plugin is strict TypeScript. `src/core` is a pure core with no I/O and no cl
 
 ### Design
 
+[docs/architecture.md](docs/architecture.md) walks through a request end to end, the trade-offs behind these choices, and where to make a change.
+
 ```mermaid
 flowchart TB
   web["Web app (web/)<br/>Preact components render a plain-TypeScript view model"]
