@@ -1,5 +1,7 @@
 # signalk-route-comfort
 
+[![verify](https://github.com/asnider6/signalk-route-comfort/actions/workflows/verify.yml/badge.svg)](https://github.com/asnider6/signalk-route-comfort/actions/workflows/verify.yml)
+
 A [Signal K](https://signalk.org) server plugin that reads the sea along a route you drew in Freeboard-SK and answers two questions before you go: **is any of it dangerous for this boat, and which route and departure time fit the limits you set for this trip?**
 
 It looks at each wave system on its own (the wind sea and up to three swells), where it meets the boat and how often, and checks it against seakeeping hazards: breaking seas against your boat's length, broaching and surf-riding, resonant and parametric rolling, and your boat's design category. Those hazards are kept apart from discomfort, and every flag comes with its numbers. Then it lays out routes side by side, or a whole forecast week of departures, against your limits, without ranking them for you.
@@ -22,6 +24,7 @@ It's written for cruisers planning passages of a day or more, and for coastal sa
 - [Settings](#settings)
 - [Signal K data and privacy](#signal-k-data-and-privacy)
 - [Forecast data and its terms](#forecast-data-and-its-terms)
+- [Limitations](#limitations)
 - [FAQ](#faq)
 - [REST API](#rest-api)
 - [Development](#development)
@@ -85,7 +88,12 @@ Then restart the Signal K server.
 
 **Compare routes.** Tick up to 8 routes (the active route is ticked first), choose **From here** or a departure time, and press **Compare**. Each route gets a column, in the order you ticked them. **Open** on a column shows that route's full assessment below the grid, from the same start. **From here** is offered only when the boat has a position.
 
-**Week ahead.** Pick a route and press **Show the week**. Departures run every 3 hours, at 00, 03, 06 … on your local clock, from the next one after now until the passage would run past the end of the forecast (about 8 days). The passage time is estimated from the route's length at the fallback speed, and the line above the button says how many departures that gives; a route that takes longer than the forecast reaches gets a sentence saying so instead. Each cell is coloured by the worst level for that departure, outlined when it is over your limit and marked `?` where a forecast gap leaves it undecided; the bottom row ticks the departures that meet every limit. Press a departure's time to open its full assessment below the grid; open up to 12 and they sit side by side as cards, in time order. Press it again to close it.
+**Week ahead.** Pick a route and press **Show the week**.
+
+- **Departures** run every 3 hours, at 00, 03, 06 … on your local clock, from the next one after now until the passage would run past the end of the forecast (about 8 days).
+- **How many** depends on the passage time, estimated from the route's length at the fallback speed. The line above the button gives the count. A route that takes longer than the forecast reaches gets a sentence saying so instead.
+- **Each cell** is coloured by the worst level for that departure, outlined when it is over your limit, and marked `?` where a forecast gap leaves it undecided. The bottom row ticks the departures that meet every limit.
+- **Press a departure's time** to open its full assessment below the grid; press it again to close it. Open up to 12 and they sit side by side as cards, in time order.
 
 ![The week ahead for one route: a departure every 3 hours as columns, hazards and each kind of discomfort as rows, and a limits row ticking the departures that meet this trip's limits](docs/images/week-ahead.jpg)
 
@@ -184,6 +192,16 @@ Forecasts come from [Open-Meteo.com](https://open-meteo.com/):
 
 The advisory line on every assessment names each model and its run time, or says the run time is unknown. It never guesses one.
 
+## Limitations
+
+What it doesn't do yet, so you know where to look elsewhere:
+
+- **No currents.** Passage timing uses your polar or the fallback speed only, and gives one arrival time with no spread.
+- **One forecast provider.** Forecasts come from Open-Meteo, online, when you assess. There's no Signal K Weather API source and no offline GRIB.
+- **Reefing doesn't change speed.** The sail plan is advice on top of the timing, not fed back into it.
+- **No slatting.** Light air with a leftover swell, where the sails stop damping the roll, isn't rated.
+- **Not tested at sea.** The thresholds are rules of thumb from published sources, not values checked against logged passages. See [docs/sources.md](docs/sources.md) for how strong each one is.
+
 ## FAQ
 
 **How is this different from signalk-passage-briefing?**
@@ -225,7 +243,12 @@ The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`
 
 - `POST /assess`, with body `{ "routeId": "<route id>", "departures": ["2026-12-04T15:00:00Z", …], "tolerance": { "preset": "conservative" } }`. Only `routeId` is required. Instead of `departures`, give `"from": "here"` to start at the boat's position and the current time (`routeId` is then optional and defaults to the active route), or a fixed start `{ "position": {…}, "departure": "…", "routePointIndex": 0, "reverse": false }`; neither combines with `departures`. It returns `{ assessmentId, assessment }`. Needs read/write access, and runs one assessment at a time: a second request gets `429` until the first finishes. From here answers `409` when there's no position from the boat or no active route, `404` when the active route has been deleted, and `400` when the boat is already at the end of the route.
 - `GET /here`: the boat's position and the active route, as `{ position, activeRoute }`, either of which may be `null`. Needs read access.
-- `POST /survey`, with body `{ "routeIds": ["<route id>", …], "from": "here", "tolerance": { "preset": "conservative" } }`. Compares several routes from one start, with summary cells only (no segment detail). `from` is `"here"` (the boat's position and the current time, joined to each route) or `{ "departures": ["2026-12-04T15:00:00Z", …] }` (times from each route's first point). It returns `{ forecast, advisory, warnings, cells }`, where `cells` are in request order, route by route and each route's departures in the order given. A cell is `{ routeId, routeName, departure, start, summary }`, or `{ routeId, routeName, departure, error }` when that route could not be read or the boat is past its end. `start` is the resolved start of a from-here cell (null otherwise) and can be sent as `from` to `POST /assess` to replay that cell in full. Time differences are across all the cells. At most 8 routes, and 64 departures: give several routes from one start, or one route at several departures, not both. The segments of every route times the departures may total at most 16,000, so the work stays within a few seconds on a Raspberry Pi; a larger survey gets `400` before any forecast is fetched. Nothing is stored. Needs read/write access, shares the one-at-a-time lock with `POST /assess` (`429` while one runs), answers `409` when there is no position from the boat, and `400` when no route could be assessed.
+- `POST /survey`, with body `{ "routeIds": ["<route id>", …], "from": "here", "tolerance": { "preset": "conservative" } }`. Compares several routes from one start, with summary cells only (no segment detail). Nothing is stored.
+  - **`from`** is `"here"` (the boat's position and the current time, joined to each route) or `{ "departures": ["2026-12-04T15:00:00Z", …] }` (times from each route's first point).
+  - **It returns** `{ forecast, advisory, warnings, cells }`. The `cells` are in request order, route by route, and each route's departures in the order given. Time differences are across all the cells.
+  - **A cell** is `{ routeId, routeName, departure, start, summary }`, or `{ routeId, routeName, departure, error }` when that route could not be read or the boat is past its end. `start` is the resolved start of a from-here cell (null otherwise); send it as `from` to `POST /assess` to replay that cell in full.
+  - **Limits:** at most 8 routes and 64 departures: several routes from one start, or one route at several departures, not both. The segments of every route times the departures may total at most 16,000, so the work stays within a few seconds on a Raspberry Pi; a larger survey gets `400` before any forecast is fetched.
+  - **Access and errors:** needs read/write access and shares the one-at-a-time lock with `POST /assess` (`429` while one runs). Answers `409` when there is no position from the boat, and `400` when no route could be assessed.
 - `GET /assessments?routeId=<id>`: a list of saved assessments, newest first.
 - `GET /assessments/<id>`: one saved assessment.
 - `GET /capabilities`: what the plugin may do, as `{ "chartDrawing": true, "fallbackSpeedMps": 2.57 }`, so the web app can hide the chart buttons when drawing is off and estimate passage times for **Week ahead**. Needs read access.
@@ -238,6 +261,19 @@ The web app uses these. Plugin routes are under `/plugins/signalk-route-comfort`
 The plugin is strict TypeScript. `src/core` is a pure core with no I/O and no clock. Forecast access sits behind the `SeaStateSource` interface in `src/sources`. The Signal K layer is in `src/plugin`, and the Preact web app is in `web/`.
 
 ### Design
+
+```mermaid
+flowchart TB
+  web["Web app (web/)<br/>Preact components render a plain-TypeScript view model"]
+  sk["Signal K server<br/>routes, position, polar, design.* · Freeboard-SK"]
+  plugin["Signal K layer (src/plugin)<br/>REST routes, settings, service, store, chart notes"]
+  core["Pure core (src/core)<br/>segment, timeline, waves, hazards, discomfort, sail plan"]
+  source["SeaStateSource (src/sources)<br/>Open-Meteo, cached"]
+  web -- "HTTP" --> plugin
+  sk <-- "reads data, writes notes" --> plugin
+  plugin -- "assessRoute(points, times, config, lookup)" --> core
+  plugin -- "prepare(points, window)" --> source
+```
 
 - **A pure core.** Segmenting the route, timing the passage, the wave and geometry analysis, the hazard and discomfort rules and the sail plan are pure functions in `src/core`. They never import Signal K, touch the network or filesystem, or read the clock: the time is passed in. That makes every rule testable with plain data.
 - **Effects at the edges.** Forecasts come through one `SeaStateSource` interface. The Open-Meteo implementation is the only code that makes network calls, and the tests replace it with recorded responses, so the suite runs offline and gives the same result every time.
